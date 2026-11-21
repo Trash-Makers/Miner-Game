@@ -17,9 +17,1903 @@
     padding: 8px 0 14px;
     user-select: none;
   }
+  #topbar {
+    width: 900px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .mode-group {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .mode-group span, .mode-btn, .action-btn {
+    white-space: nowrap;
+  }
+  .mode-btn, .action-btn {
+    background: #272732;
+    color: #ddd;
+    border: 1px solid #444;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .mode-btn:hover, .action-btn:hover { background: #343445; }
+  .mode-btn.active {
+    background: #3d6b52;
+    border-color: #62d99b;
+    color: #fff;
+    font-weight: bold;
+  }
+  #presetInfo {
+    font-size: 12px;
+    color: #bbb;
+    background: #22222c;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #353545;
+  }
+  #hud {
+    width: 900px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  #hud .stat {
+    background: #22222c;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #333342;
+    flex: 1;
+    text-align: center;
+  }
+  #hud .stat.danger {
+    border-color: #d94f4f;
+    color: #ff8080;
+    font-weight: bold;
+  }
+  canvas {
+    background: #262630;
+    border: 2px solid #444;
+    border-radius: 4px;
+    display: block;
+  }
+  #roster {
+    width: 900px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  .slot-card {
+    background: #22222c;
+    border: 1px solid #38384a;
+    border-radius: 6px;
+    padding: 6px 8px;
+    line-height: 1.45;
+  }
+  .slot-card.empty {
+    opacity: 0.45;
+    border-style: dashed;
+  }
+  .slot-card.downed {
+    border-color: #a83c3c;
+    background: #2c1e22;
+  }
+  .slot-title {
+    display: flex;
+    justify-content: space-between;
+    font-weight: bold;
+    margin-bottom: 2px;
+  }
+  .slot-keys {
+    color: #9aa0b4;
+    font-size: 11px;
+  }
+  .slot-skill {
+    color: #f2d092;
+    font-size: 11px;
+    margin: 2px 0;
+  }
+  #tip {
+    width: 900px;
+    font-size: 12px;
+    color: #aaa;
+    padding-top: 6px;
+    line-height: 1.5;
+  }
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 20;
+  }
+  #overlayText { font-size: 28px; font-weight: bold; }
+  #overlaySub { font-size: 15px; color: #ccc; }
+  #overlay .overlay-actions { display: flex; gap: 10px; margin-top: 8px; }
+  #overlay button {
+    font-size: 15px;
+    padding: 8px 18px;
+    cursor: pointer;
+    border-radius: 6px;
+    border: 1px solid #666;
+    background: #2e3240;
+    color: #fff;
+  }
+  #overlay button:hover { background: #3e4459; }
+  [hidden] { display: none !important; }
+  #topbar, #hud, #roster, #tip, #chapter, #game { width: min(900px, 100% - 24px); }
+  #topbar, #hud { flex-wrap: wrap; }
+  #game { height: auto; }
+  #chapter {
+    padding: clamp(14px, 3vw, 28px);
+    border: 1px solid #49413b;
+    border-radius: 12px;
+    background: radial-gradient(ellipse at 30% 0%, #352b27, #201e23 68%);
+  }
+  #chapter h1 { margin: 0 0 8px; font-size: clamp(22px, 4vw, 32px); }
+  #chapter h1:focus { outline: none; }
+  #chapter p { color: #d5c8ba; margin: 8px 0 14px; }
+  #chapterStatus { color: #f2d092; font-size: 14px; line-height: 1.6; }
+  #routeMap { position: relative; height: 260px; margin: 10px 0; }
+  #routeLines { position: absolute; width: 100%; height: 100%; border: 0; background: transparent; }
+  .route-node, .chapter-action {
+    min-height: 42px;
+    border: 1px solid #806447;
+    border-radius: 8px;
+    color: #fff0d2;
+    background: #392d25;
+    font: inherit;
+    padding: 6px 10px;
+  }
+  .route-node {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: min(18%, 130px);
+    font-size: clamp(11px, 2.3vw, 15px);
+    padding: 4px 2px;
+  }
+  .route-node small { display: block; font-size: 11px; }
+  .route-node:enabled, .chapter-action:enabled { cursor: pointer; }
+  .route-node:enabled { border-color: #f3ba68; box-shadow: 0 0 0 2px #e0a24d33; }
+  .route-node:enabled:hover, .chapter-action:enabled:hover { background: #5c422c; }
+  .route-node:disabled { color: #a89d92; background: #292422; border-color: #5b493a; }
+  .route-node.cleared { background: #392d25; border-color: #85a977; color: #d4f3c9; }
+  .route-node.boss { border-color: #db7770; }
+  button:focus-visible { outline: 2px solid #fff3d0; outline-offset: 3px; }
+  #chapterActions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #chapterActions button:disabled { opacity: .55; }
+  @media (max-width: 600px) {
+    .mode-group { flex-wrap: wrap; flex-shrink: 1; }
+    #roster { grid-template-columns: repeat(2, 1fr); }
+  }
 </style>
 </head>
 <body>
-<div id="placeholder-marker-will-be-replaced"></div>
+
+<div id="topbar">
+  <div class="mode-group">
+    <span style="font-size:13px;color:#aaa;">人数预设：</span>
+    <button class="mode-btn" data-count="2" id="btn2p">2人 (≈55%)</button>
+    <button class="mode-btn" data-count="3" id="btn3p">3人 (75%)</button>
+    <button class="mode-btn" data-count="4" id="btn4p">4人 (基准)</button>
+    <button class="action-btn" id="btnRestart">重开本局</button>
+  </div>
+  <div id="presetInfo"></div>
+</div>
+
+<section id="chapter" aria-labelledby="chapterTitle">
+  <h1 id="chapterTitle" tabindex="-1"></h1>
+  <div id="chapterStatus" aria-live="polite"></div>
+  <p id="chapterDetail"></p>
+  <div id="routeMap" aria-label="章节分支路线图">
+    <canvas id="routeLines" width="900" height="260" aria-hidden="true"></canvas>
+  </div>
+  <div id="chapterActions"></div>
+</section>
+
+<div id="hud" hidden>
+  <div class="stat" id="hudMode">模式: 2人同屏</div>
+  <div class="stat" id="hudOil">超时烧油倒计时：120s</div>
+  <div class="stat" id="hudWave">怪物: 0/11 已清 (场上 0)</div>
+  <div class="stat" id="hudAlive">存活矿工: 2/2</div>
+  <div class="stat" id="hudGold">团队金币: 0</div>
+</div>
+
+<canvas id="game" width="900" height="580" tabindex="-1" aria-label="多人战斗场地" hidden></canvas>
+
+<div id="roster"></div>
+
+<div id="tip" hidden>
+  <b>核心循环：</b>4个开场坑位（2上2下）各自带 1 项角色专属被动（P1快收钩 / P2重炮甩矿 / P3重锤裸钩 / P4省油护灯），无人坑位留空，怪物AI只锁定有人且存活的坑位。出钩命中矿物默认<b>自动拉回</b>（拉回中途定身，但可调整甩向）；拉回途中按<b>甩出键</b>改为甩击高伤（TNT范围爆炸 / 雷晶连锁），已拉回手持的矿物也可按甩出键直接扔出或留着抵挡远程弹幕；<b>裸钩</b>命中怪物造成小额固伤+打断前摇并立刻收回。<br><b>灯油：</b>受击扣个人灯油，超时后贡献越高烧得越慢。收钩后按住救援键，靠近队友即可传油；供油者至少留一点油。
+</div>
+
+<div id="overlay">
+  <div id="overlayText"></div>
+  <div id="overlaySub"></div>
+  <div class="overlay-actions">
+    <button id="overlayRestart">再来一局</button>
+    <button data-overlay-count="2">切2人</button>
+    <button data-overlay-count="3">切3人</button>
+    <button data-overlay-count="4">切4人</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// ---------- 4 Fixed Pits (2 Bottom, 2 Top) + 4 Character Perks ----------
+const FIXED_PITS = [
+  {
+    slot: 0, id: 'P1', posLabel: '下左',
+    role: '疾风绞盘手',
+    skillName: '疾风收钩',
+    skillDesc: '拉回速度 ×1.45',
+    perk: { reelSpeedMult: 1.45, flingDmgMult: 1.0, knockbackMult: 1.0, bareHookBonusDmg: 0, oilDrainMult: 1.0, oilTransfer: 25 },
+    x: 250, y: H - 48, side: 'bottom', baseAngle: -Math.PI / 2,
+    color: '#4fd98a',
+    keysLabel: '鼠标左/右(或Space) | A/D转向 W出钩 S甩出 · E救援',
+    rescueKey: 'KeyE',
+    keys: { left: ['KeyA'], right: ['KeyD'], cast: ['KeyW'], fling: ['KeyS', 'Space'] },
+    mouseEnabled: true,
+  },
+  {
+    slot: 1, id: 'P2', posLabel: '下右',
+    role: '爆裂投掷手',
+    skillName: '重炮甩击',
+    skillDesc: '甩矿直击伤害 ×1.35',
+    perk: { reelSpeedMult: 1.0, flingDmgMult: 1.35, knockbackMult: 1.0, bareHookBonusDmg: 0, oilDrainMult: 1.0, oilTransfer: 25 },
+    x: 650, y: H - 48, side: 'bottom', baseAngle: -Math.PI / 2,
+    color: '#4fc3f7',
+    keysLabel: '←/→转向 ↑出钩 ↓甩出 (兼容小键盘4/6/8/5) · /救援',
+    rescueKey: 'Slash',
+    keys: {
+      left: ['ArrowLeft', 'Numpad4'],
+      right: ['ArrowRight', 'Numpad6'],
+      cast: ['ArrowUp', 'Numpad8', 'Enter'],
+      fling: ['ArrowDown', 'Numpad5', 'Numpad2', 'ShiftRight'],
+    },
+    mouseEnabled: false,
+  },
+  {
+    slot: 2, id: 'P3', posLabel: '上左',
+    role: '铁臂控场手',
+    skillName: '重锤裸钩',
+    skillDesc: '裸钩击退 ×1.8 · 固伤 +3',
+    perk: { reelSpeedMult: 1.0, flingDmgMult: 1.0, knockbackMult: 1.8, bareHookBonusDmg: 3, oilDrainMult: 1.0, oilTransfer: 25 },
+    x: 250, y: 48, side: 'top', baseAngle: Math.PI / 2,
+    color: '#ff9f43',
+    keysLabel: 'J/L转向 I出钩 K甩出 · O救援',
+    rescueKey: 'KeyO',
+    keys: { left: ['KeyJ'], right: ['KeyL'], cast: ['KeyI'], fling: ['KeyK'] },
+    mouseEnabled: false,
+  },
+  {
+    slot: 3, id: 'P4', posLabel: '上右',
+    role: '守灯油匠',
+    skillName: '省油护灯',
+    skillDesc: '超时全队烧油 ×0.7 · 传油 25 → 32',
+    perk: { reelSpeedMult: 1.0, flingDmgMult: 1.0, knockbackMult: 1.0, bareHookBonusDmg: 0, oilDrainMult: 0.7, oilTransfer: 32 },
+    x: 650, y: 48, side: 'top', baseAngle: Math.PI / 2,
+    color: '#c57bff',
+    keysLabel: 'F/H转向 T出钩 G甩出 · Y救援',
+    rescueKey: 'KeyY',
+    keys: { left: ['KeyF'], right: ['KeyH'], cast: ['KeyT'], fling: ['KeyG'] },
+    mouseEnabled: false,
+  },
+];
+
+// ---------- 3 Locked Player-Count Difficulty Presets (Manually Authored) ----------
+// 2人 ≈ 55% 怪物量, 3人 = 75% 怪物量, 4人 = 100% 基准
+const DIFFICULTY_PRESETS = {
+  2: {
+    playerCount: 2,
+    label: '2人预设 (≈55%)',
+    occupiedSlots: [0, 1], // 下左 P1 + 下右 P2，上方2坑位空着
+    totalWave: 11,         // 11 / 20 = 55%
+    maxConcurrent: 4,      // 同屏怪物密度上限
+    spawnIntervalMin: 1.8,
+    spawnIntervalMax: 2.9,
+    meleeHp: 30,
+    rangedHp: 20,
+    meleeDmg: 10,
+    rangedDmg: 7,
+    rangedChance: 0.28,
+    monsterSpeedScale: 0.92,
+    bossHp: 220,
+    initialOres: 7,
+    minOres: 4,
+  },
+  3: {
+    playerCount: 3,
+    label: '3人预设 (75%)',
+    occupiedSlots: [0, 1, 2], // 下左 P1 + 下右 P2 + 上左 P3，上右空着
+    totalWave: 15,            // 15 / 20 = 75%
+    maxConcurrent: 6,
+    spawnIntervalMin: 1.3,
+    spawnIntervalMax: 2.2,
+    meleeHp: 34,
+    rangedHp: 22,
+    meleeDmg: 11,
+    rangedDmg: 8,
+    rangedChance: 0.32,
+    monsterSpeedScale: 0.96,
+    bossHp: 300,
+    initialOres: 9,
+    minOres: 5,
+  },
+  4: {
+    playerCount: 4,
+    label: '4人基准 (100%)',
+    occupiedSlots: [0, 1, 2, 3], // 2上2下全部占用
+    totalWave: 20,               // 100% 基准
+    maxConcurrent: 8,
+    spawnIntervalMin: 0.9,
+    spawnIntervalMax: 1.6,
+    meleeHp: 38,
+    rangedHp: 26,
+    meleeDmg: 12,
+    rangedDmg: 8,
+    rangedChance: 0.36,
+    monsterSpeedScale: 1.0,
+    bossHp: 400,
+    initialOres: 11,
+    minOres: 6,
+  },
+};
+
+// ---------- Constants ----------
+const HOOK_SPEED = 14;
+const HOOK_MAX_RANGE = 330;
+const AIM_ROT_SPEED = 2.4; // rad/s for keyboard aiming
+const OIL_INITIAL = 120;
+const MAX_PLAYER_OIL = 100;
+const OIL_TRANSFER_COST = 25;
+const RESCUE_RANGE = 52;
+const RESCUE_WALK_SPEED = 155;
+const MIN_OIL_BURN = 0.001;
+const MAX_OIL_BURN = 0.03;
+
+const ORE_TYPES = [
+  { name: '普通矿', color: '#c9a24b', value: 20, dmgMult: 1.0, special: null },
+  { name: 'TNT',   color: '#d94f4f', value: 35, dmgMult: 2.2, special: 'explode' },
+  { name: '雷晶',   color: '#4fa8d9', value: 40, dmgMult: 1.8, special: 'chain' },
+];
+
+const ROOM_NAMES = {
+  growth: '发育关', shop: '商店', camp: '营火', elite: '精英歼灭',
+  event: '随机事件', treasure: '宝箱房', boss: 'Boss', mystery: '？',
+};
+const MYSTERY_ROOMS = ['event', 'treasure', 'growth', 'elite', 'shop'];
+const ROUTE = [
+  { id: 'growth', type: 'growth', depth: 0, lane: 0, next: ['shop', 'camp'] },
+  { id: 'unknown-1', type: 'mystery', depth: 0, lane: 2, next: ['camp', 'unknown-2'] },
+  { id: 'shop', type: 'shop', depth: 1, lane: 0, next: ['elite', 'event'] },
+  { id: 'camp', type: 'camp', depth: 1, lane: 1, next: ['elite', 'event', 'unknown-3'] },
+  { id: 'unknown-2', type: 'mystery', depth: 1, lane: 2, next: ['event', 'unknown-3'] },
+  { id: 'elite', type: 'elite', depth: 2, lane: 0, next: ['boss'] },
+  { id: 'event', type: 'event', depth: 2, lane: 1, next: ['boss'] },
+  { id: 'unknown-3', type: 'mystery', depth: 2, lane: 2, next: ['boss'] },
+  { id: 'boss', type: 'boss', depth: 3, lane: 1, next: [] },
+];
+const SHOP_STOCK = [
+  { id: 'winch', label: '快收绞盘 · 收钩速度 +35%', cost: 35 },
+  { id: 'sling', label: '重矿吊索 · 矿石命中伤害 +30%', cost: 50 },
+  { id: 'salve', label: '备用灯油 · 存活队员各补充 25 油', cost: 30 },
+];
+const FIGHT_ROOMS = ['growth', 'elite', 'boss'];
+
+// ---------- Game State ----------
+let currentPlayerCount = 2;
+let activePreset = DIFFICULTY_PRESETS[2];
+let slots = []; // length 4, each mirrors FIXED_PITS + { occupied, player }
+let ores = [];
+let monsters = [];
+let enemyProjectiles = [];
+let thrownOres = [];
+let effects = [];
+let oilTime = OIL_INITIAL;
+let oilBurning = false;
+let spawned = 0;
+let cleared = 0;
+let spawnTimer = 0.6;
+let gameOver = false;
+let victory = false;
+let lastTick = performance.now();
+let chapter;
+let encounter;
+
+const keysHeld = new Set();
+const mouse = { x: W / 2, y: H / 2, active: false };
+
+// ---------- Helpers ----------
+function normalizeAngle(a) {
+  let r = a;
+  while (r > Math.PI) r -= Math.PI * 2;
+  while (r < -Math.PI) r += Math.PI * 2;
+  return r;
+}
+
+function clampAngleToPit(angle, side) {
+  const a = normalizeAngle(angle);
+  if (side === 'bottom') {
+    // Allowed upper 180° arc: [-PI, 0]
+    if (a > 0) return (a < Math.PI / 2) ? 0 : -Math.PI;
+    return a;
+  } else {
+    // Allowed lower 180° arc: [0, PI]
+    if (a < 0) return (a > -Math.PI / 2) ? 0 : Math.PI;
+    return a;
+  }
+}
+
+function getOccupiedPlayers() {
+  return slots.filter(s => s.occupied && s.player).map(s => s.player);
+}
+
+function getAliveOccupiedPlayers() {
+  return slots.filter(s => s.occupied && s.player && !s.player.downed).map(s => s.player);
+}
+
+function getTeamGold() {
+  return getOccupiedPlayers().reduce((sum, p) => sum + p.gold, 0);
+}
+
+function getOilDrainMultiplier() {
+  return getAliveOccupiedPlayers().reduce((mult, p) => mult * (p.perk?.oilDrainMult ?? 1), 1);
+}
+
+function spendTeamOre(cost) {
+  if (getTeamGold() < cost) return false;
+  for (const p of getOccupiedPlayers()) {
+    const paid = Math.min(cost, p.gold);
+    p.gold -= paid;
+    cost -= paid;
+    if (cost === 0) break;
+  }
+  return true;
+}
+
+function refillTeamOil(amount) {
+  for (const p of getAliveOccupiedPlayers()) p.oil = Math.min(p.maxOil, p.oil + amount);
+}
+
+function getTeamContribution() {
+  return getOccupiedPlayers().reduce((sum, p) => sum + p.contribution, 0);
+}
+
+function getOilBurnRate(p, teamContribution, oilMult) {
+  const share = teamContribution > 0 ? p.contribution / teamContribution : 0;
+  return (MIN_OIL_BURN + (MAX_OIL_BURN - MIN_OIL_BURN) * (1 - share) ** 4) * oilMult;
+}
+
+function consumeHeldOre(p) {
+  const ore = p.holding;
+  if (ore) p.gold -= ore.value;
+  p.holding = null;
+  return ore;
+}
+
+function getSlotByIndex(idx) {
+  return slots[idx] || null;
+}
+
+function addEffect(ef) {
+  effects.push({ life: 0.35, maxLife: 0.35, ...ef });
+}
+
+// ---------- Init / Reset ----------
+function initGame(playerCount) {
+  const count = DIFFICULTY_PRESETS[playerCount] ? playerCount : 2;
+  currentPlayerCount = count;
+  activePreset = DIFFICULTY_PRESETS[count];
+
+  const occupiedSet = new Set(activePreset.occupiedSlots);
+  slots = FIXED_PITS.map(pit => {
+    const occupied = occupiedSet.has(pit.slot);
+    const player = occupied ? {
+      slot: pit.slot,
+      id: pit.id,
+      posLabel: pit.posLabel,
+      role: pit.role,
+      skillName: pit.skillName,
+      skillDesc: pit.skillDesc,
+      perk: { ...pit.perk },
+      x: pit.x,
+      y: pit.y,
+      r: 18,
+      side: pit.side,
+      baseAngle: pit.baseAngle,
+      facing: pit.baseAngle,
+      color: pit.color,
+      keys: pit.keys,
+      keysLabel: pit.keysLabel,
+      mouseEnabled: pit.mouseEnabled,
+      aimSource: pit.mouseEnabled ? 'mouse' : 'keyboard',
+      oil: MAX_PLAYER_OIL,
+      maxOil: MAX_PLAYER_OIL,
+      contribution: 0,
+      rescueKey: pit.rescueKey,
+      rescueTarget: null,
+      hook: null,
+      holding: null,
+      gold: 0,
+      downed: false,
+      hitFlash: 0,
+    } : null;
+    return {
+      ...pit,
+      occupied,
+      player,
+    };
+  });
+
+  chapter = {
+    phase: 'map',
+    current: null,
+    history: [],
+    gear: new Set(),
+    purchases: new Set(),
+    hookBonus: 0,
+    oilBonus: 0,
+    notice: '',
+  };
+  encounter = null;
+  resetArena();
+  hideOverlay();
+  updateTopbarUI();
+  renderChapter(false);
+}
+
+function resetArena() {
+  ores = [];
+  monsters = [];
+  enemyProjectiles = [];
+  thrownOres = [];
+  effects = [];
+  oilTime = OIL_INITIAL;
+  oilBurning = false;
+  spawned = 0;
+  cleared = 0;
+  spawnTimer = 0.5;
+  gameOver = false;
+  victory = false;
+  lastTick = performance.now();
+  keysHeld.clear();
+  mouse.active = false;
+  for (const p of getOccupiedPlayers()) {
+    p.x = slots[p.slot].x;
+    p.y = slots[p.slot].y;
+    p.contribution = 0;
+    p.rescueTarget = null;
+    p.hook = null;
+    p.holding = null;
+    p.hitFlash = 0;
+    p.facing = p.baseAngle;
+  }
+}
+
+function startEncounter(type) {
+  resetArena();
+  const isGrowth = type === 'growth';
+  encounter = {
+    type,
+    gathered: 0,
+    quota: currentPlayerCount + 1,
+    total: isGrowth ? currentPlayerCount + 1 : type === 'elite' ? currentPlayerCount : 1,
+  };
+  oilTime += chapter.oilBonus;
+  for (let i = 0; i < activePreset.initialOres; i++) spawnOre();
+  chapter.phase = 'combat';
+  renderChapter();
+}
+
+function updateTopbarUI() {
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.count) === currentPlayerCount);
+  });
+  const p = activePreset;
+  document.getElementById('presetInfo').textContent =
+    `发育关采矿 ${p.playerCount + 1} 块 · 精英 ${p.playerCount} 只 · Boss ${p.bossHp} HP`;
+}
+
+// ---------- Chapter Route ----------
+const chapterPanel = document.getElementById('chapter');
+const chapterTitle = document.getElementById('chapterTitle');
+const chapterStatus = document.getElementById('chapterStatus');
+const chapterDetail = document.getElementById('chapterDetail');
+const chapterActions = document.getElementById('chapterActions');
+const routeMap = document.getElementById('routeMap');
+const routeLines = document.getElementById('routeLines');
+
+function availableNodes() {
+  return chapter.current ? chapter.current.next : ROUTE.filter(node => node.depth === 0).map(node => node.id);
+}
+
+function renderRoute() {
+  const available = availableNodes();
+  const path = chapter.history.map(entry => entry.id);
+  const edge = routeLines.getContext('2d');
+  edge.clearRect(0, 0, routeLines.width, routeLines.height);
+  routeMap.querySelectorAll('.route-node').forEach(button => button.remove());
+  const x = node => 10 + node.depth * (80 / 3);
+  const y = node => 16 + node.lane * 34;
+  for (const node of ROUTE) {
+    for (const nextId of node.next) {
+      const next = ROUTE.find(candidate => candidate.id === nextId);
+      const followed = path.includes(node.id) && path.includes(nextId);
+      const selectable = chapter.current?.id === node.id && available.includes(nextId);
+      edge.strokeStyle = followed ? '#8aac7a' : selectable ? '#e4ab61' : '#62564c';
+      edge.lineWidth = followed || selectable ? 3 : 1.5;
+      edge.beginPath();
+      edge.moveTo(x(node) * routeLines.width / 100, y(node) * routeLines.height / 100);
+      edge.lineTo(x(next) * routeLines.width / 100, y(next) * routeLines.height / 100);
+      edge.stroke();
+    }
+  }
+  for (const node of ROUTE) {
+    const visited = chapter.history.find(entry => entry.id === node.id);
+    const type = visited?.type ?? node.type;
+    const button = document.createElement('button');
+    button.className = 'route-node';
+    button.classList.toggle('cleared', Boolean(visited));
+    button.classList.toggle('boss', type === 'boss');
+    button.dataset.node = node.id;
+    button.style.left = `${x(node)}%`;
+    button.style.top = `${y(node)}%`;
+    button.textContent = ROOM_NAMES[type];
+    button.disabled = !available.includes(node.id);
+    const status = document.createElement('small');
+    status.textContent = visited ? '已通过' : button.disabled ? '未抵达' : '可进入';
+    button.append(status);
+    button.addEventListener('click', () => enterNode(node));
+    routeMap.append(button);
+  }
+}
+
+function enterNode(node) {
+  if (chapter.phase !== 'map' || !availableNodes().includes(node.id)) return;
+  const type = node.type === 'mystery'
+    ? MYSTERY_ROOMS[Math.floor(Math.random() * MYSTERY_ROOMS.length)]
+    : node.type;
+  chapter.current = { ...node, type, revealed: node.type === 'mystery' };
+  chapter.purchases.clear();
+  chapter.notice = '';
+  if (FIGHT_ROOMS.includes(type)) {
+    startEncounter(type);
+  } else {
+    chapter.phase = 'room';
+    renderChapter();
+  }
+}
+
+function completeNode(notice) {
+  const { id, type } = chapter.current;
+  chapter.history.push({ id, type });
+  chapter.notice = notice;
+  for (const p of getOccupiedPlayers()) {
+    // 已拉回的手持矿石入库，记录的矿值转为可交易余额。
+    p.holding = null;
+    p.hook = null;
+  }
+  chapter.phase = type === 'boss' ? 'won' : 'report';
+  renderChapter();
+}
+
+function failChapter() {
+  gameOver = true;
+  if (chapter.phase === 'combat') updateHUD();
+  chapter.phase = 'lost';
+  showOverlay('全队团灭 · 本局结束',
+    `已通过 ${chapter.history.length}/4 个节点 · 停在${ROOM_NAMES[chapter.current.type]} · 库存矿值 ${getTeamGold()}`);
+}
+
+function addChapterAction(label, handler, disabled = false, id = '') {
+  const button = document.createElement('button');
+  button.className = 'chapter-action';
+  button.textContent = label;
+  button.disabled = disabled;
+  if (id) button.dataset.action = id;
+  button.addEventListener('click', handler);
+  chapterActions.append(button);
+}
+
+function canBuy(item) {
+  return chapter.phase === 'room' && chapter.current.type === 'shop' &&
+    !chapter.purchases.has(item.id) && !chapter.gear.has(item.id) && getTeamGold() >= item.cost &&
+    (item.id !== 'salve' || getAliveOccupiedPlayers().some(p => p.oil < p.maxOil));
+}
+
+function renderShop() {
+  chapterDetail.textContent = chapter.notice || '用挖回并入库的矿物兑换装备或灯油。装备持续到本局结束。';
+  for (const item of SHOP_STOCK) {
+    const owned = chapter.purchases.has(item.id) || chapter.gear.has(item.id);
+    addChapterAction(`${item.label} · ${owned ? '已购' : item.cost + ' 矿值'}`, () => {
+      if (!canBuy(item) || !spendTeamOre(item.cost)) return;
+      chapter.purchases.add(item.id);
+      if (item.id === 'salve') refillTeamOil(25);
+      else chapter.gear.add(item.id);
+      chapter.notice = `已兑换${item.label.split(' · ')[0]}，消耗 ${item.cost} 矿值。`;
+      renderChapter();
+    }, !canBuy(item), item.id);
+  }
+  addChapterAction('离开商店', () => completeNode('已离开商店。'), false, 'leave-shop');
+}
+
+function renderSpecialRoom() {
+  switch (chapter.current.type) {
+    case 'shop':
+      renderShop();
+      break;
+    case 'camp':
+      chapterDetail.textContent = '有足够的时间选一项强化。效果持续到本局结束。';
+      addChapterAction('打磨钩头 · 裸钩伤害 +3', () => {
+        chapter.hookBonus += 3;
+        completeNode('钩头已打磨，裸钩伤害 +3。');
+      }, false, 'hone');
+      addChapterAction('添置油囊 · 每场超时时限 +25 秒', () => {
+        chapter.oilBonus += 25;
+        completeNode('油囊已扩容，每场超时时限 +25 秒。');
+      }, false, 'oil');
+      break;
+    case 'event':
+      chapterDetail.textContent = '断桥下面传来矿石滚动声。你们要怎么过去？';
+      addChapterAction('翻过裂缝 · 存活队员各损失 12 油，获得 50 矿值', () => {
+        const players = getAliveOccupiedPlayers();
+        for (const p of players) losePlayerOil(p, 12);
+        const recipient = getAliveOccupiedPlayers()[0];
+        if (!recipient) {
+          failChapter();
+          return;
+        }
+        recipient.gold += 50;
+        completeNode('冒险过桥成功，获得 50 矿值。');
+      }, false, 'event-risk');
+      addChapterAction('搭起便桥 · 花 20 矿值，存活队员各补充 30 油', () => {
+        if (!spendTeamOre(20)) return;
+        refillTeamOil(30);
+        completeNode('搭好便桥，队员休整完毕。');
+      }, getTeamGold() < 20, 'event-heal');
+      addChapterAction('绕路离开', () => completeNode('队伍绕过了断桥。'), false, 'event-pass');
+      break;
+    case 'treasure':
+      chapterDetail.textContent = '废弃矿箱还锁着，里面能听见矿石碰撞的声音。';
+      addChapterAction('开启矿箱 · 获得 40 矿值', () => {
+        getAliveOccupiedPlayers()[0].gold += 40;
+        completeNode('找到一箱矿物，获得 40 矿值。');
+      }, false, 'open-chest');
+      break;
+  }
+}
+
+function renderChapter(moveFocus = true) {
+  const phase = chapter.phase;
+  const fighting = phase === 'combat';
+  chapterPanel.hidden = fighting;
+  canvas.hidden = !fighting;
+  document.getElementById('hud').hidden = !fighting;
+  document.getElementById('tip').hidden = !fighting;
+  renderRosterDOM();
+  if (fighting) {
+    updateHUD();
+    canvas.focus();
+    return;
+  }
+  const node = chapter.current;
+  const name = node ? ROOM_NAMES[node.type] : '';
+  const gear = SHOP_STOCK.filter(item => chapter.gear.has(item.id)).map(item => item.label.split(' · ')[0]);
+  chapterStatus.textContent = `库存矿值 ${getTeamGold()} · 存活 ${getAliveOccupiedPlayers().length}/${currentPlayerCount} · 装备 ${gear.join('、') || '无'}`;
+  chapterActions.replaceChildren();
+  routeMap.hidden = phase !== 'map';
+  if (phase === 'map') {
+    chapterTitle.textContent = '第一章 · 矿脉前哨';
+    chapterDetail.textContent = '选择亮起的节点深入矿洞。问号在进入后揭示，所有路线汇入章末 Boss。';
+    renderRoute();
+  } else if (phase === 'room') {
+    chapterTitle.textContent = node.revealed ? `问号揭示 · ${name}` : name;
+    renderSpecialRoom();
+  } else {
+    chapterTitle.textContent = phase === 'won' ? '第一章通关 · 矿脉守卫已击败' : `${name}已完成`;
+    chapterDetail.textContent = chapter.notice;
+    if (phase === 'report') {
+      addChapterAction('返回路线图', () => {
+        chapter.phase = 'map';
+        renderChapter();
+      }, false, 'return-map');
+    } else {
+      addChapterAction('再来一局', () => initGame(currentPlayerCount));
+    }
+  }
+  if (moveFocus) chapterTitle.focus();
+}
+
+// ---------- Spawning ----------
+function spawnOre() {
+  const type = ORE_TYPES[Math.floor(Math.random() * ORE_TYPES.length)];
+  // Central shared minefield reachable from occupied pits
+  const activePits = getAliveOccupiedPlayers().map(p => slots[p.slot]);
+  let x = W / 2, y = H / 2;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    x = 120 + Math.random() * (W - 240);
+    y = 140 + Math.random() * (H - 280);
+    const farFromPits = FIXED_PITS.every(pit => Math.hypot(x - pit.x, y - pit.y) > 95);
+    const inSomeArc = activePits.length === 0 || activePits.some(pit => {
+      const d = Math.hypot(x - pit.x, y - pit.y);
+      if (d > HOOK_MAX_RANGE - 20) return false;
+      return (pit.side === 'bottom') ? (y < pit.y - 20) : (y > pit.y + 20);
+    });
+    if (farFromPits && inSomeArc) break;
+  }
+  ores.push({
+    x, y, r: 12, type, alive: true, id: Math.random(),
+  });
+}
+
+function pickMonsterTarget(mx, my) {
+  // Strictly lock onto occupied & alive pits ONLY; never empty pits
+  const candidates = getAliveOccupiedPlayers();
+  if (candidates.length === 0) return null;
+  let best = candidates[0];
+  let bestDist = Math.hypot(best.x - mx, best.y - my);
+  for (let i = 1; i < candidates.length; i++) {
+    const d = Math.hypot(candidates[i].x - mx, candidates[i].y - my);
+    if (d < bestDist) {
+      bestDist = d;
+      best = candidates[i];
+    }
+  }
+  return best;
+}
+
+function spawnMonster() {
+  if (chapter.phase !== 'combat' || spawned >= encounter.total) return;
+  const aliveTargets = getAliveOccupiedPlayers();
+  if (aliveTargets.length === 0) return;
+
+  // Choose an occupied alive target first (round-robin / random) so pressure spreads across occupied pits
+  const initialTarget = aliveTargets[spawned % aliveTargets.length];
+  spawned++;
+
+  // Spawn from left or right cave edge, biased to a safe distance from all occupied pits
+  let sx = 24, sy = H / 2;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const fromLeft = (attempt % 2 === 0) ? (initialTarget.x < W / 2 ? Math.random() < 0.7 : Math.random() < 0.3) : Math.random() < 0.5;
+    sx = fromLeft ? (22 + Math.random() * 24) : (W - 22 - Math.random() * 24);
+    sy = 135 + Math.random() * (H - 270);
+    const safe = aliveTargets.every(p => Math.hypot(sx - p.x, sy - p.y) >= 210);
+    if (safe) break;
+  }
+
+  const boss = encounter.type === 'boss';
+  const elite = encounter.type === 'elite';
+  const ranged = elite ? spawned % 2 === 0 : Math.random() < activePreset.rangedChance;
+  const kind = !boss && ranged ? 'ranged' : 'melee';
+  const baseHp = kind === 'melee' ? activePreset.meleeHp : activePreset.rangedHp;
+  const maxHp = boss ? activePreset.bossHp : Math.round(baseHp * (elite ? 1.65 : 1));
+  const baseSpeed = (0.62 + Math.random() * 0.28) * activePreset.monsterSpeedScale;
+
+  monsters.push({
+    x: boss ? W / 2 : sx,
+    y: boss ? H / 2 : sy,
+    r: boss ? 32 : elite ? 21 : 16,
+    hp: maxHp,
+    maxHp,
+    kind,
+    rank: boss ? 'boss' : elite ? 'elite' : 'normal',
+    attackRange: boss ? 110 : 78,
+    damageScale: boss ? 1.8 : elite ? 1.4 : 1,
+    state: 'approach',
+    windup: 0,
+    windupMax: boss ? 95 : 70,
+    speed: baseSpeed * (boss ? 1.25 : elite ? 1.1 : 1),
+    alive: true,
+    id: Math.random(),
+    hitFlash: 0,
+    projCooldown: boss ? 4 : 0.8 + Math.random() * 0.8,
+    targetSlot: initialTarget.slot,
+  });
+}
+
+// ---------- Combat Actions ----------
+function castHook(p) {
+  if (!p || p.downed || chapter.phase !== 'combat') return;
+  if (p.hook || isRescueWalking(p)) return;
+  const angle = clampAngleToPit(p.facing, p.side);
+  p.facing = angle;
+  p.hook = {
+    x: p.x,
+    y: p.y,
+    vx: Math.cos(angle) * HOOK_SPEED,
+    vy: Math.sin(angle) * HOOK_SPEED,
+    state: 'cast',
+    carrying: null,
+    maxRange: HOOK_MAX_RANGE,
+    traveled: 0,
+  };
+}
+
+function flingOrThrow(p) {
+  if (!p || p.downed || chapter.phase !== 'combat' || isRescueWalking(p)) return;
+  const h = p.hook;
+  // 1) Mid-reel fling (original core mechanic: redirect carried ore mid-reel)
+  if (h && h.state === 'reel' && h.carrying) {
+    h.state = 'fling';
+    let vx, vy;
+    if (p.mouseEnabled && p.aimSource === 'mouse' && mouse.active) {
+      const dx = mouse.x - h.x;
+      const dy = mouse.y - h.y;
+      const len = Math.hypot(dx, dy) || 1;
+      vx = (dx / len) * 11;
+      vy = (dy / len) * 11;
+    } else {
+      const a = clampAngleToPit(p.facing, p.side);
+      vx = Math.cos(a) * 11;
+      vy = Math.sin(a) * 11;
+    }
+    h.vx = vx;
+    h.vy = vy;
+    return;
+  }
+
+  // 2) Throw already-reeled held ore ("挖上来的矿物也能往下丢")
+  if (!h && p.holding) {
+    const oreType = consumeHeldOre(p);
+    const a = clampAngleToPit(p.facing, p.side);
+    thrownOres.push({
+      x: p.x + Math.cos(a) * (p.r + 8),
+      y: p.y + Math.sin(a) * (p.r + 8),
+      vx: Math.cos(a) * 11,
+      vy: Math.sin(a) * 11,
+      r: 10,
+      type: oreType,
+      ownerSlot: p.slot,
+    });
+  }
+}
+
+function oreDamage(type, ownerPlayer) {
+  const perkMult = ownerPlayer?.perk?.flingDmgMult ?? 1;
+  return Math.round(16 * type.dmgMult * perkMult * (chapter.gear.has('sling') ? 1.3 : 1));
+}
+
+function dealAoeOnHit(x, y, special, owner) {
+  if (special === 'explode') {
+    addEffect({ kind: 'ring', x, y, r: 75, color: '#ff5c4d' });
+    monsters.forEach(m => {
+      if (!m.alive) return;
+      if (Math.hypot(m.x - x, m.y - y) < 75) damageMonster(m, 18, owner);
+    });
+  } else if (special === 'chain') {
+    addEffect({ kind: 'ring', x, y, r: 95, color: '#4fc3f7' });
+    let hitAny = null;
+    monsters.forEach(m => {
+      if (!m.alive) return;
+      if (Math.hypot(m.x - x, m.y - y) < 95) {
+        damageMonster(m, 14, owner);
+        hitAny = m;
+      }
+    });
+    if (hitAny) {
+      monsters.forEach(m2 => {
+        if (m2 !== hitAny && m2.alive && Math.hypot(m2.x - hitAny.x, m2.y - hitAny.y) < 85) {
+          damageMonster(m2, 8, owner);
+          addEffect({ kind: 'line', x1: hitAny.x, y1: hitAny.y, x2: m2.x, y2: m2.y, color: '#80e5ff' });
+        }
+      });
+    }
+  }
+}
+
+function damageMonster(m, dmg, owner) {
+  if (!m.alive) return;
+  const dealt = Math.min(dmg, m.hp);
+  if (owner) owner.contribution += dealt;
+  m.hp -= dealt;
+  m.hitFlash = 8;
+  if (m.hp <= 0) {
+    m.alive = false;
+    cleared++;
+  }
+}
+
+function losePlayerOil(p, amount, flash = true) {
+  if (!p || p.downed || amount <= 0) return;
+  p.oil = Math.max(0, p.oil - amount);
+  if (flash) p.hitFlash = 8;
+  if (p.oil === 0) {
+    p.downed = true;
+    p.rescueTarget = null;
+    p.hook = null;
+    consumeHeldOre(p);
+    addEffect({ kind: 'text', x: p.x, y: p.y - 24, text: `${p.id} 倒地!`, color: '#ff6b6b', life: 0.9, maxLife: 0.9 });
+  }
+}
+
+function isRescueWalking(p) {
+  const pit = slots[p.slot];
+  return p.rescueTarget !== null || p.x !== pit.x || p.y !== pit.y;
+}
+
+function beginRescue(p) {
+  if (p.hook || p.oil <= OIL_TRANSFER_COST) return;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const teammate of getOccupiedPlayers()) {
+    if (teammate === p || teammate.oil >= teammate.maxOil) continue;
+    const distance = Math.hypot(teammate.x - p.x, teammate.y - p.y);
+    if (!nearest || (teammate.downed === nearest.downed
+      ? distance < nearestDistance
+      : teammate.downed)) {
+      nearest = teammate;
+      nearestDistance = distance;
+    }
+  }
+  p.rescueTarget = nearest;
+}
+
+function updateRescueWalk(p, dt) {
+  const target = p.rescueTarget;
+  if (!keysHeld.has(p.rescueKey) || p.oil <= OIL_TRANSFER_COST || (target && target.oil >= target.maxOil)) {
+    p.rescueTarget = null;
+  }
+  const recipient = p.rescueTarget;
+  const destination = recipient || slots[p.slot];
+  const dx = destination.x - p.x;
+  const dy = destination.y - p.y;
+  const distance = Math.hypot(dx, dy);
+  const remaining = distance - (recipient ? RESCUE_RANGE : 0);
+  const speed = RESCUE_WALK_SPEED * dt;
+  if (remaining > 0) {
+    if (!recipient && speed >= distance) {
+      p.x = destination.x;
+      p.y = destination.y;
+    } else {
+      const fraction = Math.min(speed, remaining) / distance;
+      p.x += dx * fraction;
+      p.y += dy * fraction;
+    }
+  }
+  if (!recipient || speed < remaining) return;
+
+  const revived = recipient.downed;
+  const gain = Math.min(recipient.maxOil - recipient.oil, p.perk.oilTransfer);
+  p.oil -= OIL_TRANSFER_COST;
+  recipient.oil += gain;
+  recipient.downed = false;
+  recipient.hitFlash = 0;
+  p.rescueTarget = null;
+  addEffect({
+    kind: 'line', x1: p.x, y1: p.y, x2: recipient.x, y2: recipient.y,
+    color: '#ffc36f', life: 0.5, maxLife: 0.5,
+  });
+  addEffect({
+    kind: 'text', x: recipient.x, y: recipient.y - 24,
+    text: `+${Math.round(gain)} 油${revived ? ' · 获救' : ''}`,
+    color: '#ffc36f', life: 0.9, maxLife: 0.9,
+  });
+}
+
+// ---------- Input ----------
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX - rect.left) * (W / rect.width);
+  mouse.y = (e.clientY - rect.top) * (H / rect.height);
+  mouse.active = true;
+  const p1 = slots[0]?.player;
+  if (p1 && !p1.downed) {
+    p1.aimSource = 'mouse';
+    const angle = Math.atan2(mouse.y - p1.y, mouse.x - p1.x);
+    p1.facing = clampAngleToPit(angle, p1.side);
+  }
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('mousedown', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX - rect.left) * (W / rect.width);
+  mouse.y = (e.clientY - rect.top) * (H / rect.height);
+  mouse.active = true;
+  const p1 = slots[0]?.player;
+  if (!p1 || p1.downed) return;
+  p1.aimSource = 'mouse';
+  p1.facing = clampAngleToPit(Math.atan2(mouse.y - p1.y, mouse.x - p1.x), p1.side);
+  if (e.button === 0) castHook(p1);
+  if (e.button === 2) flingOrThrow(p1);
+});
+
+const PREVENT_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  ...FIXED_PITS.map(pit => pit.rescueKey)]);
+window.addEventListener('keydown', e => {
+  if (chapter.phase !== 'combat' || e.target instanceof HTMLButtonElement) return;
+  if (PREVENT_KEYS.has(e.code)) e.preventDefault();
+  const wasHeld = keysHeld.has(e.code);
+  keysHeld.add(e.code);
+  if (wasHeld) return; // trigger each action once per key press
+
+  for (const p of getOccupiedPlayers()) {
+    if (p.downed) continue;
+    if (e.code === p.rescueKey) beginRescue(p);
+    if (p.keys.left.includes(e.code) || p.keys.right.includes(e.code)) {
+      p.aimSource = 'keyboard';
+    }
+    if (p.keys.cast.includes(e.code)) {
+      castHook(p);
+    }
+    if (p.keys.fling.includes(e.code)) {
+      flingOrThrow(p);
+    }
+  }
+});
+
+window.addEventListener('keyup', e => {
+  keysHeld.delete(e.code);
+});
+
+window.addEventListener('blur', () => {
+  keysHeld.clear();
+});
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => initGame(Number(btn.dataset.count)));
+});
+document.getElementById('btnRestart').addEventListener('click', () => initGame(currentPlayerCount));
+document.getElementById('overlayRestart').addEventListener('click', () => initGame(currentPlayerCount));
+document.querySelectorAll('[data-overlay-count]').forEach(btn => {
+  btn.addEventListener('click', () => initGame(Number(btn.dataset.overlayCount)));
+});
+
+// ---------- Update ----------
+function update(dt) {
+  if (chapter.phase !== 'combat') return;
+  const step = dt * 60;
+  const alivePlayers = getAliveOccupiedPlayers();
+  if (alivePlayers.length === 0) {
+    failChapter();
+    return;
+  }
+
+  // 1) Shared deadline, then each miner burns their own oil.
+  const overtime = Math.max(0, dt - oilTime);
+  oilTime = Math.max(0, oilTime - dt);
+  oilBurning = oilTime === 0;
+  if (overtime > 0) {
+    const oilMult = getOilDrainMultiplier();
+    const teamContribution = getTeamContribution();
+    for (const p of alivePlayers) {
+      losePlayerOil(p, p.maxOil * getOilBurnRate(p, teamContribution, oilMult) * overtime, false);
+    }
+    if (getAliveOccupiedPlayers().length === 0) {
+      failChapter();
+      return;
+    }
+  }
+
+  for (const p of getAliveOccupiedPlayers()) {
+    if (isRescueWalking(p)) updateRescueWalk(p, dt);
+  }
+
+  // 2) Per-Player Aiming & Hook Simulation
+  for (const p of getOccupiedPlayers()) {
+    if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - step);
+    if (p.downed) continue;
+
+    // Keyboard aim rotation (screen-left always moves aim tip left, screen-right moves aim tip right)
+    const turnLeft = p.keys.left.some(k => keysHeld.has(k));
+    const turnRight = p.keys.right.some(k => keysHeld.has(k));
+    if (turnLeft || turnRight) {
+      p.aimSource = 'keyboard';
+      const dir = (turnRight ? 1 : 0) - (turnLeft ? 1 : 0);
+      // Bottom side [-PI, 0]: +dir increases angle toward 0 (right)
+      // Top side [0, PI]:     +dir decreases angle toward 0 (right)
+      const sign = (p.side === 'bottom') ? 1 : -1;
+      const next = p.facing + dir * sign * AIM_ROT_SPEED * dt;
+      if (p.side === 'bottom') {
+        p.facing = Math.max(-Math.PI, Math.min(0, next));
+      } else {
+        p.facing = Math.max(0, Math.min(Math.PI, next));
+      }
+    }
+
+    const h = p.hook;
+    if (!h) continue;
+
+    if (h.state === 'cast') {
+      h.x += h.vx * step;
+      h.y += h.vy * step;
+      h.traveled += HOOK_SPEED * step;
+
+      let hitMonster = null;
+      for (const m of monsters) {
+        if (m.alive && Math.hypot(m.x - h.x, m.y - h.y) < m.r + 6) {
+          hitMonster = m;
+          break;
+        }
+      }
+      let hitOre = null;
+      if (!hitMonster) {
+        for (const o of ores) {
+          if (o.alive && Math.hypot(o.x - h.x, o.y - h.y) < o.r + 6) {
+            hitOre = o;
+            break;
+          }
+        }
+      }
+
+      if (hitMonster) {
+        // Bare-hook hit: low fixed damage (+ camp + character perk) + interrupt windup + knockback + immediate retract
+        const bareDmg = 6 + chapter.hookBonus + (p.perk?.bareHookBonusDmg ?? 0);
+        damageMonster(hitMonster, bareDmg, p);
+        if (hitMonster.state === 'windup') {
+          addEffect({ kind: 'text', x: hitMonster.x, y: hitMonster.y - 20, text: '打断!', color: '#ffe066', life: 0.45, maxLife: 0.45 });
+        }
+        hitMonster.windup = 0;
+        hitMonster.state = 'approach';
+        const kbDx = hitMonster.x - p.x;
+        const kbDy = hitMonster.y - p.y;
+        const kbLen = Math.hypot(kbDx, kbDy) || 1;
+        const baseKnockback = hitMonster.rank === 'boss' ? 8 : 36;
+        const knockback = Math.round(baseKnockback * (p.perk?.knockbackMult ?? 1));
+        hitMonster.x = Math.max(24, Math.min(W - 24, hitMonster.x + (kbDx / kbLen) * knockback));
+        hitMonster.y = Math.max(85, Math.min(H - 85, hitMonster.y + (kbDy / kbLen) * knockback));
+        if ((p.perk?.knockbackMult ?? 1) > 1) {
+          addEffect({ kind: 'text', x: hitMonster.x, y: hitMonster.y - 34, text: `重锤 -${bareDmg}`, color: p.color, life: 0.45, maxLife: 0.45 });
+        }
+        addEffect({ kind: 'ring', x: h.x, y: h.y, r: 22, color: '#ffffff', life: 0.18, maxLife: 0.18 });
+        p.hook = null;
+      } else if (hitOre) {
+        hitOre.alive = false;
+        h.carrying = { kind: 'ore', data: hitOre };
+        h.state = 'reel';
+      } else if (h.traveled > h.maxRange || h.x < 4 || h.x > W - 4 || h.y < 4 || h.y > H - 4) {
+        p.hook = null;
+      }
+    } else if (h.state === 'reel') {
+      const dx = p.x - h.x;
+      const dy = p.y - h.y;
+      const dist = Math.hypot(dx, dy);
+      const speed = Math.max(3, Math.min(8, dist / 20)) * step *
+        (p.perk?.reelSpeedMult ?? 1) * (chapter.gear.has('winch') ? 1.35 : 1);
+      if (dist <= speed) {
+        if (h.carrying && h.carrying.kind === 'ore') {
+          p.holding = h.carrying.data.type;
+          p.gold += h.carrying.data.type.value;
+          p.contribution += h.carrying.data.type.value;
+          encounter.gathered++;
+        }
+        p.hook = null;
+      } else {
+        h.x += (dx / dist) * speed;
+        h.y += (dy / dist) * speed;
+        if (h.carrying) {
+          h.carrying.data.x = h.x;
+          h.carrying.data.y = h.y;
+        }
+      }
+    } else if (h.state === 'fling') {
+      h.x += h.vx * step;
+      h.y += h.vy * step;
+      if (h.carrying) {
+        h.carrying.data.x = h.x;
+        h.carrying.data.y = h.y;
+      }
+      let hit = false;
+      for (const m of monsters) {
+        if (m.alive && Math.hypot(m.x - h.x, m.y - h.y) < m.r + 8) {
+          const ore = h.carrying.data;
+          const dmg = oreDamage(ore.type, p);
+          damageMonster(m, dmg, p);
+          if ((p.perk?.flingDmgMult ?? 1) > 1) {
+            addEffect({ kind: 'text', x: m.x, y: m.y - 26, text: `重炮 -${dmg}`, color: p.color, life: 0.5, maxLife: 0.5 });
+          }
+          dealAoeOnHit(h.x, h.y, ore.type.special, p);
+          hit = true;
+          break;
+        }
+      }
+      if (hit || h.x < 0 || h.x > W || h.y < 0 || h.y > H) {
+        p.hook = null;
+      }
+    }
+  }
+
+  // 3) Thrown Held Ores
+  thrownOres = thrownOres.filter(t => {
+    t.x += t.vx * step;
+    t.y += t.vy * step;
+    for (const m of monsters) {
+      if (m.alive && Math.hypot(m.x - t.x, m.y - t.y) < m.r + t.r) {
+        const ownerPlayer = getSlotByIndex(t.ownerSlot)?.player;
+        const dmg = oreDamage(t.type, ownerPlayer);
+        damageMonster(m, dmg, ownerPlayer);
+        if ((ownerPlayer?.perk?.flingDmgMult ?? 1) > 1) {
+          addEffect({ kind: 'text', x: m.x, y: m.y - 26, text: `重炮 -${dmg}`, color: ownerPlayer.color, life: 0.5, maxLife: 0.5 });
+        }
+        dealAoeOnHit(t.x, t.y, t.type.special, ownerPlayer);
+        return false;
+      }
+    }
+    return t.x > -20 && t.x < W + 20 && t.y > -20 && t.y < H + 20;
+  });
+
+  // 4) Enemy Spawning (respects preset totalWave + maxConcurrent density + spawn interval)
+  const aliveMonstersCount = monsters.filter(m => m.alive).length;
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && spawned < encounter.total && aliveMonstersCount < activePreset.maxConcurrent) {
+    spawnMonster();
+    spawnTimer = activePreset.spawnIntervalMin +
+      Math.random() * (activePreset.spawnIntervalMax - activePreset.spawnIntervalMin);
+  }
+
+  // 5) Monster AI (strictly targets occupied & alive pits only)
+  for (const m of monsters) {
+    if (!m.alive) continue;
+    if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - step);
+
+    let targetSlotObj = getSlotByIndex(m.targetSlot);
+    let target = (targetSlotObj && targetSlotObj.occupied && targetSlotObj.player && !targetSlotObj.player.downed)
+      ? targetSlotObj.player
+      : null;
+
+    if (!target) {
+      target = pickMonsterTarget(m.x, m.y);
+      if (!target) continue; // all occupied players downed
+      m.targetSlot = target.slot;
+      m.state = 'approach';
+      m.windup = 0;
+    }
+
+    const dx = target.x - m.x;
+    const dy = target.y - m.y;
+    const dist = Math.hypot(dx, dy) || 1;
+
+    if (m.kind === 'melee') {
+      if (m.state === 'approach') {
+        if (dist > m.attackRange) {
+          m.x += (dx / dist) * m.speed * step;
+          m.y += (dy / dist) * m.speed * step;
+        } else {
+          m.state = 'windup';
+          m.windup = 0;
+        }
+      } else if (m.state === 'windup') {
+        m.windup += step;
+        if (m.windup >= m.windupMax) {
+          if (dist <= m.attackRange) {
+            losePlayerOil(target, Math.round(activePreset.meleeDmg * m.damageScale));
+          }
+          m.state = 'approach';
+          m.windup = 0;
+        }
+      }
+    } else {
+      // Ranged monster keeps preferred distance from its locked occupied pit
+      const preferred = 215;
+      if (dist > preferred + 20) {
+        m.x += (dx / dist) * m.speed * step;
+        m.y += (dy / dist) * m.speed * step;
+      } else if (dist < preferred - 20) {
+        m.x -= (dx / dist) * m.speed * step;
+        m.y -= (dy / dist) * m.speed * step;
+      }
+      // Keep inside arena bounds
+      m.x = Math.max(24, Math.min(W - 24, m.x));
+      m.y = Math.max(90, Math.min(H - 90, m.y));
+
+    }
+    const isBoss = m.rank === 'boss';
+    if (m.kind === 'ranged' || isBoss) {
+      m.projCooldown -= dt;
+      if (m.projCooldown > 0) continue;
+      m.projCooldown = isBoss ? 4 : 2.2;
+      const angle = Math.atan2(target.y - m.y, target.x - m.x);
+      for (const offset of isBoss ? [-0.32, 0, 0.32] : [0]) {
+        const a = angle + offset;
+        enemyProjectiles.push({
+          x: m.x,
+          y: m.y,
+          vx: Math.cos(a) * 4.8,
+          vy: Math.sin(a) * 4.8,
+          r: isBoss ? 8 : 6,
+          targetSlot: target.slot,
+          damage: Math.round(activePreset.rangedDmg * m.damageScale),
+        });
+      }
+    }
+  }
+
+  // 6) Enemy Projectiles (only collide with alive occupied players, never empty pits)
+  const occupiedAliveNow = getAliveOccupiedPlayers();
+  enemyProjectiles = enemyProjectiles.filter(proj => {
+    proj.x += proj.vx * step;
+    proj.y += proj.vy * step;
+    for (const p of occupiedAliveNow) {
+      if (p.downed) continue;
+      if (Math.hypot(proj.x - p.x, proj.y - p.y) < p.r + proj.r) {
+        if (p.holding) {
+          consumeHeldOre(p);
+          addEffect({ kind: 'text', x: p.x, y: p.y - 24, text: '盾挡!', color: '#80e5ff', life: 0.45, maxLife: 0.45 });
+        } else {
+          losePlayerOil(p, proj.damage);
+        }
+        return false;
+      }
+    }
+    return proj.x > -20 && proj.x < W + 20 && proj.y > -20 && proj.y < H + 20;
+  });
+
+  // 7) Cleanup dead monsters & replenish ores
+  monsters = monsters.filter(m => m.alive);
+  const carriedSet = new Set(
+    getOccupiedPlayers()
+      .map(p => p.hook && p.hook.carrying ? p.hook.carrying.data : null)
+      .filter(Boolean)
+  );
+  ores = ores.filter(o => o.alive || carriedSet.has(o));
+  if (ores.filter(o => o.alive).length < activePreset.minOres && Math.random() < 0.035 * step) {
+    spawnOre();
+  }
+
+  // 8) Visual effects tick
+  effects = effects.filter(ef => {
+    ef.life -= dt;
+    return ef.life > 0;
+  });
+
+  // 9) Win / Loss checks
+  if (getAliveOccupiedPlayers().length === 0) {
+    failChapter();
+  } else if (encounter.type === 'growth' && encounter.gathered >= encounter.quota) {
+    victory = true;
+    completeNode(`已挖回 ${encounter.gathered} 块矿石。队员灯油和库存矿值将带入下一节点。`);
+  } else if (encounter.type !== 'growth' && cleared >= encounter.total) {
+    victory = true;
+    completeNode(encounter.type === 'boss' ? '你们穿过了矿脉前哨。' : `已歼灭全部 ${cleared} 只精英。`);
+  }
+}
+
+// ---------- Draw ----------
+function drawArenaGuides() {
+  // Subtle horizontal divider & cave edge markers
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(0, H / 2);
+  ctx.lineTo(W, H / 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Left/Right spawn gates
+  ctx.fillStyle = 'rgba(140, 60, 60, 0.22)';
+  ctx.fillRect(0, 130, 12, H - 260);
+  ctx.fillRect(W - 12, 130, 12, H - 260);
+  ctx.restore();
+}
+
+function drawPitsAndArcs() {
+  for (const s of slots) {
+    // Miners aim from their pit outside rescue trips.
+    if (s.occupied && !s.player.downed && !isRescueWalking(s.player)) {
+      const p = s.player;
+      ctx.save();
+      ctx.globalAlpha = 0.055;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      if (p.side === 'bottom') {
+        ctx.arc(p.x, p.y, HOOK_MAX_RANGE, Math.PI, Math.PI * 2);
+      } else {
+        ctx.arc(p.x, p.y, HOOK_MAX_RANGE, 0, Math.PI);
+      }
+      ctx.closePath();
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.restore();
+
+      // Aim line
+      ctx.save();
+      ctx.strokeStyle = p.color;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + Math.cos(p.facing) * HOOK_MAX_RANGE, p.y + Math.sin(p.facing) * HOOK_MAX_RANGE);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Fixed Pit Socket (always visible for all 4 slots: 2 top + 2 bottom)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 26, 0, Math.PI * 2);
+    if (s.occupied) {
+      ctx.fillStyle = 'rgba(20, 20, 28, 0.85)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = s.player.downed ? '#555' : s.color;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(15, 15, 20, 0.45)';
+      ctx.fill();
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#555866';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#75798c';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('空坑位', s.x, s.y + 4);
+      ctx.font = '10px sans-serif';
+      ctx.fillText(s.posLabel, s.x, s.side === 'top' ? s.y - 31 : s.y + 39);
+    }
+    ctx.restore();
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawArenaGuides();
+  drawPitsAndArcs();
+
+  // Ores (free or carried)
+  const carriedSet = new Set(
+    getOccupiedPlayers()
+      .map(p => p.hook && p.hook.carrying ? p.hook.carrying.data : null)
+      .filter(Boolean)
+  );
+  for (const o of ores) {
+    if (!o.alive && !carriedSet.has(o)) continue;
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+    ctx.fillStyle = o.type.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    if (o.type.special) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(o.type.special === 'explode' ? 'TNT' : '⚡', o.x, o.y + 3);
+    }
+  }
+
+  // Thrown held ores
+  for (const t of thrownOres) {
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+    ctx.fillStyle = t.type.color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Monsters
+  for (const m of monsters) {
+    if (!m.alive) continue;
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    const specialColor = m.rank === 'boss' ? '#ac4772' : m.rank === 'elite' ? '#8b58b8' : null;
+    ctx.fillStyle = m.hitFlash > 0 ? '#fff' : specialColor || (m.kind === 'melee' ? '#9e3e3e' : '#3b6f8a');
+    if (m.state === 'windup') {
+      ctx.fillStyle = '#ffae00';
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, m.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Windup radial ring
+    if (m.state === 'windup') {
+      const ratio = Math.min(1, m.windup / m.windupMax);
+      ctx.strokeStyle = '#ff3b30';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // HP bar
+    const barWidth = m.r * 2;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(m.x - m.r, m.y - m.r - 10, barWidth, 5);
+    ctx.fillStyle = '#4caf50';
+    ctx.fillRect(m.x - m.r, m.y - m.r - 10, barWidth * Math.max(0, m.hp / m.maxHp), 5);
+
+    // Locked target badge (proves AI only locks onto occupied pits)
+    const tgtSlot = getSlotByIndex(m.targetSlot);
+    if (tgtSlot && tgtSlot.occupied) {
+      ctx.fillStyle = tgtSlot.color;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      const rank = m.rank === 'boss' ? '矿脉守卫 ' : m.rank === 'elite' ? '精英 ' : '';
+      ctx.fillText(`${rank}→${tgtSlot.id}`, m.x, m.y + m.r + 12);
+    }
+  }
+
+  // Enemy projectiles
+  for (const proj of enemyProjectiles) {
+    ctx.beginPath();
+    ctx.arc(proj.x, proj.y, proj.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#5bb8e6';
+    ctx.fill();
+  }
+
+  // Player hooks + players
+  for (const p of getOccupiedPlayers()) {
+    const h = p.hook;
+    if (h) {
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(h.x, h.y);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = h.carrying ? h.carrying.data.type.color : '#ddd';
+      ctx.fill();
+    }
+
+    // Player body
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = p.downed ? '#555' : (p.hitFlash > 0 ? '#ffffff' : p.color);
+    ctx.fill();
+
+    // Player ID label inside body
+    ctx.fillStyle = p.downed ? '#bbb' : '#111';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.id, p.x, p.y + 4);
+
+    // Held ore indicator (in front of player toward arena center)
+    if (p.holding && !p.downed) {
+      const oy = p.side === 'bottom' ? p.y - 29 : p.y + 29;
+      ctx.beginPath();
+      ctx.arc(p.x, oy, 7, 0, Math.PI * 2);
+      ctx.fillStyle = p.holding.color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    const barY = p.side === 'bottom' ? p.y + 31 : p.y - 38;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(p.x - 24, barY, 48, 6);
+    ctx.fillStyle = p.oil > 35 ? '#ffc36f' : '#e05252';
+    ctx.fillRect(p.x - 24, barY, 48 * (p.oil / p.maxOil), 6);
+
+    // Compact character skill tag beside pit
+    ctx.save();
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.downed ? '#777' : p.color;
+    ctx.fillText(p.skillName, p.x + 32, p.y - 2);
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = p.downed ? '#666' : '#cfd3e6';
+    ctx.fillText(p.role, p.x + 32, p.y + 11);
+    ctx.restore();
+  }
+
+  // Visual effects
+  for (const ef of effects) {
+    const alpha = Math.max(0, ef.life / ef.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (ef.kind === 'ring') {
+      ctx.strokeStyle = ef.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, ef.r * (1.2 - 0.3 * alpha), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (ef.kind === 'line') {
+      ctx.strokeStyle = ef.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ef.x1, ef.y1);
+      ctx.lineTo(ef.x2, ef.y2);
+      ctx.stroke();
+    } else if (ef.kind === 'text') {
+      ctx.fillStyle = ef.color;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ef.text, ef.x, ef.y - (1 - alpha) * 18);
+    }
+    ctx.restore();
+  }
+
+  updateHUD();
+}
+
+function updateHUD() {
+  const alivePlayers = getAliveOccupiedPlayers();
+  const name = encounter.type === 'boss' ? 'Boss · 矿脉守卫' : ROOM_NAMES[encounter.type];
+  document.getElementById('hudMode').textContent = chapter.current?.revealed ? `问号揭示 · ${name}` : name;
+  const oilEl = document.getElementById('hudOil');
+  const oilMult = getOilDrainMultiplier();
+  oilEl.textContent = oilBurning
+    ? `已超时 · 按贡献烧油${oilMult < 1 ? ` ×${oilMult}` : ''}`
+    : `超时烧油倒计时：${Math.ceil(oilTime)}s`;
+  oilEl.classList.toggle('danger', oilBurning);
+  const boss = monsters.find(m => m.rank === 'boss');
+  document.getElementById('hudWave').textContent = encounter.type === 'growth'
+    ? `拉回矿石：${encounter.gathered}/${encounter.quota} · 守卫 ${monsters.length}`
+    : encounter.type === 'boss'
+      ? `守卫 HP：${Math.max(0, Math.ceil(boss?.hp ?? activePreset.bossHp))}/${activePreset.bossHp}`
+      : `歼灭精英：${cleared}/${encounter.total}`;
+  document.getElementById('hudAlive').textContent =
+    `存活矿工: ${alivePlayers.length}/${currentPlayerCount} (空坑 ${4 - currentPlayerCount})`;
+  document.getElementById('hudGold').textContent = `团队矿值：${getTeamGold()}`;
+
+  renderRosterDOM();
+}
+
+function renderRosterDOM() {
+  const container = document.getElementById('roster');
+  const fighting = chapter.phase === 'combat';
+  const contribution = fighting ? getTeamContribution() : 0;
+  const oilMult = getOilDrainMultiplier();
+  container.innerHTML = slots.map(s => {
+    if (!s.occupied) {
+      return `
+        <div class="slot-card empty">
+          <div class="slot-title"><span>${s.id} · ${s.role} (${s.posLabel})</span><span>空坑位</span></div>
+          <div class="slot-skill">专属技能：${s.skillName}（${s.skillDesc}）</div>
+          <div class="slot-keys">无人占用 · 切到更高人数档位启用</div>
+        </div>
+      `;
+    }
+    const p = s.player;
+    let stateText = '待命';
+    if (p.downed) stateText = '已倒地';
+    else if (fighting && p.rescueTarget) stateText = `救援 → ${p.rescueTarget.id}`;
+    else if (fighting && isRescueWalking(p)) stateText = '返回坑位';
+    else if (p.hook) stateText = { reel: '拉回中(可甩)', fling: '甩出中', cast: '出钩中' }[p.hook.state];
+    const burnRate = (getOilBurnRate(p, contribution, oilMult) * 100).toFixed(2);
+    return `
+      <div class="slot-card ${p.downed ? 'downed' : ''}">
+        <div class="slot-title">
+          <span style="color:${p.color}">${p.id} · ${p.role} (${p.posLabel})</span>
+          <span>油 ${Math.ceil(p.oil)}/${p.maxOil}</span>
+        </div>
+        <div class="slot-skill">技能【${p.skillName}】：${p.skillDesc}</div>
+        <div>手持: ${p.holding ? p.holding.name : '空'} · 矿值: ${p.gold} · ${stateText}</div>
+        ${fighting ? `<div>贡献 ${p.contribution}${oilBurning && !p.downed ? ` · 每秒烧油 ${burnRate}%` : ''}</div>` : ''}
+        <div class="slot-keys">${p.keysLabel}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function showOverlay(title, sub) {
+  const ov = document.getElementById('overlay');
+  document.getElementById('overlayText').textContent = title;
+  document.getElementById('overlaySub').textContent = sub || '';
+  ov.style.display = 'flex';
+}
+
+function hideOverlay() {
+  document.getElementById('overlay').style.display = 'none';
+}
+
+// Expose state/helpers for automated testing & future extensions
+window.__MINER_PROTOTYPE__ = {
+  DIFFICULTY_PRESETS,
+  FIXED_PITS,
+  setPlayerCount: (n) => initGame(n),
+  getState: () => ({
+    currentPlayerCount,
+    activePreset,
+    oilTime,
+    oilBurning,
+    oilDrainMult: getOilDrainMultiplier(),
+    spawned,
+    cleared,
+    gameOver,
+    victory,
+    chapter: {
+      phase: chapter.phase,
+      current: chapter.current ? { id: chapter.current.id, type: chapter.current.type } : null,
+      history: chapter.history.map(entry => ({ ...entry })),
+      available: chapter.phase === 'map' ? availableNodes() : [],
+      gear: [...chapter.gear],
+      hookBonus: chapter.hookBonus,
+      oilBonus: chapter.oilBonus,
+      oreValue: getTeamGold(),
+    },
+    encounter: encounter ? { ...encounter } : null,
+    slots: slots.map(s => ({
+      slot: s.slot,
+      id: s.id,
+      posLabel: s.posLabel,
+      role: s.role,
+      skillName: s.skillName,
+      skillDesc: s.skillDesc,
+      side: s.side,
+      x: s.x,
+      y: s.y,
+      occupied: s.occupied,
+      player: s.player ? {
+        id: s.player.id,
+        role: s.player.role,
+        skillName: s.player.skillName,
+        skillDesc: s.player.skillDesc,
+        perk: { ...s.player.perk },
+        oil: s.player.oil,
+        maxOil: s.player.maxOil,
+        contribution: s.player.contribution,
+        x: s.player.x,
+        y: s.player.y,
+        downed: s.player.downed,
+        facing: s.player.facing,
+        holding: s.player.holding ? s.player.holding.name : null,
+        gold: s.player.gold,
+        hookState: s.player.hook ? s.player.hook.state : null,
+      } : null,
+    })),
+    monsters: monsters.map(m => ({
+      x: m.x,
+      y: m.y,
+      hp: m.hp,
+      maxHp: m.maxHp,
+      kind: m.kind,
+      rank: m.rank,
+      state: m.state,
+      targetSlot: m.targetSlot,
+    })),
+    oresCount: ores.filter(o => o.alive).length,
+    projectilesCount: enemyProjectiles.length,
+    thrownOresCount: thrownOres.length,
+  }),
+  // Direct hooks for deterministic scenario tests
+  _internals: {
+    getSlots: () => slots,
+    getMonsters: () => monsters,
+    getOres: () => ores,
+    getOilDrainMultiplier,
+    oreDamage,
+    startEncounter,
+    spawnMonster,
+    castHook,
+    flingOrThrow,
+    losePlayerOil,
+    update,
+  },
+};
+
+// ---------- Loop ----------
+initGame(2);
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTick) / 1000);
+  lastTick = now;
+  if (chapter.phase === 'combat') {
+    update(dt);
+    if (chapter.phase === 'combat') draw();
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
 </body>
 </html>
