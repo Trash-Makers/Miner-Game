@@ -377,7 +377,7 @@
       <button type="button" class="ui5-helpbtn s" aria-controls="rewardHelp" aria-expanded="false">
         <img src="${ART}/ui/small-lantern.png" alt="">说明 <span class="ui5-key s">H</span>
       </button>
-      ${items ? '' : '<button id="skipReward" type="button" class="ui5-tag ui5-skip-btn"></button>'}
+      ${(data.canSkip ?? !items) ? '<button id="skipReward" type="button" class="ui5-tag ui5-skip-btn"></button>' : ''}
       ${data.receipt ? `<div class="ui5-receipt s" role="status">${data.receipt}</div>` : ''}
       <div class="ui5-hintbar s">${keys(data.subText || '[1][2][3] 选牌　[←][→] 切换　[Enter] 确认')}</div>`;
 
@@ -403,7 +403,9 @@
       button.dataset.reward = choice.id;
       button.dataset.rarity = choice.rarity;
       if (items) {
-        button.style.left = `${(426 - 132 * choices.length - 22 * (choices.length - 1)) / 2 + 154 * index}px`;
+        const gap = choices.length > 2 ? 7 : 22;
+        button.style.left = `${(426 - 132 * choices.length - gap * (choices.length - 1)) / 2 + (132 + gap) * index}px`;
+        if (choice.color) button.style.setProperty('--gear-tint', choice.color);
         button.style.top = '36px';
         button.innerHTML = `<div class="glow"></div><img class="item" src="${choice.artUrl}" alt="">
           <div class="ui5-stone base"></div><div class="ui5-paper info"><h4>${choice.name}</h4>
@@ -473,7 +475,7 @@
       commit('skip', 'cardSkip', 300);
     }
     if (skip) {
-      skip.innerHTML = `扔进渣堆 ${data.skipGoldText} <span class="ui5-key s">S</span>`;
+      skip.innerHTML = `${items ? '放弃装备' : '扔进渣堆'} ${data.skipGoldText} <span class="ui5-key s">S</span>`;
       skip.onclick = skipCards;
     }
     stage.stopUi5 = () => clearTimeout(timer);
@@ -925,13 +927,14 @@
     const stage = mountStage(container, { autoResize: true });
     stage.innerHTML = `
       <img class="ui5-bg-art" src="${ART}/screens/route.png" alt="" style="filter:brightness(.4) saturate(.7)">
-      <div class="ui5-plank ui5-shop-counter">
+      <div class="ui5-plank ui5-shop-counter${data.gearShop ? ' gear-shelf' : ''}">
         <div class="ui5-shop-head"><span>矿工杂货铺</span><span class="s dim">${data.recipientLabel || ''}</span></div>
-        <div class="ui5-shop-row cards"></div>
+        ${data.gearShop ? '' : '<div class="ui5-shop-row cards"></div>'}
         <div class="ui5-shop-row items"></div>
       </div>
       <div class="ui5-shop-remove"><div class="s">送去碎牌机</div><div class="slot"></div><div class="s dim hint"></div></div>
       <div class="ui5-paper ui5-shop-notice s"></div>
+      ${data.debt ? '<button type="button" class="ui5-btn ui5-shop-repay"></button>' : ''}
       <button type="button" class="ui5-btn abs ui5-shop-leave">离开柜台</button>
       <div class="ui5-hintbar s">${keys('[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
     addRoomRecipients(stage, data, handlers);
@@ -956,9 +959,13 @@
       p.type = 'button';
       p.disabled = it.sold || it.afford === false;
       p.dataset.action = it.id;
+      if (it.color) p.style.setProperty('--gear-tint', it.color);
+      p.title = it.text;
+      p.setAttribute('aria-label', `${it.name}，${it.cost} 金${it.needsCredit ? '，可赊' : ''}，${it.text}`);
       p.innerHTML = `<div class="ped"><img class="icon" src="${it.artUrl}" alt=""><div class="ui5-stone base"></div></div>
-        <div class="info"><div class="name">${it.name}</div><div class="desc s">${highlight(it.text)}</div></div>
-        <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}</div>
+        <div class="info"><div class="name">${it.name}${it.sale ? ' · 半价' : ''}</div>
+          <div class="desc s">${it.tags?.join(' · ') ?? ''}${it.tags?.length ? '<br>' : ''}${highlight(it.text)}</div></div>
+        <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
         ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
       if (!it.sold && it.afford !== false) p.onclick = () => handlers.onBuyItem && handlers.onBuyItem(it.id);
       itemsRow.appendChild(p);
@@ -981,6 +988,12 @@
     const notice = stage.querySelector('.ui5-shop-notice');
     notice.textContent = data.notice || '';
     notice.hidden = !data.notice;
+    const repay = stage.querySelector('.ui5-shop-repay');
+    if (repay) {
+      repay.disabled = !data.repay;
+      repay.textContent = data.repay ? `还 ${data.repay} 金 · 债 ${data.debt}` : `欠债 ${data.debt}`;
+      repay.onclick = handlers.onRepay;
+    }
     const leave = stage.querySelector('.ui5-shop-leave');
     leave.disabled = data.leaveDisabled;
     leave.textContent = data.leaveDisabled ? '等待房主' : '离开柜台';

@@ -326,16 +326,19 @@ function igniteWorldBarrels(x, y, r, p, source = 'blast') {
 
 function openWorldChest(p, outcome, x, y) {
   p ??= pickMonsterTarget(x, y);
-  if (outcome === 'ores') {
-    dropWorldOre('crystal_medium', x - 24, y);
-    dropWorldOre('tnt_medium', x + 24, y);
-  } else if (outcome === 'consumable') {
-    const item = roomRandom.pick(CONSUMABLES);
-    chapter.supplies[item.id] = (chapter.supplies[item.id] ?? 0) + 1;
-    if (p) showBuildEffect(p, '宝箱 · ' + item.name);
-  } else if (p) {
-    addBuildGold(p, stageGold(60));
-    showBuildEffect(p, '宝箱 · 金币');
+  const count = p ? rewardMultiplier(p) : 1;
+  for (let i = 0; i < count; i++) {
+    if (outcome === 'ores') {
+      dropWorldOre('crystal_medium', x - 24, y + i * 38);
+      dropWorldOre('tnt_medium', x + 24, y + i * 38);
+    } else if (outcome === 'consumable') {
+      const item = roomRandom.pick(CONSUMABLES);
+      chapter.supplies[item.id] = (chapter.supplies[item.id] ?? 0) + 1;
+      if (p) showBuildEffect(p, '宝箱 · ' + item.name);
+    } else if (p) {
+      addBuildGold(p, stageGold(60));
+      showBuildEffect(p, '宝箱 · 金币');
+    }
   }
 }
 
@@ -768,6 +771,7 @@ function cancelWorldAttack(m) {
   const def = World.MONSTERS[m.worldKind];
   m.state = 'approach';
   m.attackAim = null;
+  m.summonTargetId = null;
   m.bossAttack = null;
   m.pickNewTarget = true;
   m.recoverUntil = combatTime + (def?.attack.recover ?? 0.65);
@@ -789,6 +793,7 @@ function shakeWorldMoths(p) {
 }
 
 function worldPlayerHit(p, amount, m, attack, web) {
+  if (p.summonId != null) return hurtSummon(p, amount);
   const canBlock = World.ATTACKS[attack]?.block.includes('ore');
   if (canBlock && shieldOil(p) <= 0 && p.holding) {
     encounter.minerStats[p.slot].blocks++;
@@ -842,7 +847,9 @@ function updateWorldProjectile(proj, step, players) {
   igniteWorldBarrels(proj.x, proj.y, proj.r, undefined, 'monster');
   if (wall && wall.t === t) return false;
   if (player) {
-    worldPlayerHit(player.body.source, proj.damage, monsters.find(m => m.id === proj.attackerId), proj.world, proj.web);
+    if (!blockWithWisp(player.body.source)) {
+      worldPlayerHit(player.body.source, proj.damage, monsters.find(m => m.id === proj.attackerId), proj.world, proj.web);
+    }
     return false;
   }
   return proj.x > -20 && proj.x < W + 20 && proj.y > -20 && proj.y < H + 20;
@@ -871,7 +878,8 @@ function finishWorldAttack(m, target, def) {
   if (a.type !== 'none') worldSound('atk:' + a.type);
   switch (a.type) {
     case 'bite':
-      if (d <= a.range) worldPlayerHit(target, m.attackDamage, m, 'bite');
+      m.summonTargetId = null;
+      if (d <= a.range + (target.summonId != null ? target.r : 0)) worldPlayerHit(target, m.attackDamage, m, 'bite');
       break;
     case 'dash':
     case 'swoop':
@@ -890,7 +898,9 @@ function finishWorldAttack(m, target, def) {
     case 'slam':
     case 'explode':
       for (const p of getAliveOccupiedPlayers()) {
-        if (Math.hypot(p.x - m.x, p.y - m.y) <= a.radius + p.r) worldPlayerHit(p, m.attackDamage, m, a.type);
+        for (const target of [p, ...p.summons]) {
+          if (Math.hypot(target.x - m.x, target.y - m.y) <= a.radius + target.r) worldPlayerHit(target, m.attackDamage, m, a.type);
+        }
       }
       addEffect({ kind: 'ring', x: m.x, y: m.y, r: a.radius, color: '#ef8c50' });
       igniteWorldBarrels(m.x, m.y, a.radius, undefined, 'monster');
@@ -972,7 +982,7 @@ function advanceWorldThief(m, def, travel) {
     return;
   }
   const quota = encounter.growthMode === 'mine' ? encounter.quota - encounter.gathered : 0;
-  const free = ores.filter(o => o.alive && !o.pedestal && o.type.rarity.id !== 'bag');
+  const free = ores.filter(o => o.alive && !o.pedestal && !o.type.fieldKind && o.type.rarity.id !== 'bag');
   const spare = free.filter(countsTowardVein).length > quota;
   const preference = o => {
     const i = rules.prefer.indexOf(o.type.rarity.id);
@@ -1046,6 +1056,13 @@ function updateWorldMonster(m, dt, step, activePulses) {
     m.pickNewTarget = false;
   }
   worldMonsterSupport(m, def);
+  if (m.summonTargetId != null) {
+    const helper = target.summons.find(s => s.summonId === m.summonTargetId);
+    if (helper) target = helper;
+    else cancelWorldAttack(m);
+  } else if (m.state === 'approach' && ['bite', 'dash', 'swoop'].includes(a.type)) {
+    target = findMeleeHelper(target, m, m.attackRange) ?? target;
+  }
   if (def.tether && combatTime >= (m.arcLinkAt ?? 0) && m.arcLinkId == null) {
     const other = nearbyMonsters(m, def.tether.range).find(o => o.worldKind === 'eel' && o.arcLinkId !== m.id);
     if (other) m.arcLinkId = other.id;
@@ -1072,7 +1089,7 @@ function updateWorldMonster(m, dt, step, activePulses) {
       m.worldIntangible = false;
       m.burrowAt = combatTime + def.burrow.reburrow;
       if (def.burrow.kickSlag) dropWorldOre('slag', m.x + m.r + 24, m.y + 26);
-      const ore = ores.find(o => o.alive && Math.hypot(o.x - m.x, o.y - m.y) <= o.r + m.r);
+      const ore = ores.find(o => o.alive && !o.type.fieldKind && Math.hypot(o.x - m.x, o.y - m.y) <= o.r + m.r);
       if (ore) {
         ore.alive = false;
         if (!dropWorldOre(null, ore.x, ore.y + def.burrow.tossOre, ore.type, ore.bonus)) ore.alive = true;
@@ -1080,12 +1097,17 @@ function updateWorldMonster(m, dt, step, activePulses) {
     } else if (!m.worldIntangible && d > def.burrow.surfaceAt && combatTime >= m.burrowAt) m.worldIntangible = true;
   }
   const range = m.attackKeep ? m.attackKeep + 20 : a.type === 'drain' ? preferred + 3 : m.attackRange;
-  const inPosition = inArc && d <= range &&
+  const targetInArc = target.summonId != null ? inHookArc(slots[target.slot].player, m.x, m.y) : inArc;
+  const inPosition = targetInArc && d <= range &&
     (!m.attackKeep || !worldSolidContact(m.x, m.y, target.x - m.x, target.y - m.y, 3));
   if (inPosition && !(def.burrow && m.worldIntangible) && combatTime >= (m.recoverUntil ?? 0)) {
     m.attackAim = { x: target.x, y: target.y };
+    m.summonTargetId = target.summonId ?? null;
     startEnemyWindup(m, target);
     return;
+  }
+  if (target.summonId != null && !m.worldIntangible) {
+    return walkWorldMonster(m, target, travel, def.move === 'fly');
   }
   const goal = arcSpot(target, m.x, m.y, m.attackKeep || a.hover ? preferred : Math.min(preferred, range * 0.85), 0.12);
   const free = def.move === 'fly' || (def.burrow && m.worldIntangible);

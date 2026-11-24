@@ -14,13 +14,13 @@
     timed: '在倒计时内凑足矿金。',
     elite: '迎战精英和它的守卫。',
     camp: '补灯油或锻造一张牌。',
-    shop: '买牌、换装备或拆牌。',
+    shop: '买装备、拆牌或还债。',
     shrine: '用灯油上限换装备。',
     reliquary: '把专属展台钩回来。',
     boss: '击退本章的矿井守卫。',
   };
   const roomRewards = {
-    growth: '卡牌 · 团队道具', elite: '卡牌 · 装备', boss: '遗物 · 稀有卡牌',
+    growth: '装备 · 团队道具', elite: '较高阶装备', boss: '守卫遗物二选一',
     shrine: '可交易装备', reliquary: '专属装备或金币', camp: '灯油或牌组升级', shop: '可购买商品',
   };
   const cardKinds = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒' };
@@ -45,6 +45,16 @@
   }
 
   function itemView(id) {
+    const gear = V4.GEAR[id];
+    if (gear) {
+      const faction = V4.FACTIONS[gear.faction];
+      const card = gear.kind === 'A' ? cardView(gear.card) : null;
+      return {
+        id, name: gear.name, rarity: ['common', 'common', 'uncommon', 'rare', 'mythic'][gear.tier],
+        rarityLabel: V4.TIER_NAME[gear.tier], tags: [faction.name, card ? `主动 · ${card.cost} 矿能` : '被动'],
+        text: card?.text ?? gear.text, color: faction.color, artUrl: card?.artUrl ?? equipment(classArt[gear.char] ?? 'forge'),
+      };
+    }
     const item = ITEMS[id];
     const direct = /^(my_[1-6]|cs_[1-5]|oil_tonic)$/.test(id);
     return {
@@ -103,8 +113,8 @@
     if (!receipt || (online && online.slot !== receipt.slot)) return '';
     const name = slots[receipt.slot].player.id;
     if (receipt.kind === 'card') return `${name} 将「${CARDS[receipt.id].name}」加入牌组 · ${receipt.count} 张`;
-    if (receipt.kind === 'item') return `${name} 收下「${ITEMS[receipt.id].name}」`;
-    return `${name} 跳过选牌 · +${receipt.gold} 金`;
+    if (receipt.kind === 'item') return `${name} 收下「${gearName(receipt.id)}」`;
+    return `${name} 放弃奖励 · +${receipt.gold} 金`;
   }
 
   function renderReward(reward) {
@@ -123,11 +133,12 @@
       recipientSlot: p.slot,
       teamHint: `换人 <span class="ui5-key s">Tab</span> · ${p.deck.length} 张`,
       receipt: receiptText(),
-      titleText: items ? `${STAGES[chapter.stage].boss}的遗物` : '收获 · 挑一张放进牌组',
-      subText: items ? '[←][→] 挑一件　[Enter] 拿走　二选一 · 不可跳过'
-        : (online ? '[1][2][3] 选牌　[←][→] 切换　逾时自动领取' : '[1][2][3] 选牌　[←][→] 切换　[Enter] 确认　[S] 扔进渣堆'),
+      titleText: items ? (reward.canSkip ? '收获 · 挑一件装备' : `${STAGES[chapter.stage].boss}的遗物`) : '收获 · 挑一张放进牌组',
+      subText: items && !reward.canSkip ? `[←][→] 挑一件　[Enter] 拿走${reward.nextItems?.length ? '　赌徒契约 · 双份' : ''}`
+        : `[1][2][3] 选择　[←][→] 切换　${online ? '逾时自动领取' : '[S] 放弃'}`,
+      canSkip: reward.canSkip,
       skipGoldText: `+${stageGold(TUNING.cardRewardSkipGold)} 金`,
-      helpLines: rewardHelpLines(p, items, players.length > 1),
+      helpLines: rewardHelpLines(items, players.length > 1, reward.canSkip),
     }, {
       onPick: choose,
       onSkip: () => choose('skip'),
@@ -214,23 +225,22 @@
     if (!offer) return roomSign(panel, '等待货架', '正在核对你的货架。');
     const p = slots[offer.recipientSlot].player;
     const gold = getTeamGold();
-    const cards = offer.cards.map((entry, index) => {
-      const view = cardView(entry.id);
-      return { ...view, id: `buy-card-${index}`, energy: view.cost, cost: entry.price, sold: entry.sold, sale: entry.sale, afford: gold >= entry.price };
-    });
-    const items = offer.items.map((entry, index) => ({
-      ...itemView(entry.id), id: `buy-item-${index}`, cost: entry.price, sold: entry.sold, afford: gold >= entry.price,
+    const credit = shopCredit(p);
+    const items = offer.gear.map((entry, index) => ({
+      ...itemView(entry.id), id: `buy-gear-${index}`, cost: entry.price, sale: entry.sale, sold: entry.sold,
+      afford: gold + credit >= entry.price, needsCredit: gold < entry.price && gold + credit >= entry.price,
     }));
     const options = p.deck.flatMap((entry, index) => canRemoveCard(p, entry)
       ? [{ id: `remove-${index}`, label: `${index + 1}. ${deckCardName(entry)}` }] : []);
     const buy = id => action(id, id => shopAction(p, id));
     UI.renderShopCounter(panel, {
-      recipientLabel: `${p.id} ${p.role} · 金库 ${gold}`, recipients: online ? [] : members(miners(), '的货架'),
-      recipientSlot: p.slot, cards, items, notice: chapter.notice,
+      recipientLabel: `${p.id} · 金库 ${gold}${credit ? ` · 可赊 ${credit}` : ''}`, recipients: online ? [] : members(miners(), '的货架'),
+      recipientSlot: p.slot, items, notice: chapter.notice, gearShop: true,
+      debt: p.rack.debt, repay: Math.min(p.gold, p.rack.debt),
       remove: offer.removeUsed ? null : { options, price: offer.remove, disabled: gold < offer.remove }, removeUsed: offer.removeUsed,
       leaveDisabled: !isLeader(),
     }, {
-      onBuyCard: buy, onBuyItem: buy, onRemoveConfirm: buy, onLeave: () => action('leave-shop', roomAction),
+      onBuyItem: buy, onRemoveConfirm: buy, onRepay: () => buy('repay-debt'), onLeave: () => action('leave-shop', roomAction),
       onRecipientChange(slot) { chapter.shopRecipient = slot; renderChapter(false); },
     });
   }
@@ -386,7 +396,7 @@
     settings.tabs = {
       声音: [['总音量', 'slider', audio.master], ['音乐', 'slider', audio.music], ['音效', 'slider', audio.effects], ['静音', 'lever', audio.muted]],
       画面: [['减弱震动和闪光', 'lever', prefs.motion]],
-      操作: [['出钩 / 甩矿', 'keys', ['W', 'S', '空格']], ['转向 / 救援', 'keys', ['A', 'D', 'E']], ['出牌 / 暂停', 'keys', ['1–4', 'Q', 'Esc']]],
+      操作: [['出钩 / 甩矿', 'keys', ['W', 'S', '空格']], ['转向 / 救援', 'keys', ['A', 'D', 'E']], ['出牌 / 重掷 / 暂停', 'keys', ['1–2', 'R', 'Esc']]],
       辅助: [['教学提示文字', 'lever', prefs.tooltips]],
     };
     UI.renderSettingsPanel(panel, settings, {

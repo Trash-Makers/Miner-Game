@@ -315,18 +315,21 @@
   function gainEnergy(deck, n) { if (deck) deck.energy = Math.max(0, Math.min(energyMaxOf(deck), q4(deck.energy + n))); }
   function weighted(rng, table) {
     const total = table.reduce((a, r) => a + r[0], 0);
-    let t = rng() * total, k = 0;
-    while ((t -= table[k][0]) > 0 && k < table.length - 1) k++;
-    return k;
+    let t = rng() * total;
+    for (let k = 0; k < table.length; k++) {
+      t -= table[k][0];
+      if (t < 0) return k;
+    }
+    return table.length - 1;
   }
 
   // ---------------------------------------------------------------- 装备架运行时（纯数据，可直接联机同步）
   // owned：拥有的全部装备 id（被动 + 主动）；主动同时以牌的形式在 deck 里（gainGear 负责）
   function newRack(owned = []) {
     return { owned: [...owned], slots: [], pile: [], banished: [], banishedCards: [], rolls: 0, stage: 0,
-      stacks: {}, counters: {}, timers: {}, icd: {}, debt: 0, wager: null, firstOre: true, bailoutUsed: false };
+      stacks: {}, counters: {}, timers: {}, icd: {}, debt: 0, wager: null, firstOre: true, bailoutUsed: false, debtCursed: false };
   }
-  const passivesOf = rack => rack.owned.filter(id => GEAR[id]?.kind === 'P');
+  const passivesOf = rack => [...new Set(rack.owned.filter(id => GEAR[id]?.kind === 'P'))];
   function slotCount(rack) {
     const extra = passivesOf(rack).reduce((a, id) => a + (GEAR[id].mods.rackSlots ?? 0), 0);
     return RACK.passiveSlots[Math.max(0, Math.min(2, rack.stage))] + extra;
@@ -367,8 +370,8 @@
   }
 
   const Rack = {
-    // 进房：发被动 → 设 deck.items → v3 Deck.startCombat → 结算 roomStart 触发。返回游戏要执行的事件
-    startCombat(rack, deck, rng, { stage = 0, ctx = {} } = {}) {
+    // 发装备独立于战斗，商店、营火等房间也能使用当房装备。
+    prepare(rack, rng, stage = 0) {
       rack.stage = stage; rack.banished = []; rack.banishedCards = []; rack.rolls = 0;
       rack.stacks = {}; rack.counters = {}; rack.timers = {}; rack.icd = {}; rack.wager = null; rack.firstOre = true; rack.bailoutUsed = false;
       const ps = shuffle(passivesOf(rack), rng);
@@ -376,6 +379,10 @@
       const n = slotCount(rack);
       rack.slots = ps.slice(0, n); rack.pile = ps.slice(n);
       while (rack.slots.length < n) rack.slots.push(null);
+    },
+    // 房间已经发装备时，沿用同一架装备初始化牌组及房间触发。
+    startCombat(rack, deck, rng, { stage = 0, ctx = {}, prepared = false } = {}) {
+      if (!prepared) Rack.prepare(rack, rng, stage);
       const out = [];
       if (deck) { deck.items = equipped(rack); out.push(...V3.Deck.startCombat(deck, rng)); }
       out.push(...Rack.emit(rack, deck, 'roomStart', ctx, rng));
@@ -387,6 +394,8 @@
     // 重掷：kind 'passive' 掷掉第 slot 格被动（从剩余被动补上，没有就空着）；'active' 掷掉第 slot 张手牌（本房间不再抽到）
     roll(rack, deck, kind, slot, rng = Math.random, ctx = {}) {
       const cost = rollCost(rack);
+      if (!['passive', 'active'].includes(kind) || !Number.isInteger(slot) || slot < 0) return { ok: false, reason: 'empty', cost };
+      const refund = modsOf(rack).rollRefundGold;
       if (!deck || deck.energy + 1e-9 < cost) return { ok: false, reason: 'energy', cost };
       let removed, added = null;
       if (kind === 'passive') {
@@ -398,16 +407,19 @@
       } else {
         const c = deck.hand[slot];
         if (!c) return { ok: false, reason: 'empty', cost };
-        deck.hand.splice(slot, 1);
-        rack.banishedCards.push(c); removed = c.id;
-        deck.refill.push({ t: V3.HAND.refillDelay });
+        removed = c.id;
+        rack.banishedCards.push(c);
+        const handBefore = deck.hand.length;
+        for (const zone of ['hand', 'draw', 'discard']) {
+          deck[zone] = deck[zone].filter(card => card.id !== removed);
+        }
+        for (let i = deck.hand.length; i < handBefore; i++) deck.refill.push({ t: V3.HAND.refillDelay });
       }
       deck.energy = q4(deck.energy - cost);
       rack.rolls++;
       deck.items = equipped(rack);
       const out = [{ type: 'roll', value: { kind, removed, added, cost } }];
-      const m = modsOf(rack);
-      if (m.rollRefundGold) out.push({ type: 'gold', value: m.rollRefundGold });
+      if (refund) out.push({ type: 'gold', value: refund });
       out.push(...Rack.emit(rack, deck, 'roll', { kind, ...ctx }, rng));
       if (kind === 'passive') out.push({ type: 'refresh' });
       return { ok: true, cost, removed, added, events: out };
@@ -426,7 +438,7 @@
       if (fx.summonBuff) out.push({ type: 'summonBuff', value: { ...fx.summonBuff } });
       if (fx.raiseAll) out.push({ type: 'raiseAll', value: { kinds: ['skull', 'bones'], ...fx.raiseAll } });
       if (fx.gamble) out.push(...resolveGamble(rack, deck, fx.gamble, ctx, rng));
-      if (fx.wager) {
+      if (fx.wager && !rack.wager) {
         const stake = Math.floor((ctx.gold ?? 0) * fx.wager.pct);
         if (stake > 0) { rack.wager = { stake, win: fx.wager.win, failed: false }; out.push({ type: 'gold', value: -stake, source: 'wager' }); }
       }
@@ -464,7 +476,10 @@
           const m = modsOf(rack);
           const rate = Math.max(0, DEBT.interest + (m.debtInterest ?? 0));
           if (rate) { rack.debt = Math.ceil(rack.debt * (1 + rate) - 1e-9); out.push({ type: 'debt', value: rack.debt }); }
-          if (rack.debt >= DEBT.curseAt) out.push({ type: 'curseDraw', value: 'x_leak', source: 'debt' });
+          if (rack.debt >= DEBT.curseAt && !rack.debtCursed) {
+            rack.debtCursed = true;
+            out.push({ type: 'addCurse', value: 'x_leak' });
+          }
         }
       }
       if (ev === 'kill' && ctx.targetKind === 'boss') {
@@ -493,8 +508,10 @@
       if (item.kind === 'slag') v += m.slagGold ?? 0;
       if (m.lowOilGold && player.maxOil && player.oil / player.maxOil < (m.lowOilAt ?? 0.5)) v *= 1 + m.lowOilGold;
       let gamble = null;
-      if (m.firstOreGamble && rack.firstOre && v > 0) { const win = chanceRoll(rack, 0.5, rng); v = win ? v * 2 : 0; gamble = win ? 'win' : 'lose'; }
-      rack.firstOre = false;
+      if (item.kind === 'ore' && v > 0 && rack.firstOre) {
+        rack.firstOre = false;
+        if (m.firstOreGamble) { const win = chanceRoll(rack, 0.5, rng); v = win ? v * 2 : 0; gamble = win ? 'win' : 'lose'; }
+      }
       return { value: Math.round(v), gamble };
     },
     // 灯油见底时问一次（「大到不能倒」）
@@ -505,14 +522,12 @@
       return [{ type: 'oil', value: 30 }, { type: 'debt', value: rack.debt }];
     },
     // 房间中途拿到装备（展台、商店）：被动有空格就直接上，没有进剩余堆
-    addOwned(rack, deck, id) {
+    addOwned(rack, deck, id, inRoom = deck?.inCombat) {
       rack.owned.push(id);
-      const g = GEAR[id];
-      if (g?.kind === 'P' && deck?.inCombat) {
-        const i = rack.slots.indexOf(null);
-        if (i >= 0) rack.slots[i] = id; else rack.pile.push(id);
-        deck.items = equipped(rack);
-      }
+      if (GEAR[id]?.kind !== 'P' || !inRoom || !rack.slots.length || rack.banished.includes(id)) return;
+      const i = rack.slots.indexOf(null);
+      if (i >= 0) rack.slots[i] = id; else rack.pile.push(id);
+      if (deck) deck.items = equipped(rack);
     },
   };
 
@@ -567,7 +582,7 @@
     const prof = V3.composeThrow({ items: ids, consumed, powers, charMods, player, ore: { ...ore, size } });
     if (isJunk && !m.junkAsLarge) prof.base = (CRITTERS[ore.id]?.dmg ?? 10) * 1;
     let add = 0;
-    if (isJunk || (isSlag && m.junkAsLarge)) add += m.junkDmg ?? 0;
+    if (isJunk || isSlag) add += m.junkDmg ?? 0;
     if (isSlag) add += m.slagDmgPct ?? 0;
     if (ore.size === 'small') add += Math.min(CAPS.smallDmg, m.smallDmgPct ?? 0);
     if (m.comboDmgPct && player.combo) add += Math.min(CAPS.combo, m.comboDmgPct * player.combo);
@@ -584,7 +599,7 @@
     prof.v4 = {
       eliteDmgPct: m.eliteDmgPct ?? 0, ccDmgPct: m.ccDmgPct ?? 0, windupDmgPct: m.windupDmgPct ?? 0, ccCrack: m.ccCrack ?? 0,
       bouncePct: m.bouncePct ?? 0, bounceRamp: m.bounceRamp ?? 0, bounceNoDecay: !!m.bounceNoDecay,
-      rootAdd: m.rootAdd ?? 0, noCooldown: !!(isJunk && m.junkNoCd), kind: ore.kind ?? 'ore', id: ore.id ?? null,
+      returnAfterBounce: !!m.bounceNoDecay, noCooldown: !!(isJunk && m.junkNoCd), kind: ore.kind ?? 'ore', id: ore.id ?? null,
     };
     return prof;
   }
@@ -611,22 +626,26 @@
   const CAPSTONE_NEED = 3; // 拥有同流派 ≥3 件，该流派终阶才会出现
   function gearPool(charId) { return Object.values(GEAR).filter(g => g.char === charId || g.faction === 'neutral'); }
   // 3 选 1 等：返回装备 id；本房间被掷掉的（banished）和已拥有的不出
-  function rollGear(charId, rng, { kind = 'normal', stage = 0, n = 3, owned = [], banished = [], luck = 0, neutralShare = 0.25 } = {}) {
+  function rollGear(charId, rng, { kind = 'normal', stage = 0, n = 3, owned = [], banished = [], luck = 0, neutralShare = 0.25, strictPool = false } = {}) {
     const odds = (TIER_ODDS[kind] ?? TIER_ODDS.normal)[Math.max(0, Math.min(2, stage))].slice();
-    if (luck) { for (let t = 3; t > 0; t--) { const mv = odds[t - 1] * 0.25 * luck; odds[t - 1] -= mv; odds[t] += mv; } }
+    const shift = Math.max(0, Math.min(1, 0.25 * luck));
+    for (let t = 3; t > 0; t--) { const mv = odds[t - 1] * shift; odds[t - 1] -= mv; odds[t] += mv; }
     const seen = new Set([...owned, ...banished]);
-    const own = factionCounts(owned.filter(id => GEAR[id]?.kind === 'P' || GEAR[id]));
+    const own = {};
+    for (const id of new Set(owned)) {
+      const faction = GEAR[id]?.faction;
+      if (faction) own[faction] = (own[faction] ?? 0) + 1;
+    }
+    const pool = gearPool(charId).filter(g => g.tier < 4 || g.faction === 'neutral' || (own[g.faction] ?? 0) >= CAPSTONE_NEED);
     const out = [];
     for (let i = 0; i < n; i++) {
       let tier = 1 + weighted(rng, odds.map((w, j) => [w, j]));
       const neutral = rng() < neutralShare;
+      const available = pool.filter(g => !seen.has(g.id));
+      const preferred = available.filter(g => (g.faction === 'neutral') === neutral);
       let cands = [];
-      for (let tries = 0; tries < 4 && !cands.length; tries++) {
-        cands = gearPool(charId).filter(g => !seen.has(g.id) && g.tier === tier && (neutral ? g.faction === 'neutral' : g.faction !== 'neutral') &&
-          (g.tier < 4 || g.faction === 'neutral' || (own[g.faction] ?? 0) >= CAPSTONE_NEED));
-        if (!cands.length) tier = Math.max(1, tier - 1);
-      }
-      if (!cands.length) cands = gearPool(charId).filter(g => !seen.has(g.id) && g.tier < 4);
+      for (; tier >= 1 && !cands.length; tier--) cands = preferred.filter(g => g.tier === tier);
+      if (!cands.length) cands = preferred.length || strictPool ? preferred : available;
       if (!cands.length) break;
       const w = cands.map(g => [g.faction === 'neutral' ? 1 : 1 + 0.5 * Math.min(4, own[g.faction] ?? 0), g]);
       const pick = w[weighted(rng, w)][1];
@@ -641,17 +660,18 @@
   }
   // 商店：4 件职业装备 + 1 件无色 + 删牌；随机一件半价
   function rollShop(charId, stage, rng, { owned = [], luck = 0, removed = 0, mods = {} } = {}) {
-    const ids = rollGear(charId, rng, { kind: 'shop', stage, n: 4, owned, luck, neutralShare: 0 });
-    ids.push(...rollGear(charId, rng, { kind: 'shop', stage, n: 1, owned: [...owned, ...ids], luck, neutralShare: 1 }));
+    const options = { kind: 'shop', stage, owned, luck, strictPool: true };
+    const ids = rollGear(charId, rng, { ...options, n: 4, neutralShare: 0 });
+    ids.push(...rollGear(charId, rng, { ...options, n: 1, neutralShare: 1 }));
     const sale = Math.floor(rng() * ids.length);
     return { gear: ids.map((id, i) => ({ id, kind: GEAR[id].kind, price: Math.round(gearPrice(id, stage, rng, mods) * (i === sale ? 0.5 : 1)), sale: i === sale })),
       remove: V3.removeCardPrice(removed, []) };
   }
   // 拿到一件装备：记进 rack；主动同时把牌加进卡组
-  function gainGear(rack, deckList, id, deckState) {
-    const g = GEAR[id]; if (!g) return false;
-    Rack.addOwned(rack, deckState, id);
-    if (g.kind === 'A') deckList.push({ id: g.card, up: false });
+  function gainGear(rack, deckList, id, deckState, inRoom) {
+    const g = GEAR[id]; if (!g || rack.owned.includes(id)) return false;
+    Rack.addOwned(rack, deckState, id, inRoom);
+    if (g.kind === 'A') deckList.push({ id: g.card, up: false, gear: id });
     return true;
   }
   // 开局三选一：每个流派各一件一阶被动
@@ -758,7 +778,7 @@
   const MinerBuildV4 = {
     VERSION: 4, V3, RACK, TIER_NAME, TIER_PRICE, RESONANCE_NEED, DEBT, CAPS,
     FACTIONS, CHAR_FACTIONS, GEAR, NEW_CARDS, PSEUDO, install, makeRng,
-    newRack, Rack, equipped, modsOf, resonance, factionCounts, slotCount, rollCost,
+    newRack, Rack, equipped, modsOf, resonance, factionCounts, slotCount, rollCost, chanceRoll,
     composeThrow, throwDamage, TIER_ODDS, CAPSTONE_NEED, rollGear, gearPrice, rollShop, gainGear, starterOffer, STARTER_DECKS, gearOf,
     CRITTERS, CRITTER_COUNTS, rollCritters, placeCritters, stepCritter, SUMMONS, summonCap, summonStats, addSummon,
   };

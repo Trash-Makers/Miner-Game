@@ -1,13 +1,20 @@
-// Build v3 integration. The browser and the multiplayer server run this same simulation.
+// The browser and multiplayer server share the equipment and card simulation.
 const {
   CARDS, ITEMS, TUNING, HAND, Deck, FAMILIES, TRANSFORMS, TRANSFORM_NEED,
-  CHARACTER_V3, ROOM_REWARDS, TUTORIALS,
+  CHARACTER_V3, TUTORIALS,
   cardData, itemMods, familyCounts, transformationsOf, newDeckState, starterDeck,
-  tutorialDeck, deckModsFrom, composeThrow, throwDamage, burnTick,
-  rollCardReward, rollItems, rollShop, removeCardPrice, upgradeCard, addCurse,
+  tutorialDeck, deckModsFrom, composeThrow, burnTick,
+  rollCardReward, rollItems, removeCardPrice, upgradeCard, addCurse,
 } = MinerBuildV3;
 
+const V4 = MinerBuildV4;
 const CARD_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
+const ROLL_KEYS = Array.from({ length: 8 }, (_, i) => `Digit${i + 1}`);
+const FACTION_MOTIFS = { siege: 'heavy', blood: 'ember', rockfall: 'heavy', pack: 'swift', snipe: 'arc', ricochet: 'swift',
+  sanct: 'lamp', anchor: 'heavy', soul: 'lamp', auction: 'greed', supply: 'blast', credit: 'greed' };
+let rollSeat = null;
+let rackHold = null;
+let suppressRollClick = false;
 const CARD_TYPES = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒' };
 const CARD_RARITIES = { starter: '起始', common: '普通', uncommon: '罕见', rare: '稀有', curse: '诅咒' };
 const MINER_STATUSES = {
@@ -16,22 +23,70 @@ const MINER_STATUSES = {
   root: ['定', 'heavy'], slow: ['缓', 'lamp'],
 };
 
+function isTraining() {
+  return chapter.current?.training != null;
+}
+
+function buildContext(p, extra = {}) {
+  return { gold: availableGold(p), oil: p.oil, maxOil: p.maxOil, solo: currentPlayerCount === 1, ...extra };
+}
+
+function gearName(id) {
+  return V4.GEAR[id]?.name ?? ITEMS[id]?.name ?? CARDS[id]?.name;
+}
+
 function refreshStats(p, healNow = 0) {
-  p.mods = { ...itemMods(p.equipment), ...CHARACTERS[p.character].mods };
-  p.families = familyCounts(p.equipment);
-  p.transforms = transformationsOf(p.equipment);
-  p.buildFlavor = p.transforms.reduce((best, id) => !best || p.families[id] > p.families[best] ? id : best, null);
+  p.rack ??= V4.newRack(p.equipment);
+  const training = isTraining();
+  const equipped = training ? p.equipment.filter(id => !V4.GEAR[id]) : V4.equipped(p.rack);
+  p.mods = { ...(training ? itemMods(equipped) : V4.modsOf(p.rack)), ...CHARACTERS[p.character].mods };
+  p.families = familyCounts(equipped);
+  p.transforms = transformationsOf(equipped);
+  p.resonance = training ? {} : V4.resonance(p.rack);
+  p.buildShield = Math.min(p.buildShield ?? 0, TUNING.shieldMax + (p.mods.shieldMaxAdd ?? 0));
+  p.resonantFaction = Object.keys(p.resonance).sort((a, b) => p.resonance[b] - p.resonance[a])[0] ?? null;
+  p.buildFlavor = FACTION_MOTIFS[p.resonantFaction] ??
+    p.transforms.reduce((best, id) => !best || p.families[id] > p.families[best] ? id : best, null);
   p.hookProfile = { cast: 1, reel: 1, pull: 1, fling: FLING_COOLDOWN, ...CHARACTERS[p.character].hook };
   p.maxOil = MAX_PLAYER_OIL + p.permanentOil + (p.mods.maxOil ?? 0);
   if (!p.downed) p.oil = Math.min(p.maxOil, p.oil + healNow);
-  if (p.deckState) p.deckState.items = [...p.equipment];
+  if (p.deckState) {
+    p.deckState.items = equipped;
+    p.deckState.energy = Math.min(p.deckState.energy, deckModsFrom(equipped).energyMax);
+  }
+}
+
+function prepareBuildRoom(p) {
+  const room = `${chapter.stage}:${chapter.current.id}`;
+  if (p.rackRoom === room) return;
+  const rng = V4.makeRng(World.hashSeed(chapter.runSeed, room, p.slot, 'equipment'));
+  V4.Rack.prepare(p.rack, rng, chapter.stage);
+  p.rackRoom = room;
+  refreshGear(p);
+}
+
+function refreshGear(p) {
+  const previous = p.resonance;
+  refreshStats(p);
+  refreshSummons(p);
+  if (Object.entries(p.resonance).some(([faction, level]) => level > (previous[faction] ?? 0))) playSound('setComplete', p);
 }
 
 function giveItem(p, id) {
+  const gear = V4.GEAR[id];
+  if (gear) {
+    const inRoom = ['room', 'combat'].includes(chapter.phase) && !isTraining();
+    if (!V4.gainGear(p.rack, p.deck, id, p.deckState, inRoom)) return '';
+    p.equipment.push(id);
+    refreshGear(p);
+    playSound('equipPick', p, gear.tier === 4 ? 'mythic' : gear.tier >= 2 ? 'rare' : 'common');
+    return gear.kind === 'A' ? ' · 已加入牌组' : '';
+  }
   const item = ITEMS[id];
   const before = p.families;
   const previous = p.transforms;
   p.equipment.push(id);
+  p.rack.owned.push(id);
   if (item.mods.addCurse) addCurse(p.deck, item.mods.addCurse);
   refreshStats(p, item.mods.healNow);
   const completed = p.transforms.filter(family => !previous.includes(family));
@@ -50,8 +105,10 @@ function showBuildEffect(p, message, color = '#ffc36f') {
 
 function addBuildGold(p, amount) {
   p.gold += amount;
-  encounter.buildGold += amount;
-  encounter.minerStats[p.slot].buildGold += amount;
+  if (chapter.phase === 'combat') {
+    encounter.buildGold += amount;
+    encounter.minerStats[p.slot].buildGold += amount;
+  }
 }
 
 function availableGold(p) {
@@ -76,7 +133,21 @@ function lowestShieldAlly(p) {
 }
 
 function oreBuildInfo(type) {
-  return { rarity: type.rarity.id, size: type.size.id };
+  return {
+    rarity: type.rarity.id, size: type.size.id, id: type.critterId,
+    kind: type.fieldKind ?? (type.rarity.id === 'slag' ? 'slag' : 'ore'),
+  };
+}
+
+function emitGear(p, event, extra = {}) {
+  if (isTraining()) return [];
+  const effects = V4.Rack.emit(p.rack, p.deckState, event, buildContext(p, extra), worldOrRandom());
+  applyDeckEvents(p, effects);
+  return effects;
+}
+
+function gearChance(p, odds) {
+  return V4.chanceRoll(p.rack, odds, worldOrRandom());
 }
 
 function deckTarget(p, alive, windup = false) {
@@ -102,10 +173,43 @@ function applyDeckEvents(p, events) {
   for (const { type, value, soloBonus } of events) {
     switch (type) {
       case 'shield': addBuildShield(p, value, !hasShare); break;
-      case 'oil': p.oil = Math.min(p.maxOil, p.oil + value); break;
-      case 'oilCost': p.oil -= value; break; // Deck.play already notified 焚身.
+      case 'oil':
+        if (value < 0) losePlayerOil(p, -value, false);
+        else p.oil = Math.min(p.maxOil, p.oil + value);
+        break;
+      case 'oilCost':
+        p.oil -= value; // Deck.play already notified 焚身.
+        emitGear(p, 'oilLost', { amount: value });
+        break;
       case 'goldCost': addBuildGold(p, -value); break;
       case 'gold': addBuildGold(p, value); break;
+      case 'refresh': refreshGear(p); break;
+      case 'roll':
+        playSound('gearRoll', p, value.kind);
+        showBuildEffect(p, value.added ? `重掷 · ${gearName(value.added)}` : `掷掉 · ${gearName(value.removed)}`);
+        break;
+      case 'gamble':
+        playSound('gearGamble', p, value.best ? 'best' : 'roll');
+        showBuildEffect(p, value.label ?? (value.best ? '转出大奖！' : `掷出 ${value.index + 1}/${value.of}`));
+        break;
+      case 'debt':
+        playSound('gearDebt', p);
+        showBuildEffect(p, `债 ${value}`, '#a6edc5');
+        break;
+      case 'addCurse':
+        addCurse(p.deck, value);
+        showBuildEffect(p, '债务 · 牌组加入漏油', '#e4a6ff');
+        break;
+      case 'summon': summonHelpers(p, value.kind, value.n); break;
+      case 'summonBuff': p.summonBuff = { ...value, until: combatTime + value.sec }; break;
+      case 'raiseAll': raiseFieldBones(p, value); break;
+      case 'critter': spawnFieldItem(p, value); break;
+      case 'crackAll':
+        for (const m of monsters) if (m.alive) addStatus(m, 'crack', value, TUNING.crackMax + (p.mods.crackMaxAdd ?? 0));
+        break;
+      case 'dmgNearest':
+        for (const m of nearbyMonsters(p, Infinity).filter(m => !m.worldIntangible).slice(0, value.n)) zap(p, m, value.dmg);
+        break;
       case 'teamOil': {
         const ally = getOccupiedPlayers().filter(ally => ally !== p && ally.oil < ally.maxOil)
           .sort((a, b) => a.oil / a.maxOil - b.oil / b.maxOil)[0];
@@ -130,7 +234,7 @@ function applyDeckEvents(p, events) {
         const alive = monsters.filter(m => m.alive);
         const target = alive.find(m => m.ownerSlot === p.slot && m.state === 'windup') ??
           deckTarget(p, alive, true) ?? deckTarget(p, alive);
-        for (const m of value.target === 'all' ? alive : target ? [target] : []) rootMonster(m, value.sec);
+        for (const m of value.target === 'all' ? alive : target ? [target] : []) rootMonster(m, value.sec, p);
         break;
       }
       case 'slow': for (const m of monsters) if (m.alive) slowMonster(m, value.sec, value.pct); break;
@@ -145,7 +249,7 @@ function applyDeckEvents(p, events) {
           if (!m.alive) continue;
           if (m.state === 'windup') interruptMonster(p, m);
           m.interruptImmuneUntil = 0;
-          if (m.rank !== 'normal') rootMonster(m, value.rootElite);
+          if (m.rank !== 'normal') rootMonster(m, value.rootElite, p);
         }
         break;
       case 'directAim': p.directAimUntil = Math.max(p.directAimUntil, combatTime + value); break;
@@ -206,12 +310,27 @@ function canActWithCards(p) {
   return p?.deckState?.inCombat && !p.downed && chapter.phase === 'combat' && !ridingLift() && !isRescueWalking(p);
 }
 
+function rollBuildSlot(p, kind, index, expected) {
+  if (!canActWithCards(p) || isTraining()) return;
+  const current = kind === 'active' ? cardKey(p.deckState.hand[index]) : p.rack.slots[index];
+  if (!current || expected !== current) return;
+  const result = V4.Rack.roll(p.rack, p.deckState, kind, index, worldOrRandom(), buildContext(p));
+  if (result.ok) applyDeckEvents(p, result.events);
+  else if (result.reason === 'energy') showBuildEffect(p, `重掷需要 ${result.cost} 矿能`);
+  stateRevision++;
+}
+
+function cardKey(entry) {
+  return entry && entry.id + (entry.up ? '+' : '');
+}
+
 function playBuildCard(p, index = 0, expected) {
   if (!canActWithCards(p)) return;
   const s = p.deckState;
   const held = s.hand[index];
-  if (!held || (expected && (held.id + (held.up ? '+' : '')) !== expected)) return;
-  const result = Deck.play(s, index, { gold: availableGold(p), oil: p.oil, solo: currentPlayerCount === 1 });
+  if (!held || (expected && cardKey(held) !== expected)) return;
+  const ctx = buildContext(p);
+  const result = isTraining() ? Deck.play(s, index, ctx) : V4.Rack.play(p.rack, s, index, ctx, worldOrRandom());
   if (!result.ok) {
     showBuildEffect(p, { energy: '矿能不足', gold: '可用矿金不足', oil: '灯油不足' }[result.reason] ?? '无法出牌');
     return;
@@ -231,6 +350,8 @@ function releaseCardKey(p) {
 
 function cancelLocalKeys() {
   keysHeld.clear();
+  rollSeat = null;
+  cancelRackHold();
   for (const p of getOccupiedPlayers()) p.cardPressedAt = null;
 }
 
@@ -242,7 +363,11 @@ function tickPlayerBuild(p, dt) {
       showBuildEffect(p, '手牌轮转');
     }
   }
-  if (p.deckState?.inCombat) applyDeckEvents(p, Deck.tick(p.deckState, dt, Math.random));
+  if (p.deckState?.inCombat) {
+    const events = isTraining() ? Deck.tick(p.deckState, dt, Math.random) :
+      V4.Rack.tick(p.rack, p.deckState, dt, worldOrRandom(), buildContext(p));
+    applyDeckEvents(p, events);
+  }
   if (p.mods.shieldRegen && combatTime >= p.shieldRegenAt) {
     p.shieldRegenAt = combatTime + 3;
     addBuildShield(p, p.mods.shieldRegen);
@@ -255,10 +380,13 @@ function tickPlayerBuild(p, dt) {
 }
 
 function beginCombatDeck(p, deck) {
-  p.deckState = deck ? newDeckState(deck, p.equipment) : null;
+  const training = isTraining();
+  const items = training ? p.equipment.filter(id => !V4.GEAR[id]) : V4.equipped(p.rack);
+  p.deckState = deck ? newDeckState(deck, items) : null;
   if (!p.deckState) return;
   const s = p.deckState;
-  const events = Deck.startCombat(s, Math.random);
+  const events = training ? Deck.startCombat(s, Math.random) :
+    V4.Rack.startCombat(p.rack, s, worldOrRandom(), { prepared: true, ctx: buildContext(p) });
   if (chapter.current.training === 1 || chapter.current.training === 2) {
     const signature = deck.filter(card => CARDS[card.id].arch === 'sig').at(-1).id;
     if (!s.hand.some(card => card.id === signature)) {
@@ -296,14 +424,16 @@ function placePedestal(p, item) {
 function acceptPedestal(p, ore) {
   if (ore.ownerSlot !== p.slot) return;
   const change = giveItem(p, ore.pedestal);
-  showBuildEffect(p, ITEMS[ore.pedestal].name + change, '#ffdf91');
+  const name = gearName(ore.pedestal);
+  showBuildEffect(p, name + change, '#ffdf91');
   playSound('stinger', p, 'treasure');
   const lane = encounter.training?.[p.slot];
   if (lane) {
     lane.pedestal = true;
     tutorialHint(p, 'pedestal');
   } else {
-    finishReliquaryChoice(p, `${p.id} 钩回了${ITEMS[ore.pedestal].name}${change}。`);
+    emitGear(p, 'reel', oreBuildInfo(ore.type));
+    finishReliquaryChoice(p, `${p.id} 钩回了${name}${change}。`);
   }
 }
 
@@ -383,8 +513,8 @@ function checkTrainingResult() {
   }
 }
 
-function rootMonster(m, seconds) {
-  m.rootedUntil = Math.max(m.rootedUntil ?? 0, combatTime + seconds);
+function rootMonster(m, seconds, p) {
+  m.rootedUntil = Math.max(m.rootedUntil ?? 0, combatTime + seconds + (p?.mods.rootAdd ?? 0));
   addEffect({ kind: 'ring', x: m.x, y: m.y, r: m.r + 14, color: '#9fdcff', life: 0.65, maxLife: 0.65 });
 }
 
@@ -412,7 +542,7 @@ function tickBurn(m) {
   const mods = p?.mods ?? {};
   const card = p?.deckState && Deck.burnMods(p.deckState);
   const { dmg, next } = burnTick(m.status.burn,
-    { dmgMult: card?.dmgMult, fixedDecay: card?.fixedDecay || mods.burnFixedDecay, floor: mods.burnFloor });
+    { dmgMult: (card?.dmgMult ?? 1) + (mods.burnDmgMult ?? 0), fixedDecay: card?.fixedDecay || mods.burnFixedDecay, floor: mods.burnFloor });
   m.status.burn = next;
   m.burnDueAt += TUNING.burnTick;
   const dealt = damageMonster(m, dmg, p);
@@ -443,6 +573,7 @@ function addFuse(m, p, stacks, volley = null, fired = new Set()) {
   for (const target of neighbors) damageMonster(target, damage * 0.6, p, volley, { blast: true });
   igniteWorldBarrels(m.x, m.y, radius, p);
   if (p.mods.chargeOnDetonate) gainCharge(p, p.mods.chargeOnDetonate);
+  emitGear(p, 'detonate');
   if (p.mods.detonateChain) {
     const chain = nearbyMonsters(m, 95).slice(0, 3);
     if (chain.length) playSound('chainZap', p, chain.length);
@@ -510,8 +641,9 @@ function damageMonster(m, amount, p, volley = null, impact = {}) {
   if (lane) lane.kills++;
   if (p) {
     encounter.minerStats[p.slot].kills++;
-    if (p.deckState) applyDeckEvents(p, Deck.onKill(p.deckState, { st: m.status }));
-    else if (m.status?.price) addBuildGold(p, m.status.price * TUNING.priceGoldPerStack);
+    if (p.deckState) applyDeckEvents(p, Deck.onKill(p.deckState, { st: m.status, priceGoldMult: p.mods.priceGoldMult }));
+    else if (m.status?.price) addBuildGold(p, m.status.price * TUNING.priceGoldPerStack * (1 + (p.mods.priceGoldMult ?? 0)));
+    emitGear(p, 'kill', monsterGearContext(m));
   }
   const burner = slots[m.burnOwner]?.player;
   if (m.status?.burn && burner?.mods.burnTransfer) {
@@ -521,6 +653,10 @@ function damageMonster(m, amount, p, volley = null, impact = {}) {
   playSound('monsterDeath');
   if (m.worldKind) worldMonsterDeath(m, p);
   return dealt;
+}
+
+function monsterGearContext(m) {
+  return { targetKind: m.rank, burning: !!m.status?.burn, rooted: m.rootedUntil > combatTime };
 }
 
 function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
@@ -534,14 +670,17 @@ function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
     playSound('chainZap', p, 1);
   }
 
-  const target = { kind: m.rank, maxHp: m.maxHp, st, rooted: m.rootedUntil > combatTime, slowed: m.slowedUntil > combatTime };
-  const extra = { discharge, ccDmgTaken: p.deckState ? Deck.ccDmgTaken(p.deckState) : 0 };
+  const target = { kind: m.rank, maxHp: m.maxHp, st, rooted: m.rootedUntil > combatTime,
+    slowed: m.slowedUntil > combatTime, windup: m.state === 'windup' };
+  const extra = { discharge, ccDmgTaken: p.deckState ? Deck.ccDmgTaken(p.deckState) : 0, bounceIdx: impact.bounceIdx,
+    crackMaxAdd: p.mods.crackMaxAdd, priceMaxAdd: p.mods.priceMaxAdd };
   const armor = prof.size === 'small' ? m.armorVsSmall ?? 1 : 1;
-  const damage = throwDamage({ ...prof, base: prof.base * scale * armor }, target, extra);
+  const damage = V4.throwDamage({ ...prof, base: prof.base * scale * armor }, target, extra);
   if (prof.interrupt || (m.worldKind === 'brute' && worldCanInterrupt(m, false, damage))) interruptMonster(p, m);
   st.crack = 0;
-  addStatus(m, 'crack', prof.crack, TUNING.crackMax);
-  addStatus(m, 'price', prof.price, TUNING.priceMax);
+  const ccCrack = target.rooted || target.slowed ? prof.v4?.ccCrack ?? 0 : 0;
+  addStatus(m, 'crack', prof.crack + ccCrack, TUNING.crackMax + (p.mods.crackMaxAdd ?? 0));
+  addStatus(m, 'price', prof.price, TUNING.priceMax + (p.mods.priceMaxAdd ?? 0));
   addStatus(m, 'charge', prof.charge, TUNING.chargeMax);
   addBurn(m, p, (prof.burn ?? 0) + (impact.burn ?? 0));
   if (m.status?.burn && prof.burnDouble) {
@@ -552,7 +691,7 @@ function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
   }
   const dealt = damageMonster(m, damage, p, volley, { ...impact, size: prof.size, blast: type.rarity.id === 'tnt' || Boolean(prof.burst) });
   if (m.alive) {
-    if (prof.root) rootMonster(m, prof.root);
+    if (prof.root) rootMonster(m, prof.root, p);
     if (prof.freeze) slowMonster(m, prof.freeze, 0.4);
     if (prof.knockback) knockMonsterBack(p, m, m.rank === 'boss' ? 8 : 36);
   }
@@ -571,6 +710,7 @@ function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
     }
   }
 
+  emitGear(p, 'hit', { ...monsterGearContext(m), bounce: (impact.bounceIdx ?? 0) > 0 });
   const blast = type.rarity.id === 'tnt' ? (type.size.blast ?? 12) * scale : 0;
   if (blast || prof.burst) {
     const r = Math.max(blast ? 75 : 0, prof.burst?.r ?? 0);
@@ -586,7 +726,7 @@ function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
     const { r, pct, crack } = prof.aoe ?? { r: 80, pct: 0, crack: 0 };
     addEffect({ kind: 'ring', x: m.x, y: m.y, r, color: '#ffd095' });
     for (const other of nearbyMonsters(m, r)) {
-      addStatus(other, 'crack', (crack ?? 0) + (prof.size === 'large' ? p.mods.crackSplash ?? 0 : 0), TUNING.crackMax);
+      addStatus(other, 'crack', (crack ?? 0) + (prof.size === 'large' ? p.mods.crackSplash ?? 0 : 0), TUNING.crackMax + (p.mods.crackMaxAdd ?? 0));
       if (pct) damageMonster(other, damage * pct, p, volley);
     }
   }
@@ -610,12 +750,11 @@ function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
 
 function throwProfile(p, type, consumed = {}) {
   const ore = oreBuildInfo(type);
-  const prof = composeThrow({
-    items: p.equipment, consumed, powers: p.deckState?.powers,
-    charMods: CHARACTERS[p.character].mods,
-    player: { shield: p.buildShield, gold: p.gold, combo: p.combo },
-    ore,
-  });
+  const input = {
+    consumed, powers: p.deckState?.powers, charMods: CHARACTERS[p.character].mods, ore,
+    player: { shield: p.buildShield, gold: p.gold, combo: p.combo, oil: p.oil, maxOil: p.maxOil, summons: p.summons.length },
+  };
+  const prof = isTraining() ? composeThrow({ ...input, items: p.equipment }) : V4.composeThrow({ ...input, rack: p.rack });
   if (ore.size === 'diamond') prof.base = type.size.damage;
   return prof;
 }
@@ -626,7 +765,7 @@ function projectile(p, type, prof, x, y, angle, volley, options = {}) {
     x, y, type, prof, volley, ownerSlot: p.slot,
     r: type.size.radius * (prof.giant ? 1.4 : 1),
     vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-    hits: [], scale: 1, pierce: prof.pierce, bounce: prof.bounce, ...options,
+    hits: [], scale: 1, pierce: prof.pierce, bounce: prof.bounce, bounceIdx: 0, ...options,
   };
 }
 
@@ -635,9 +774,13 @@ function secondaryProfile(prof) {
 }
 
 function launchMine(p, type, second, angle, x, y, early = false, returned = false) {
-  const consumed = p.deckState ? Deck.consumeThrow(p.deckState, oreBuildInfo(type)) : {};
+  const ore = oreBuildInfo(type);
+  emitGear(p, 'fling', ore);
+  const consumed = p.deckState ? Deck.consumeThrow(p.deckState, ore) : {};
   applyDeckEvents(p, consumed.events);
   const prof = throwProfile(p, type, consumed);
+  if (!prof.v4?.noCooldown) p.flingReadyAt = combatTime + flingCooldown(p);
+  p.lastThrow = { burn: prof.burn, crack: prof.crack, fuse: prof.fuse, price: prof.price, charge: prof.charge, root: prof.root };
   const volley = { hits: {}, capBreak: prof.capBreak };
   let scale = (early ? 0.75 : 1) * (returned ? 0.70 : 1);
   if (p.wagers && ['small', 'slag'].includes(type.size.id)) {
@@ -648,10 +791,11 @@ function launchMine(p, type, second, angle, x, y, early = false, returned = fals
     showBuildEffect(p, won ? '赌矿 · 涨' : '赌矿 · 跌');
   }
   p.flings++;
-  if (!returned && type.value > 0) encounter.minerStats[p.slot].coloredFlings++;
-  const refund = !returned ? refundThrow(p, throwValue(p, type, p.mods.goldRefund ?? 0)) : 0;
+  const isMineral = ore.kind === 'ore' && type.value > 0;
+  if (!returned && isMineral) encounter.minerStats[p.slot].coloredFlings++;
+  const refund = !returned && isMineral ? refundThrow(p, throwValue(p, type, p.mods.goldRefund ?? 0)) : 0;
   const primary = projectile(p, type, prof, x, y, angle, volley, {
-    scale, refund, canReturn: !returned && prof.returnOre, canMidas: !returned && Boolean(p.mods.midas),
+    scale, refund, canReturn: !returned && prof.returnOre, canMidas: !returned && isMineral && Boolean(p.mods.midas),
   });
   thrownOres.push(primary);
   if (second) {
@@ -659,11 +803,11 @@ function launchMine(p, type, second, angle, x, y, early = false, returned = fals
     thrownOres.push(projectile(p, second, paired, x, y, angle + 0.12, volley, { variant: 'double' }));
   }
   const guaranteed = p.mods.every5Ghost && p.flings % 5 === 0;
-  if (guaranteed || (prof.twin && Math.random() < prof.twin)) {
+  if (guaranteed || (prof.twin && gearChance(p, prof.twin))) {
     thrownOres.push(projectile(p, type, secondaryProfile(prof), x, y, angle - 0.14, volley,
       { scale: scale * (guaranteed ? p.mods.every5Ghost : 0.5), variant: 'ghost' }));
   }
-  if (prof.echo && Math.random() < Math.min(1, prof.echo)) {
+  if (prof.echo && gearChance(p, Math.min(1, prof.echo))) {
     thrownOres.push(projectile(p, type, { ...prof, returnOre: false, echo: 0, twin: 0 },
       x, y, angle, volley, { scale, variant: 'ghost', delayUntil: combatTime + 0.3 }));
   }
@@ -752,14 +896,14 @@ function updateThrownMines(step) {
       }
       t.hits.push(m.id);
       hurtWithMine(p, m, t.type, t.prof, t.scale * (1 + (t.bumpBonus ?? 0)), t.volley,
-        { bounced: t.bounced, door: hit.body.worldDoor, burn: Math.max(t.worldBurn ?? 0, t.type.worldBurn ?? 0) });
+        { bounced: t.bounced || t.bounceIdx > 0, bounceIdx: t.bounceIdx, door: hit.body.worldDoor, burn: Math.max(t.worldBurn ?? 0, t.type.worldBurn ?? 0) });
       if (t.type.worldBlast) {
         worldBlast(t.x, t.y, t.type.worldBlast.radius, t.type.worldBlast.units * t.scale, p, t.volley);
         continue;
       }
       if (t.hits.length === 1) {
         if (t.prof.split) splitMine(t, p, m);
-        if (t.canReturn) {
+        if (t.canReturn && !t.prof.v4?.returnAfterBounce) {
           thrownOres.push({ ...t, variant: 'return', canReturn: false });
         }
         if (t.canMidas && t.type.value > 0) {
@@ -773,42 +917,66 @@ function updateThrownMines(step) {
         t.variant ??= 'pierce';
       } else {
         const next = t.bounce > 0 && nearbyMonsters(m, Infinity).find(other => !other.worldIntangible && !t.hits.includes(other.id));
-        if (!next) continue;
+        if (!next) {
+          if (t.canReturn && t.prof.v4?.returnAfterBounce) thrownOres.push({ ...t, variant: 'return', canReturn: false });
+          continue;
+        }
         const angle = Math.atan2(next.y - t.y, next.x - t.x);
         t.vx = Math.cos(angle) * speed;
         t.vy = Math.sin(angle) * speed;
         t.bounce--;
-        t.scale *= 0.6;
+        t.bounceIdx++;
+        if (!t.prof.v4?.bounceNoDecay) t.scale *= 0.6;
         t.variant = 'bounce';
         addEffect({ kind: 'ring', x: t.x, y: t.y, r: 25, color: '#89ffe0' });
       }
     }
     if (room) worldWallBounce(t);
     if (t.x > -32 && t.x < W + 32 && t.y > -32 && t.y < H + 32) thrownOres.push(t);
-    else if (t.type.worldBlast) {
+    else if (t.canReturn && t.prof.v4?.returnAfterBounce && t.hits.length) {
+      thrownOres.push({ ...t, variant: 'return', canReturn: false });
+    } else if (t.type.worldBlast) {
       worldBlast(Math.max(0, Math.min(W, t.x)), Math.max(0, Math.min(H, t.y)),
         t.type.worldBlast.radius, t.type.worldBlast.units * t.scale, p, t.volley);
     }
   }
 }
 
+function gearReward(p, kind, n, rng = worldOrRandom()) {
+  return V4.rollGear(p.character, rng, { stage: chapter.stage, kind, n,
+    owned: p.equipment, banished: p.rack.banished, luck: p.mods.luck });
+}
+
+function rewardMultiplier(p, rng = worldOrRandom()) {
+  if (!p.mods.rewardGamble) return 1;
+  const odds = () => {
+    const roll = rng();
+    return roll < 0.10 ? 0 : roll >= 0.75 ? 2 : 1;
+  };
+  const first = odds();
+  const result = p.mods.luckyRolls ? Math.max(first, odds()) : first;
+  if (result !== 1) applyDeckEvents(p, [{ type: 'gamble', value: {
+    best: result === 2, label: result === 2 ? '赌徒契约 · 双份奖励' : '赌徒契约 · 奖励落空',
+  } }]);
+  return result;
+}
+
 function makeClearRewards(type, players) {
-  const room = ROOM_REWARDS[type];
-  const training = chapter.current.training != null;
   for (const p of players) {
-    const kind = training ? trainingSpec(p).reward.cardReward : room?.card;
-    if (!kind) continue;
-    const luck = p.mods.luck ?? 0;
-    const cards = rollCardReward(p.character, Math.random, { kind, luck, owned: p.deck });
-    const offers = { cards, items: [] };
-    if (!training && room.item === 'treasure') {
-      const [id] = rollItems('treasure', Math.random, { owned: p.equipment, luck });
-      if (id) chapter.notice += ` ${p.id} 获得${ITEMS[id].name}${giveItem(p, id)}。`;
+    if (isTraining()) {
+      const kind = trainingSpec(p).reward.cardReward;
+      if (!kind) continue;
+      const cards = rollCardReward(p.character, Math.random, { kind, luck: p.mods.luck, owned: p.deck });
+      if (cards.length) chapter.personalRewards[p.slot] = { cards, items: [], canSkip: true };
+    } else if (type === 'boss') {
+      const rounds = rewardMultiplier(p);
+      const items = rounds ? gearReward(p, 'boss', rounds * 2) : [];
+      if (items.length) chapter.personalRewards[p.slot] = { cards: [], items: items.slice(0, 2), nextItems: items.slice(2), canSkip: false };
+      else if (!rounds) chapter.notice += ` ${p.id} 的赌徒契约落空。`;
+    } else if (type === 'growth' || type === 'elite') {
+      const items = gearReward(p, type === 'elite' ? 'elite' : 'normal', 3);
+      if (items.length) chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true };
     }
-    if (!training && room.item === 'boss2') {
-      offers.items = rollItems('boss', Math.random, { n: 2, owned: p.equipment, luck });
-    }
-    chapter.personalRewards[p.slot] = offers;
   }
 }
 
@@ -820,54 +988,51 @@ function getPendingReward() {
 function claimReward(p, id) {
   const offer = chapter.personalRewards[p.slot];
   if (!['report', 'won'].includes(chapter.phase) || !offer) return;
-  if (offer.items.length) {
-    if (!offer.items.includes(id)) return;
-    chapter.notice += ` ${p.id} 获得${ITEMS[id].name}${giveItem(p, id)}。`;
-    offer.items = [];
+  if (id === 'skip' && offer.canSkip) {
+    const gold = stageGold(TUNING.cardRewardSkipGold);
+    p.gold += gold;
+    chapter.rewardReceipt = { slot: p.slot, kind: 'skip', gold };
+    chapter.notice += ` ${p.id} 放弃奖励，获得 ${gold} 金。`;
+  } else if (offer.items.includes(id)) {
+    chapter.notice += ` ${p.id} 获得${gearName(id)}${giveItem(p, id)}。`;
     chapter.rewardReceipt = { slot: p.slot, kind: 'item', id };
-  } else {
-    if (id !== 'skip' && !offer.cards.includes(id)) return;
-    if (id === 'skip') {
-      const gold = stageGold(TUNING.cardRewardSkipGold);
-      p.gold += gold;
-      chapter.rewardReceipt = { slot: p.slot, kind: 'skip', gold };
-      chapter.notice += ` ${p.id} 跳过选牌，获得 ${gold} 金。`;
-    } else {
-      p.deck.push({ id, up: false });
-      chapter.rewardReceipt = { slot: p.slot, kind: 'card', id, count: p.deck.length };
-      playSound('equipPick', p, CARDS[id].rarity);
-      chapter.notice += ` ${p.id} 把「${CARDS[id].name}」加入牌组。`;
+    if (offer.nextItems?.length) {
+      offer.items = offer.nextItems;
+      offer.nextItems = [];
+      renderChapter(false);
+      return;
     }
-    delete chapter.personalRewards[p.slot];
-  }
+  } else if (offer.cards.includes(id)) {
+    p.deck.push({ id, up: false });
+    chapter.rewardReceipt = { slot: p.slot, kind: 'card', id, count: p.deck.length };
+    playSound('equipPick', p, CARDS[id].rarity);
+    chapter.notice += ` ${p.id} 把「${CARDS[id].name}」加入牌组。`;
+  } else return;
+  delete chapter.personalRewards[p.slot];
   renderChapter(false);
 }
 
-// First-time players see when picks happen, how to pick and what the pick does, following the live rules.
-function rewardHelpLines(p, displayItems, sharedScreen) {
+function rewardHelpLines(displayItems, sharedScreen, canSkip) {
+  const changeSeat = sharedScreen ? '同屏多人先用 Tab 或左上角头像切到自己。' : '';
   if (displayItems) {
     return [
-      ['这是什么', '打败守卫的奖励：两件道具里拿一件。道具不花矿能、不占手牌，拿到立刻生效、整局有效；集齐三件同家族还会蜕变。'],
-      ['怎么选', '点你想要的那一件，这一步不能跳过。' + (sharedScreen ? '同屏多人先用 Tab 或左上角头像切到自己，每人各选一次。' : '')],
-      ['选完以后', '接着还有一次稀有卡三选一，选法和普通选牌一样。'],
+      ['被动', '要发进装备架才生效。每间房重新发；同流派凑够 3 / 5 点触发共鸣，终阶算 2 点。'],
+      ['主动', '拿到就进牌组，下场开始抽取。按 1 / 2 或点格出牌；按 R 选择格子重掷。'],
+      ['领取', (canSkip ? `选一件装备，或放弃换 ${stageGold(TUNING.cardRewardSkipGold)} 金。` : '选一件守卫遗物。') + changeSeat],
     ];
   }
-  const hand = 3 + (p?.mods?.handSize ?? 0);
-  const keys = Array.from({ length: hand }, (_, i) => i + 1).join('/');
   return [
-    ['什么时候', '每通过一个发育关、精英歼灭或 Boss 关，都会来一次三选一（教学第 3 关是第一次），每个矿工各选各的。商店也能花金币买牌。'],
-    ['怎么选', `点一张牌把它加进你的牌组；不想要就点「跳过选牌」，拿 ${stageGold(TUNING.cardRewardSkipGold)} 金。牌面第一行写着稀有度 · 类型 · 打出要花的矿能。` +
-      (sharedScreen ? '同屏多人先用 Tab 或左上角头像切到自己，每人各选一次。' : '')],
-    ['选完以后', `新牌从下一场战斗起洗进抽牌堆。战斗时手上有 ${hand} 张牌，按 ${keys} 或点牌打出（同屏多人用各自的牌键），花掉牌上写的矿能；收钩拉回矿石会攒矿能。` +
-      '攻击牌装在下一块甩出的矿上，技能牌立刻生效，能力牌整场有效。打出 0.8 秒后补一张，抽完会把弃牌洗回来。牌组整局保留，营火能锻造升级，商店能花钱删牌。'],
+    ['选牌', '选一张新牌加入牌组，下次正式作业开始后可以抽到。' + changeSeat],
+    ['使用', '攻击牌装填下一甩。技能牌打出即生效。能力牌整场有效。'],
   ];
 }
 
 function openShop() {
   chapter.shop = getOccupiedPlayers().map(p => ({
-    ...rollShop(p.character, chapter.stage, Math.random, {
-      owned: p.deck, items: p.equipment, luck: p.mods.luck, removed: p.removedCards,
+    ...V4.rollShop(p.character, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
+      owned: p.equipment, luck: p.mods.luck, removed: p.removedCards, mods: p.mods,
     }),
+    remove: removeCardPrice(p.removedCards, V4.equipped(p.rack)),
     recipientSlot: p.slot,
     removeUsed: false,
   }));
@@ -875,7 +1040,8 @@ function openShop() {
 }
 
 function isPersonalShopAction(id) {
-  return chapter.phase === 'room' && chapter.current?.type === 'shop' && /^(buy-card|buy-item|remove)-\d+$/.test(id);
+  return chapter.phase === 'room' && chapter.current?.type === 'shop' &&
+    (id === 'repay-debt' || /^(buy-gear|remove)-\d+$/.test(id));
 }
 
 function deckCardName(card) {
@@ -886,31 +1052,44 @@ function canRemoveCard(p, card) {
   return CARDS[card.id].type === 'curse' || p.deck.some(other => other !== card && CARDS[other.id].type !== 'curse');
 }
 
+function shopCredit(p) {
+  return Math.max(0, (p.mods.creditLimit ?? 0) - p.rack.debt);
+}
+
 function shopAction(p, id) {
   if (!isPersonalShopAction(id)) return;
   const shop = chapter.shop[p.slot];
   const index = Number(id.slice(id.lastIndexOf('-') + 1));
-  if (id.startsWith('remove-')) {
+  if (id === 'repay-debt') {
+    const payment = Math.min(p.gold, p.rack.debt);
+    if (!payment) return;
+    p.gold -= payment;
+    p.rack.debt -= payment;
+    playSound('gearDebt', p);
+    chapter.notice = `${p.id} 偿还 ${payment} 金 · 余债 ${p.rack.debt}。`;
+  } else if (id.startsWith('remove-')) {
     const card = p.deck[index];
     if (shop.removeUsed || !card || !canRemoveCard(p, card) || !spendTeamOre(shop.remove)) return;
     p.deck.splice(index, 1);
+    if (card.gear) {
+      p.equipment = p.equipment.filter(gear => gear !== card.gear);
+      p.rack.owned = p.rack.owned.filter(gear => gear !== card.gear);
+    }
     p.removedCards++;
     shop.removeUsed = true;
     chapter.notice = `${p.id} 已删去「${deckCardName(card)}」，花费 ${shop.remove} 金。`;
   } else {
-    const isCard = id.startsWith('buy-card-');
-    const offer = (isCard ? shop.cards : shop.items)[index];
-    if (!offer || offer.sold || !spendTeamOre(offer.price)) return;
+    const offer = shop.gear[index];
+    if (!offer || offer.sold || p.equipment.includes(offer.id)) return;
+    const cash = Math.min(offer.price, getTeamGold());
+    const debt = offer.price - cash;
+    if (debt > shopCredit(p) || !spendTeamOre(cash)) return;
+    p.rack.debt += debt;
+    if (debt) playSound('gearDebt', p);
     offer.sold = true;
-    if (isCard) {
-      p.deck.push({ id: offer.id, up: false });
-      playSound('equipPick', p);
-      chapter.notice = `${p.id} 已买下「${CARDS[offer.id].name}」，花费 ${offer.price} 金。`;
-    } else {
-      const change = giveItem(p, offer.id);
-      shop.remove = removeCardPrice(p.removedCards, p.equipment);
-      chapter.notice = `${p.id} 已买下${ITEMS[offer.id].name}${change}，花费 ${offer.price} 金。`;
-    }
+    const change = giveItem(p, offer.id);
+    shop.remove = removeCardPrice(p.removedCards, V4.equipped(p.rack));
+    chapter.notice = `${p.id} 买下${gearName(offer.id)}${change}，花费 ${offer.price} 金${debt ? `（记债 ${debt}）` : ''}。`;
   }
   renderChapter(false);
 }
@@ -964,10 +1143,12 @@ function shrineAction(p, id) {
 }
 
 function setupReliquary() {
+  const rng = V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, 'pedestals'));
   encounter.pedestals = {};
-  for (const p of getOccupiedPlayers()) {
-    const [id] = rollItems('treasure', Math.random, { owned: p.equipment, luck: p.mods.luck });
-    encounter.pedestals[p.slot] = { id, done: false };
+  for (const p of getAliveOccupiedPlayers()) {
+    const n = rewardMultiplier(p, rng);
+    const [id, ...remaining] = n ? gearReward(p, 'treasure', n, rng) : [];
+    encounter.pedestals[p.slot] = { id, remaining, done: false };
     if (id) placePedestal(p, id);
   }
 }
@@ -979,16 +1160,29 @@ function finishReliquaryChoice(p, notice = '') {
     const gold = stageGold(TUNING.itemSkipGold);
     p.gold += gold;
     notice = `${p.id} 放弃展台，获得 ${gold} 金。`;
-    const display = ores.find(ore => ore.pedestal && ore.ownerSlot === p.slot);
+    const display = ores.find(ore => ore.pedestal === pedestal.id && ore.ownerSlot === p.slot);
     if (display) {
       if (p.hook?.carrying?.data === display) p.hook = null;
       display.alive = false;
     }
+  } else if (pedestal.remaining.length) {
+    chapter.notice += ' ' + notice;
+    pedestal.id = pedestal.remaining.shift();
+    placePedestal(p, pedestal.id);
+    stateRevision++;
+    return;
   }
   pedestal.done = true;
   chapter.notice += ' ' + notice;
   if (Object.values(encounter.pedestals).every(pedestal => pedestal.done)) completeNode(chapter.notice.trim());
   else stateRevision++;
+}
+
+function resonanceBadges(p) {
+  return Object.entries(p.resonance).map(([id, level]) => {
+    const faction = V4.FACTIONS[id];
+    return `<span class="gear-resonance" style="--family-color:${faction.color}" title="${faction.resText.slice(0, level).join('；')}">${faction.name} ${level === 1 ? 'I' : 'II'}</span>`;
+  }).join('');
 }
 
 function renderBuildHUD() {
@@ -1018,16 +1212,20 @@ function renderBuildHUD() {
     const pedestal = encounter.pedestals[p.slot];
     if (!pedestal) return '';
     const summary = pedestal.done ? '已完成 · 等待队友'
-      : pedestal.id ? `把展台上的「${ITEMS[pedestal.id].name}」钩回来。` : '展台空了，可以换取金币。';
+      : pedestal.id ? `把展台上的「${gearName(pedestal.id)}」钩回来。` : '展台空了，可以换取金币。';
     return `<div class="tutorial-lane" style="--miner-accent:${p.color}">
       <strong>${p.id}</strong>${summary}
       ${pedestal.done ? '' : `<div class="ui5-reliquary-choice">${pedestal.id ? `<img src="${MinerGameUI.itemView(pedestal.id).artUrl}" alt="">` : ''}<button type="button" class="ui5-btn reliquary-skip" data-skip-pedestal="${p.slot}">放弃展台 · +${stageGold(TUNING.itemSkipGold)} 金</button></div>`}
     </div>`;
   }).join('') : '';
 
+  const rackVisible = !isTraining() && !encounter.pedestals;
+  if (rollSeat != null && !miners.some(p => p.slot === rollSeat && canActWithCards(p))) rollSeat = null;
   const consoles = miners.filter(p => p.deckState?.inCombat).map(p => {
     const s = p.deckState;
     const { energyMax, handSize } = deckModsFrom(s.items);
+    const rolling = rollSeat === p.slot;
+    const rollCost = rackVisible ? V4.Rack.rollCost(p.rack) : 0;
     const energy = `${s.energy}/${energyMax}`;
     const lamps = Array.from({ length: energyMax }, (_, index) =>
       `<i class="deck-lamp" style="--fill:${Math.max(0, Math.min(1, s.energy - index)) * 100}%"></i>`).join('');
@@ -1035,22 +1233,40 @@ function renderBuildHUD() {
       const entry = s.hand[index];
       const card = entry ? cardData(entry.id, entry.up) : null;
       if (!card) return '<button class="miner-hand-card" type="button" data-hand-type="empty" disabled>空位</button>';
-      const cost = Deck.costOf(s, index);
-      const enough = canActWithCards(p) && Deck.canPlay(s, index) && availableGold(p) >= (card.fx.goldCost ?? 0) && p.oil > (card.fx.oilCost ?? 0);
-      const key = localCrew ? '' : `<small>${index + 1}</small>`;
+      const cost = rolling ? rollCost : Deck.costOf(s, index);
+      const enough = canActWithCards(p) && (rolling ? s.energy >= rollCost :
+        Deck.canPlay(s, index) && availableGold(p) >= (card.fx.goldCost ?? 0) && p.oil > (card.fx.oilCost ?? 0));
+      const key = localCrew && !rolling ? '' : `<small>${index + 1}</small>`;
       const status = card.type === 'curse' ? '弃置' : CARD_TYPES[card.type];
       return `<button type="button" class="miner-hand-card" data-miner-slot="${p.slot}" data-hand-index="${index}"
-        data-card-key="${entry.id}${entry.up ? '+' : ''}" data-hand-type="${card.type}" data-rarity="${card.rarity}" aria-disabled="${!enough}"
-        aria-label="${card.name} · ${cost} 矿能 · ${status} · ${card.text}">
-        ${key}<b>${card.name}</b><small>${cost} 矿能</small><span class="ui5-card-info" aria-hidden="true">${card.text}</span></button>`;
+        data-card-key="${cardKey(entry)}" data-hand-type="${card.type}" data-rarity="${card.rarity}" aria-disabled="${!enough}"
+        aria-label="${card.name} · ${cost} 矿能 · ${rolling ? '重掷' : status} · ${card.text}">
+        ${key}<b>${card.name}</b><span class="slot-cost">${cost} 矿能</span><span class="ui5-card-info" aria-hidden="true">${card.text}</span></button>`;
     }).join('');
     const status = s.shuffleT > 0 ? '洗牌中' : `抽 ${s.draw.length} · 弃 ${s.discard.length} · 耗 ${s.exhaust.length}`;
     const loads = s.loads.length ? ` · 装填 ${s.loads.length}` : '';
     const keys = localCrew ? `${BUILD_KEY_LABELS[p.slot]} 短打 / 长按轮转` : 'Q 首牌';
-    return `<div class="deck-console" style="--miner-accent:${p.color}" aria-label="${p.id} 手牌">
+    const rack = rackVisible ? p.rack.slots.map((id, index) => {
+      if (!id) return '<button class="miner-hand-card gear-passive" type="button" data-hand-type="empty" disabled>空位</button>';
+      const gear = V4.GEAR[id], faction = V4.FACTIONS[gear.faction];
+      const tier = V4.TIER_NAME[gear.tier];
+      const hint = `${gear.name} · ${faction.name} · ${tier} · ${gear.text}`;
+      return `<button type="button" class="miner-hand-card gear-passive" data-miner-slot="${p.slot}"
+        data-rack-index="${index}" data-gear-id="${id}" data-tier="${tier[0]}" style="--faction-color:${faction.color}"
+        aria-disabled="${rolling && s.energy < rollCost}" aria-label="${hint}${rolling ? ` · 重掷 ${rollCost} 矿能` : ''}">
+        <span class="gear-tier">${tier[0]}</span><b>${gear.name}</b>
+        ${rolling ? `<span class="slot-cost">${index + 3} · ${rollCost} 矿能</span>` : ''}
+        <span class="ui5-card-info" aria-hidden="true">${hint}</span></button>`;
+    }).join('') : '';
+    const toggleLabel = localCrew ? '⇧R' : 'R';
+    const control = rackVisible ? `<button type="button" class="ui5-btn gear-roll-toggle" data-roll-toggle="${p.slot}"
+        aria-pressed="${rolling}" ${canActWithCards(p) ? '' : 'disabled'}>${rolling ? '取消重掷' : `重掷 ${toggleLabel} · ${rollCost}`}</button>` : '';
+    return `<div class="deck-console${rolling ? ' is-rolling' : ''}" data-deck-seat="${p.slot}" style="--miner-accent:${p.color}" aria-label="${p.id} ${rackVisible ? '主动牌与装备架' : '手牌'}">
       <div class="deck-readout"><strong>${p.id} · 矿能 ${energy}</strong><span class="deck-lamps" aria-hidden="true">${lamps}</span>
-        <span data-deck-status>${status}${loads}</span><span>${keys}</span></div>
-      <div class="deck-hand" style="--hand-size:${handSize}">${cards}</div>
+        <span data-deck-status>${status}${loads}</span>
+        ${rackVisible ? `${control}${p.rack.debt ? `<b class="gear-debt">债 ${p.rack.debt}</b>` : ''}${resonanceBadges(p)}` : `<span>${keys}</span>`}</div>
+      <div class="deck-slots"><div class="deck-hand" style="--hand-size:${handSize}" aria-label="主动格">${cards}</div>
+        ${rack ? `<div class="deck-hand deck-rack" style="--hand-size:${p.rack.slots.length}" aria-label="被动装备架">${rack}</div>` : ''}</div>
     </div>`;
   }).join('');
 
@@ -1058,17 +1274,93 @@ function renderBuildHUD() {
     ${consoles ? `<div class="deck-rows">${consoles}</div>` : ''}`;
   if (dock.minerMarkup === markup) return;
   const active = document.activeElement;
-  const key = dock.contains(active) && active.dataset;
+  const key = dock.contains(active) && { ...active.dataset };
   dock.minerMarkup = markup;
   dock.style.setProperty('--crew-count', Math.max(1, miners.length));
   dock.innerHTML = markup;
-  if (key?.handIndex != null) {
-    dock.querySelector(`[data-miner-slot="${key.minerSlot}"][data-hand-index="${key.handIndex}"]`)?.focus({ preventScroll: true });
+  let restore;
+  if (key?.handIndex != null) restore = `[data-miner-slot="${key.minerSlot}"][data-hand-index="${key.handIndex}"]`;
+  if (key?.rackIndex != null) restore = `[data-miner-slot="${key.minerSlot}"][data-rack-index="${key.rackIndex}"]`;
+  if (key?.rollToggle != null) restore = `[data-roll-toggle="${key.rollToggle}"]`;
+  if (restore) (dock.querySelector(restore) ?? dock.querySelector(`[data-roll-toggle="${key.minerSlot}"]`))?.focus({ preventScroll: true });
+}
+
+function canUseRollControls() {
+  return chapter.phase === 'combat' && !isTraining() && !gamePaused && !encounter.pedestals &&
+    !ridingLift() && !mineTransitions?.covering() && !document.getElementById('shaftSheet').open;
+}
+
+function sendGearRoll(slot, kind, index, expected) {
+  if (!expected) return;
+  if (online) online.send({ type: 'gear-roll', kind, index, expected });
+  else rollBuildSlot(slots[slot]?.player, kind, index, expected);
+}
+
+function rollFromControl(control) {
+  const { minerSlot, rackIndex, handIndex, gearId, cardKey: held } = control.dataset;
+  if (rackIndex != null) sendGearRoll(Number(minerSlot), 'passive', Number(rackIndex), gearId);
+  else sendGearRoll(Number(minerSlot), 'active', Number(handIndex), held);
+}
+
+function toggleRollMode(slot) {
+  if (!canUseRollControls() || !canActWithCards(slots[slot]?.player)) return;
+  rollSeat = rollSeat === slot ? null : slot;
+  renderBuildHUD();
+}
+
+function rollInput(event) {
+  if (!canUseRollControls()) return false;
+  if (event.code === 'Escape' && rollSeat != null) {
+    rollSeat = null;
+    renderBuildHUD();
+    return true;
   }
+  const localCrew = !online && currentPlayerCount > 1;
+  if (event.code === 'KeyR' && (!localCrew || event.shiftKey)) {
+    const slot = Number(document.activeElement.closest('[data-deck-seat]')?.dataset.deckSeat);
+    if (!event.repeat) toggleRollMode(rollSeat ?? online?.slot ?? (Number.isInteger(slot) ? slot : 0));
+    return true;
+  }
+  const key = ROLL_KEYS.indexOf(event.code);
+  if (rollSeat == null || key < 0) return false;
+  const p = slots[rollSeat]?.player;
+  if (!event.repeat && p?.deckState) {
+    if (key < V4.RACK.activeSlots) sendGearRoll(rollSeat, 'active', key, cardKey(p.deckState.hand[key]));
+    else sendGearRoll(rollSeat, 'passive', key - V4.RACK.activeSlots, p.rack.slots[key - V4.RACK.activeSlots]);
+  }
+  return true;
+}
+
+function startRackHold(event) {
+  suppressRollClick = false;
+  if (!['touch', 'pen'].includes(event.pointerType) || !canUseRollControls()) return;
+  const control = event.target.closest('[data-hand-index], [data-rack-index]');
+  if (!control) return;
+  cancelRackHold();
+  rackHold = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+    if (!canUseRollControls()) return;
+    suppressRollClick = true;
+    rollFromControl(control);
+  }, 550) };
+}
+
+function cancelRackHold(event) {
+  if (!rackHold || (event && rackHold.id !== event.pointerId)) return;
+  if (event?.type === 'pointermove' && Math.hypot(event.clientX - rackHold.x, event.clientY - rackHold.y) < 12) return;
+  clearTimeout(rackHold.timer);
+  rackHold = null;
 }
 
 function clickBuildHUD(event) {
   if (gamePaused || chapter.phase !== 'combat' || ridingLift() || mineTransitions?.covering()) return;
+  if (suppressRollClick && event.detail) {
+    suppressRollClick = false;
+    return;
+  }
+  const toggle = event.target.closest('[data-roll-toggle]');
+  if (toggle) return toggleRollMode(Number(toggle.dataset.rollToggle));
+  const control = event.target.closest('[data-hand-index], [data-rack-index]');
+  if (control && rollSeat === Number(control.dataset.minerSlot)) return rollFromControl(control);
   const card = event.target.closest('[data-hand-index]');
   if (card) {
     const index = Number(card.dataset.handIndex);
@@ -1085,8 +1377,8 @@ function clickBuildHUD(event) {
 
 function drawPedestal(ore, now) {
   const { x, y, pedestal, ownerSlot, alive } = ore;
-  const item = ITEMS[pedestal];
-  const color = FAMILIES[item.tags[0]]?.color ?? '#f9c568';
+  const item = V4.GEAR[pedestal] ?? ITEMS[pedestal];
+  const color = V4.FACTIONS[item.faction]?.color ?? FAMILIES[item.tags?.[0]]?.color ?? '#f9c568';
   const bob = reducedMotion.matches || !alive ? 0 : Math.round(Math.sin(now / 270) * 3);
   ctx.save();
   if (alive) {

@@ -452,3 +452,71 @@ body.ui5-game {
 .ui5-game #teamSuppliesToggle { line-height: 1; bottom: max(2px, (100svh - var(--hud-unit) * 240) / 2 + var(--hud-unit)); }
 .ui5-game #teamSupplies { bottom: max(45px, (100svh - var(--hud-unit) * 240) / 2 + 20 * var(--hud-unit)); }
 .ui5-game .ui5-foot { display: flex; align-items: center; justify-content: center; gap: 1px; white-space: nowrap; }
+
+/* Equipment rack, battle controls and gear shelves. */
+.ui5-game .crew-starter {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 7px;
+}
+.ui5-game .crew-starter > :is(b, p) { grid-column: 1 / -1; }
+.ui5-game .crew-starter .ui5-btn {
+  display: grid;
+  align-content: center;
+  height: auto;
+  min-height: 38px;
+  padding: 0 3px;
+  line-height: 1.15;
+}
+.ui5-game .crew-starter .ui5-btn[aria-pressed="true"] { outline: 2px solid var(--faction-color); outline-offset: -2px; }
+.ui5-game .crew-starter small { color: var(--faction-color); font-size: 11px; }
+.ui5-game .crew-starter strong { font-weight: normal; }
+.ui5-game #clearReward .ui5-ped .chips .ui5-chip:first-child { border-bottom: 1px solid var(--gear-tint, #765d42); }
+.ui5-game #clearReward .ui5-ped-row:has(~ #skipReward) .info { height: 64px; }
+.ui5-game .gear-shelf .ui5-shop-row.items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.ui5-game .gear-shelf .ui5-shop-row.items .ui5-shop-item {
+  width: 100%;
+  height: 34px;
+  box-shadow: inset 1px 0 var(--gear-tint, #4a4260), inset 0 0 0 1px #4a4260;
+}
+.ui5-game .gear-shelf .ui5-shop-item .desc { padding-right: 35px; }
+.ui5-game .ui5-shop-repay { position: absolute; top: 208px; left: calc(20px + var(--portrait-inset)); height: 17px; }
+.ui5-game .ui5-shop-notice { top: 179px; }
+.ui5-game .gear-shelf ~ .ui5-shop-notice { max-width: 143px; }
+body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit)); }
+.ui5-game .deck-slots { display: grid; gap: 2px; min-width: 0; }
+.ui5-game .deck-rack .gear-passive {
+  border: 1px solid var(--faction-color, #795048);
+  background: #291e2c;
+  min-height: 30px;
+  touch-action: manipulation;
+}
+.ui5-game .gear-passive b { font-size: 12px; }
+.ui5-game .gear-tier { position: absolute; top: 1px; left: 2px; color: var(--faction-color); font-size: 10px; }
+.ui5-game .miner-hand-card:has(.gear-tier) b { padding-inline-start: 8px; }
+.ui5-game .is-rolling .miner-hand-card:not(:disabled) { outline: 1px dashed #ffca6d; outline-offset: -2px; }
+.ui5-game .gear-roll-toggle { justify-self: start; height: auto; padding: 0 3px; min-height: 22px; white-space: nowrap; font: inherit; }
+.ui5-game .gear-roll-toggle[aria-pressed="true"] { color: #ffe3a1; }
+.ui5-game .gear-resonance { color: var(--family-color); outline: 1px solid currentColor; padding-inline: 2px; }
+.ui5-game .gear-debt { color: #a6edc5; font-weight: normal; }
+.ui5-game .banished-gear { color: #b6aab9; }
+.ui5-game .gear-pack-entry { margin: 0 0 5px; padding: 3px; border-bottom: 1px solid #58434f; }
+.ui5-game.has-equipment-rack #teamSuppliesToggle { bottom: calc(var(--hud-bottom) + 3px); }
+.ui5-game.has-equipment-rack #teamSupplies { bottom: calc(var(--hud-bottom) + 30px); }
+.ui5-game .slot-cost { display: block; color: #ffe3a1; font-size: 10px; }
+@media (max-width: 880px) {
+  body.ui5-game.has-equipment-rack { --hud-bottom: 108px; }
+  .ui5-game.has-equipment-rack .deck-readout [data-deck-status] { display: none; }
+  .ui5-game .deck-readout .gear-roll-toggle:last-child { display: inline-flex; }
+  .ui5-game .deck-readout :is(.gear-debt, .gear-resonance):last-child { display: inline; }
+}
+@media (max-width: 445px) {
+  body.ui5-game.has-equipment-rack { --hud-bottom: 178px; }
+  .ui5-game.has-equipment-rack #buildDock { overflow-x: hidden; overflow-y: auto; }
+  .ui5-game .deck-rack .gear-passive b { font-size: 11px; overflow-wrap: anywhere; }
+}

@@ -427,9 +427,9 @@
   <section id="clearReport" class="ui5-on ui5-scene" aria-labelledby="clearReportTitle" hidden></section>
   <section id="clearReward" class="ui5-on ui5-scene" aria-labelledby="rewardTitle" hidden></section>
   <div id="roomScene" class="ui5-on ui5-scene" hidden></div>
-  <button type="button" id="teamSuppliesToggle" class="ui5-btn" aria-expanded="false" aria-controls="teamSupplies" hidden>背包</button>
-  <section id="teamSupplies" aria-label="团队背包" hidden></section>
 </section>
+<button type="button" id="teamSuppliesToggle" class="ui5-btn" aria-expanded="false" aria-controls="teamSupplies" hidden>背包</button>
+<section id="teamSupplies" aria-label="团队背包" hidden></section>
 
 <div id="hud" hidden>
   <div class="ui5-lamps"></div>
@@ -479,9 +479,9 @@
     <ul>
       <li><b>出钩</b> · 钩头只在脚下矿层里来回摆，等它扫到矿石方向，按 W 或点击左键。空钩收回后要缓半秒（钩头变暗）才能再出钩。</li>
       <li><b>甩矿</b> · 矿石拉到手后，按 S、空格或右键把它砸向敌人。空钩能打断蓄力。</li>
-      <li><b>卡牌</b> · 收回矿石获得矿能。单人或联机用 1/2/3（有第 4 张时按 4），也可点牌。Q 打首牌。同屏多人用 Q / 句号 / U / R，短按出牌，长按轮转。</li>
-      <li><b>选牌</b> · 每通过一个发育关、精英歼灭或 Boss 关，三张新牌里点一张加进牌组（下一场起抽到），也可跳过拿金币。教学第 3 关是第一次。</li>
-      <li><b>道具与救援</b> · 道具改变甩出的矿石。集齐三件同家族道具可蜕变。多人时长按救援键，靠近队友传油。</li>
+      <li><b>主动牌</b> · 收矿攒矿能，按 1 / 2 或点格出牌。教学有 3 张牌。同屏多人仍可用各自的牌键，短按打首牌，长按轮转。</li>
+      <li><b>装备与重掷</b> · 被动装备每间房发进装备架，只有上架才生效。按 R（同屏 ⇧R），再按 1 / 2 掷主动牌，3–8 掷被动，手机也可长按格子。费用从 0.5 矿能起，本房间掷掉的不会再出现。</li>
+      <li><b>共鸣与救援</b> · 同流派被动上架凑够 3 / 5 点触发共鸣，终阶算 2 点。多人时长按救援键，靠近队友传油。</li>
     </ul>
 <div id="tip">
   <b>抓矿：</b>发射筒带着空钩在下方 180° 自动摆动，对准再出钩。截击等卡牌可暂时让发射筒跟随鼠标或键盘。矿石旁的小箭头指向甩出方向；拉到手里可留作矿值、挡远程弹，或按甩出键丢出并交还该矿的矿值和贡献。两种甩击共用冷却。<br>
@@ -511,9 +511,11 @@
 <div id="mineLampFade" hidden aria-hidden="true"></div>
 
 <script src="miner-build-v3.js"></script>
+<script src="miner-build-v4.js"></script>
 <script src="miner-build-game.js"></script>
 <script src="miner-world-v4.js"></script>
 <script src="miner-world-game.js"></script>
+<script src="miner-v4-field.js"></script>
 <script src="miner-route-v5.js"></script>
 <script src="miner-world-draw.js"></script>
 <script src="miner-art-renderer.js"></script>
@@ -999,16 +1001,21 @@ function shieldOil(p) {
 }
 
 function countsTowardVein(ore) {
-  return !ore.bonus && !ore.pedestal && !['slag', 'bag'].includes(ore.type.rarity.id);
+  return !ore.bonus && !ore.pedestal && !ore.type.fieldKind && !['slag', 'bag'].includes(ore.type.rarity.id);
 }
 
 function bankOre(p, ore, bonus = 0) {
   const { appraisal = 0, appraisalMax = 0 } = p.hookProfile;
   const premium = appraisal && ore.type.value > 0 ? appraisalMax * Math.random() ** (appraisalMax / appraisal - 1) : 0;
-  const creditedValue = bankValue(p, ore.type, premium + bonus);
+  const base = bankValue(p, ore.type, premium + bonus);
+  const { value: creditedValue, gamble } = isTraining() ? { value: base } :
+    V4.Rack.sellValue(p.rack, oreBuildInfo(ore.type), base, worldOrRandom(), p);
+  if (gamble) applyDeckEvents(p, [{ type: 'gamble', value: {
+    best: gamble === 'win', label: gamble === 'win' ? `双或零 · ${creditedValue} 金` : '双或零 · 落空',
+  } }]);
   p.gold += creditedValue;
   p.contribution += creditedValue;
-  if (ore.type.rarity.id !== 'slag') {
+  if (!ore.type.fieldKind && ore.type.rarity.id !== 'slag') {
     const stats = encounter.minerStats[p.slot];
     stats.ores++;
     if (isAdvancedOre(ore)) stats.advanced++;
@@ -1023,8 +1030,11 @@ function bankOre(p, ore, bonus = 0) {
 
 function finishReel(p, ore) {
   if (ore.pedestal) return acceptPedestal(p, ore);
-  if (ore.type.rarity.id === 'bag') return openMysteryBag(p, ore);
-  if (ore.type.worldChest) return openWorldChest(p, ore.type.worldChest, ore.grabX, ore.grabY);
+  if (ore.type.rarity.id === 'bag' || ore.type.worldChest) {
+    emitGear(p, 'reel', oreBuildInfo(ore.type));
+    if (ore.type.worldChest) return openWorldChest(p, ore.type.worldChest, ore.grabX, ore.grabY);
+    return openMysteryBag(p, ore);
+  }
   if (ore.type.foolsGold) showBuildEffect(p, '愚人金 · 0 金');
   const s = p.deckState;
   if (s?.buffs.reroll && ORE_SIZES.includes(ore.type.size)) {
@@ -1032,11 +1042,15 @@ function finishReel(p, ore) {
     const newType = makeOreType(ore.type.size, rarity);
     ore.type = ore.type.value ? newType : { ...newType, value: 0 };
   }
-  const info = s ? Deck.onReel(s, oreBuildInfo(ore.type)) : {};
+  const field = V4.CRITTERS[ore.type.critterId];
+  const info = s && !field ? Deck.onReel(s, oreBuildInfo(ore.type)) : {};
+  if (s && field) Deck.addEnergy(s, field.energy);
   if (info.gold) addBuildGold(p, info.gold);
   p.holding = bankOre(p, ore, info.oreValue ?? 0);
+  const events = emitGear(p, 'reel', oreBuildInfo(ore.type));
+  if (field && events.some(event => event.type === 'summon') && helperCap(p) > 0) p.holding = null;
   if (info.doubleCatch) {
-    const partner = reachableOres(slots[p.slot], ores.filter(candidate => candidate.alive && !candidate.pedestal &&
+    const partner = reachableOres(slots[p.slot], ores.filter(candidate => candidate.alive && !candidate.pedestal && !candidate.type.fieldKind &&
       ['small', 'medium'].includes(candidate.type.size.id)))
       .map(candidate => [candidate, Math.hypot(candidate.x - ore.grabX, candidate.y - ore.grabY)])
       .filter(([, distance]) => distance <= 70).sort((a, b) => a[1] - b[1])[0]?.[0];
@@ -1045,6 +1059,7 @@ function finishReel(p, ore) {
       p.holding.second = bankOre(p, partner);
       const extra = Deck.onReel(s, oreBuildInfo(partner.type), { extraCatch: true });
       if (extra.gold) addBuildGold(p, extra.gold);
+      emitGear(p, 'reel', oreBuildInfo(partner.type));
       addEffect({ kind: 'line', x1: ore.grabX, y1: ore.grabY, x2: partner.x, y2: partner.y, color: '#8fe3c8' });
       showBuildEffect(p, '双线收矿');
     }
@@ -1146,7 +1161,10 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
   };
   crewSetupSlot = 0;
   chapter.route = generateRoute(chapter.runSeed);
-  for (const p of getOccupiedPlayers()) refreshStats(p);
+  for (const p of getOccupiedPlayers()) {
+    setupStarterOffer(p);
+    refreshStats(p);
+  }
   encounter = null;
   resetArena();
   hideOverlay();
@@ -1156,6 +1174,7 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
 
 function resetArena() {
   resetWorldRoom();
+  fieldSupplyPaths = [];
   ores = [];
   terrain = [];
   monsters = [];
@@ -1187,6 +1206,10 @@ function resetArena() {
     p.deckState = null;
     p.cardPressedAt = null;
     p.returnedOres = [];
+    p.summons = [];
+    p.summonBuff = null;
+    p.summonSequence = 0;
+    p.lastThrow = null;
     p.combo = 0;
     p.charge = 0;
     p.flings = 0;
@@ -1217,6 +1240,8 @@ function startEncounter(type, growthMode = 'mine', liftRemaining = 0) {
   const training = chapter.current?.training != null;
   const battleOre = BATTLE_ORE_SUPPLY[isGrowth ? growthMode : type];
   const reliquary = type === 'reliquary';
+  if (!training) for (const p of getOccupiedPlayers()) prepareBuildRoom(p);
+  else for (const p of getOccupiedPlayers()) refreshStats(p);
   encounter = {
     type,
     liftRemaining,
@@ -1279,6 +1304,14 @@ function startEncounter(type, growthMode = 'mine', liftRemaining = 0) {
   if (!training && !reliquary) {
     for (let i = 0; i < chapter.nextExtraTnt; i++) spawnOre({ ...makeOreType(ORE_SIZES[2], ORE_RARITIES[1]), value: 0 }, true, layoutRandom);
     chapter.nextExtraTnt = 0;
+    for (const p of getAliveOccupiedPlayers()) {
+      for (let i = 0; i < (p.mods.extraColorOre ?? 0); i++) {
+        const rng = V4.makeRng(World.hashSeed(encounter.world.seed, p.slot, i, 'bonus-ore'));
+        const type = makeOreType(ORE_SIZES[0], pickWeighted(ORE_RARITIES.slice(1), rng));
+        spawnReachableOre(slots[p.slot], type, pitPoint(slots[p.slot], 0.28, 230), 0, rng, false, true);
+      }
+    }
+    setupFieldItems();
   }
   chapter.phase = 'combat';
   if (!reliquary) for (const p of getAliveOccupiedPlayers()) {
@@ -1347,6 +1380,8 @@ function enterNode(node) {
   chapter.current = node;
   chapter.notice = '';
   chapter.combatReport = null;
+  encounter = null;
+  for (const p of getOccupiedPlayers()) prepareBuildRoom(p);
   for (const { player, oil } of charges) {
     losePlayerOil(player, oil, false);
     if (!player.downed && player.mods.roomHeal > 0) player.oil = Math.min(player.maxOil, player.oil + player.mods.roomHeal);
@@ -1372,6 +1407,7 @@ function completeNode(notice) {
   const training = chapter.current.training != null;
   if (chapter.phase === 'combat') playSound('stinger', null, 'clear');
   const players = getOccupiedPlayers();
+  for (const p of players) emitGear(p, 'roomClear');
   const rewards = training ? players.map(p => trainingSpec(p).reward.gold) : clearGoldShares(type, players);
   const report = chapter.phase === 'combat' && type !== 'reliquary' ? captureCombatReport(players, rewards) : null;
   chapter.combatReport = report;
@@ -1395,8 +1431,11 @@ function completeNode(notice) {
     p.holding = null;
     p.hook = null;
     p.cardPressedAt = null;
-    if (p.deckState) Deck.endCombat(p.deckState);
-    if (training) p.oil = p.maxOil;
+    p.summons = [];
+    if (training) {
+      if (p.deckState) Deck.endCombat(p.deckState);
+      p.oil = p.maxOil;
+    } else V4.Rack.endCombat(p.rack, p.deckState);
   }
   chapter.phase = type === 'boss' && chapter.stage === STAGES.length - 1 ? 'won' : 'report';
   renderChapter();
@@ -1406,6 +1445,10 @@ function failChapter(reason = currentPlayerCount === 1 ? '灯油耗尽' : '全�
   gameOver = true;
   if (chapter.phase === 'combat') chapter.runKills += cleared;
   if (chapter.phase === 'combat' && !headless) updateHUD();
+  for (const p of getOccupiedPlayers()) {
+    p.summons = [];
+    V4.Rack.endCombat(p.rack, p.deckState);
+  }
   chapter.phase = 'lost';
   chapter.notice = reason;
   renderChapter();
@@ -1502,18 +1545,23 @@ function renderTeamSupplies() {
   const toggle = document.getElementById('teamSuppliesToggle');
   const items = ['map', 'room', 'report'].includes(chapter.phase) ?
     CONSUMABLES.filter(item => chapter.supplies[item.id] > 0) : [];
-  toggle.hidden = !items.length;
-  if (!items.length) {
+  const players = getOccupiedPlayers();
+  const crew = chapter.phase === 'combat' && !isTraining() ? (online ? [slots[online.slot].player] : players) : [];
+  const builds = crew.map(p => ({
+    name: p.id, owned: p.equipment.map(gearName), removed: [...p.rack.banished.map(gearName), ...p.rack.banishedCards.map(deckCardName)],
+  })).filter(p => p.owned.length || p.removed.length);
+  toggle.hidden = !items.length && !builds.length;
+  if (toggle.hidden) {
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
     return;
   }
-  const players = getOccupiedPlayers();
-  const key = JSON.stringify([items.map(item => [item.id, chapter.supplies[item.id], canUseSupply(item.id)]), players.map(p => p.character), online?.slot]);
+  const key = JSON.stringify([items.map(item => [item.id, chapter.supplies[item.id], canUseSupply(item.id)]),
+    players.map(p => p.character), online?.slot, builds]);
   if (panel.ui5Key === key) return;
   panel.ui5Key = key;
   panel.replaceChildren();
-  if (!online && chapter.supplies.cs_5 > 0 && players.length > 1) {
+  if (!online && items.some(item => item.id === 'cs_5') && players.length > 1) {
     panel.append(MinerUIv5.renderPager(players.map(p => ({ id: p.slot, label: `${p.id} ${p.role}` })),
       chapter.supplyRecipient, '道具使用者', slot => { chapter.supplyRecipient = slot; }));
   }
@@ -1534,6 +1582,18 @@ function renderTeamSupplies() {
       toggle.focus({ preventScroll: true });
     };
     panel.append(button);
+  }
+  for (const build of builds) {
+    const content = document.createElement('div');
+    content.className = 'gear-pack-entry';
+    content.textContent = `${build.name} · 装备 ${build.owned.join('、') || '空'}`;
+    if (build.removed.length) {
+      const removed = document.createElement('div');
+      removed.className = 'banished-gear';
+      removed.textContent = `本房间已掷：${build.removed.join('、')}`;
+      content.append(removed);
+    }
+    panel.append(content);
   }
 }
 
@@ -1573,6 +1633,7 @@ function renderCrewSetup() {
   const miner = team.find(p => p.slot === (online?.slot ?? crewSetupSlot)) ?? team[0];
   const role = CHARACTERS[miner.character];
   const signatures = starterDeck(miner.character).slice(-2).map(card => CARDS[card.id]);
+  const starters = miner.starterChoices.map(id => V4.GEAR[id]);
   const artRoot = 'miner-final-art-v1/characters';
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
   const previousSeats = new Map([...setup.querySelectorAll('[data-crew-seat]')]
@@ -1613,6 +1674,14 @@ function renderCrewSetup() {
       <div class="crew-paths">
         ${signatures.map(card => `<div class="crew-path"><strong>${card.name} · ${card.cost} 矿能</strong><p>${card.text}</p></div>`).join('')}
       </div>
+      <div class="crew-starter" role="group" aria-label="起始被动 · 三选一">
+        <b>起始被动</b>
+        ${starters.map(gear => `<button type="button" class="ui5-btn" data-crew-control="starter-${gear.id}"
+           data-crew-choice="starter" value="${gear.id}" aria-pressed="${(miner.starterPick ?? starters[0].id) === gear.id}"
+           title="${gear.text}" style="--faction-color:${V4.FACTIONS[gear.faction].color}">
+           <small>${V4.FACTIONS[gear.faction].name} · 一阶</small><strong>${gear.name}</strong></button>`).join('')}
+        <p>${V4.GEAR[miner.starterPick ?? starters[0].id].text}</p>
+      </div>
     </div>
     </div>`;
   if (focused) setup.querySelector(`[data-crew-control="${focused}"]`)?.focus({ preventScroll: true });
@@ -1631,7 +1700,7 @@ function renderCrewSetup() {
       return;
     }
     const kind = control.dataset.crewChoice;
-    if (control.getAttribute('aria-pressed') === 'true') return;
+    if (kind === 'character' && control.getAttribute('aria-pressed') === 'true') return;
     if (online) {
       online.send({ type: 'crew', kind, id: control.value });
       return;
@@ -1643,16 +1712,27 @@ function renderCrewSetup() {
   addChapterAction(startLabel, startRun, Boolean(waiting), 'start-run', setup.querySelector('.crew-platform-heading'));
 }
 
+function setupStarterOffer(p) {
+  const rng = V4.makeRng(World.hashSeed(chapter.runSeed, p.slot, p.character, 'starter'));
+  p.starterChoices = V4.starterOffer(p.character, rng);
+  p.starterPick = null;
+}
+
 function configureMiner(miner, kind, id) {
   if (chapter.phase !== 'setup') return;
-  if (kind !== 'character' || !Object.hasOwn(CHARACTERS, id)) return;
-  chooseCharacter(miner, id);
-  refreshStats(miner);
+  if (kind === 'starter' && miner.starterChoices.includes(id)) {
+    miner.starterPick = id;
+  } else if (kind === 'character' && Object.hasOwn(CHARACTERS, id) && miner.character !== id) {
+    chooseCharacter(miner, id);
+    setupStarterOffer(miner);
+    refreshStats(miner);
+  } else return;
   renderChapter(false);
 }
 
 function startRun() {
   if (chapter.phase !== 'setup') return;
+  for (const p of getOccupiedPlayers()) giveItem(p, p.starterPick ?? p.starterChoices[0]);
   playSound('elevatorDescend');
   startTrainingRound(0);
 }
@@ -1744,6 +1824,8 @@ function paintChapter(moveFocus) {
   document.body.classList.toggle('at-mine-title', title);
   document.body.dataset.stage = chapter.stage + 1;
   document.body.dataset.phase = phase;
+  document.body.classList.toggle('has-equipment-rack', fighting && !isTraining() && !encounter.pedestals);
+  if (!fighting) rollSeat = null;
   document.getElementById('shaftHome').hidden = fighting || Boolean(online);
   document.getElementById('crewDetails').hidden = title;
   document.getElementById('minerManualBtn').hidden = title;
@@ -1951,6 +2033,7 @@ function inHookReach(pit, x, y) {
 }
 
 function blocksHookPath(pit, x, y, body) {
+  if (body.wild?.burrowed) return false;
   const dx = x - pit.x;
   const dy = y - pit.y;
   const projection = ((body.x - pit.x) * dx + (body.y - pit.y) * dy) / (dx * dx + dy * dy);
@@ -1973,7 +2056,7 @@ function spawnReachableOre(pit, type = rollOre(oreLuck(pit.player), worldOrRando
   // Keep clear shots at existing gold and ammo when placing more timed-room supplies.
   const supplyPaths = encounter.growthMode === 'timed' && !allowCovered
     ? [pit, ...otherPits].flatMap(p => reachableOres(p, freeOres, LOCAL_ORE_RADIUS)
-      .filter(ore => ore.type.value > 0 || ore.type === SLAG)
+      .filter(ore => !ore.type.fieldKind && (ore.type.value > 0 || ore.type === SLAG))
       .map(ore => ({ pit: p, ore })))
     : [];
   let threat = null;
@@ -2009,6 +2092,7 @@ function spawnReachableOre(pit, type = rollOre(oreLuck(pit.player), worldOrRando
       const distanceScore = preferred ? Math.hypot(x - preferred.x, y - preferred.y) :
         threat ? Math.abs(Math.hypot(x - threat.x, y - threat.y) - 70) : distance;
       const candidate = { x, y, r: type.size.radius, type };
+      if (type.fieldKind && fieldBlocksSupply(candidate)) continue;
       const blocksSupply = supplyPaths.some(path => blocksHookPath(path.pit, path.ore.x, path.ore.y, candidate));
       const score = distanceScore + (nearTeammate ? 16 : 0) + (blocksSupply ? ANCHOR_RANGE : 0) + random() * 12;
       if (!best || score < best.score) best = { x, y, score };
@@ -2044,7 +2128,7 @@ function spawnBattleOres(random) {
 
 function reachableOres(pit, freeOres, maxDistance = Infinity) {
   return freeOres.filter(o => {
-    if (Math.hypot(o.x - pit.x, o.y - pit.y) > maxDistance) return false;
+    if (o.wild?.burrowed || Math.hypot(o.x - pit.x, o.y - pit.y) > maxDistance) return false;
     if (!canPull(pit.player, o.type) || !hasClearHookPath(pit, o.x, o.y)) return false;
     const hit = firstContact(freeOres, pit.x, pit.y, o.x - pit.x, o.y - pit.y, HOOK_HIT_RADIUS, ORE_GRAB_PADDING);
     return hit?.body === o;
@@ -2059,7 +2143,8 @@ function replenishBattleOres() {
   const freeOres = ores.filter(o => o.alive && !o.pedestal);
   const lowPits = [];
   for (const pit of slots) {
-    const supply = pit.occupied && !pit.player.downed ? reachableOres(pit, freeOres, LOCAL_ORE_RADIUS) : null;
+    const supply = pit.occupied && !pit.player.downed ?
+      reachableOres(pit, freeOres, LOCAL_ORE_RADIUS).filter(o => !o.type.fieldKind) : null;
     // Extra sale deposits can overlap two pits' ranges. They should let players
     // save up, never leave either pit without ammunition until someone sells.
     if (!supply || (supply.length >= 2 && supply.some(o => o.type === SLAG))) {
@@ -2088,7 +2173,7 @@ function replenishTimedOres(dt) {
     const local = reachableOres(pit, freeOres, LOCAL_ORE_RADIUS);
     return {
       pit,
-      sale: local.filter(o => o.type.value > 0).length,
+      sale: local.filter(o => !o.type.fieldKind && o.type.value > 0).length,
       slag: local.filter(o => o.type === SLAG).length,
     };
   });
@@ -2150,7 +2235,7 @@ function firstContact(bodies, x, y, dx, dy, padding, radiusScale = 1, reachMulti
   if (!lengthSq) return null;
   let hit = null;
   for (const body of bodies) {
-    if (!body.alive) continue;
+    if (!body.alive || body.wild?.burrowed) continue;
     const offsetX = x - body.x;
     const offsetY = y - body.y;
     const radius = (body.r * (body.type?.grabScale ?? radiusScale) + padding) * reachMultiplier;
@@ -2242,7 +2327,8 @@ function catchHookOre(p, h, ore, reelMult = 1) {
   h.state = 'reel';
   h.reelTime = 0;
   h.reelMult = reelMult;
-  playSound('catchMineral', p, ore.type.rarity.id);
+  if (ore.type.fieldKind) playSound('catchFieldItem', p, ore.type.critterId);
+  else playSound('catchMineral', p, ore.type.rarity.id);
   addEffect({ kind: 'spark', x: ore.x, y: ore.y, r: ore.r / 2, color: ore.type.color,
     count: 5, life: 0.18, maxLife: 0.18 });
   return true;
@@ -2264,13 +2350,11 @@ function flingOrThrow(p) {
   if (h?.state === 'reel' && canFlingReelingOre(p, h)) {
     const type = h.carrying.data.type;
     p.hook = null;
-    p.flingReadyAt = combatTime + flingCooldown(p);
     launchMine(p, type, null, throwAngle(p, h), h.x, h.y, h.reelTime < REEL_BEFORE_FLING);
   } else if (!h && (p.holding || p.returnedOres.length)) {
     const returned = p.returnedOres.length > 0;
     const type = returned ? p.returnedOres.shift() : consumeHeldOre(p);
     const angle = throwAngle(p);
-    p.flingReadyAt = combatTime + flingCooldown(p);
     launchMine(p, type, returned ? null : type.second, angle,
       p.x + Math.cos(angle) * (p.r + 8), p.y + Math.sin(angle) * (p.r + 8), false, returned);
   }
@@ -2328,7 +2412,10 @@ function interruptMonster(p, m) {
   const lane = encounter.training?.[m.ownerSlot];
   if (lane) lane.interrupts++;
   if (p?.deckState?.inCombat) applyDeckEvents(p, Deck.onInterrupt(p.deckState));
-  if (p) tutorialHint(p, 'interrupt');
+  if (p) {
+    emitGear(p, 'interrupt', monsterGearContext(m));
+    tutorialHint(p, 'interrupt');
+  }
 }
 
 function bankValue(p, type, appraisal = 0) {
@@ -2343,6 +2430,7 @@ function nearbyMonsters(target, radius) {
 function losePlayerOil(p, amount, flash = true, attacker = null) {
   if (!p || p.downed || amount <= 0) return;
   if (flash) {
+    if (attacker?.alive && attacker.kind === 'melee' && p.mods.burnThorns) addBurn(attacker, p, p.mods.burnThorns);
     amount = Math.max(1, Math.round(amount * (p.bagGuard ? 0.75 : 1) * Math.max(0, 1 + (p.mods.dmgTaken ?? 0))));
     if (encounter.world) amount = Math.min(World.HIT_CAP, amount);
     const absorbed = Math.min(p.buildShield, amount);
@@ -2354,7 +2442,9 @@ function losePlayerOil(p, amount, flash = true, attacker = null) {
       if (lane) lane.shieldBlock++;
       playSound(p.buildShield ? 'shieldBlock' : 'shieldBreak', p);
       if (attacker?.alive && p.deckState) damageMonster(attacker, absorbed * Deck.thorns(p.deckState), p);
-      if (p.buildShield === 0 && p.mods.shieldBreakPulse) {
+      const broke = p.buildShield === 0;
+      if (broke) emitGear(p, 'shieldBreak');
+      if (broke && p.mods.shieldBreakPulse) {
         const enemies = monsters.filter(m => m.alive && m.state === 'windup' && Math.hypot(m.x - p.x, m.y - p.y) <= 80);
         for (const m of enemies) interruptMonster(p, m);
         const ally = getAliveOccupiedPlayers().filter(ally => ally !== p)
@@ -2363,7 +2453,7 @@ function losePlayerOil(p, amount, flash = true, attacker = null) {
         addEffect({ kind: 'ring', x: p.x, y: p.y, r: 80, color: '#ffd7a0' });
       }
     }
-    p.combo = 0;
+    if (!p.mods.comboKeep) p.combo = 0;
     p.hitFlash = 8;
   }
   const oilFloor = chapter.phase === 'combat' && encounter.training ? 1 : 0;
@@ -2371,10 +2461,17 @@ function losePlayerOil(p, amount, flash = true, attacker = null) {
   p.oil = Math.max(oilFloor, p.oil - amount);
   if (p.oil < before) {
     if (p.deckState?.inCombat) Deck.onOilLost(p.deckState);
+    emitGear(p, 'oilLost', { amount: before - p.oil });
     if (flash) tutorialHint(p, 'damaged');
   }
   if (p.oil === 0) {
+    const rescue = V4.Rack.bailout(p.rack);
+    if (rescue) {
+      applyDeckEvents(p, rescue);
+      return;
+    }
     p.downed = true;
+    p.summons = [];
     p.rescueTarget = null;
     p.hook = null;
     p.cardPressedAt = null;
@@ -2538,7 +2635,13 @@ function togglePause(force = !gamePaused) {
 }
 
 if (!headless) {
-  document.getElementById('buildDock').addEventListener('click', clickBuildHUD);
+  const dock = document.getElementById('buildDock');
+  dock.addEventListener('click', clickBuildHUD);
+  dock.addEventListener('pointerdown', startRackHold);
+  dock.addEventListener('contextmenu', event => {
+    if (event.target.closest('[data-hand-index], [data-rack-index]')) event.preventDefault();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointermove']) window.addEventListener(type, cancelRackHold);
   canvas.addEventListener('mousemove', e => {
     if (gamePaused || ridingLift() || mineTransitions?.covering()) return;
     const p = aimWithPointer(e);
@@ -2561,6 +2664,10 @@ if (!headless) {
   const PREVENT_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
     ...MINER_CONTROLS.map(pit => pit.rescueKey), ...BUILD_KEYS, ...CARD_KEYS]);
   window.addEventListener('keydown', e => {
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && rollInput(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.code === 'Escape' && chapter.phase === 'combat' && !ridingLift() && !mineTransitions?.covering() &&
         !document.getElementById('shaftSheet').open) {
       e.preventDefault();
@@ -2598,6 +2705,7 @@ if (!headless) {
   });
 
   window.addEventListener('blur', () => {
+    cancelRackHold();
     if (online) online.send({ type: 'release' });
     else cancelLocalKeys();
   });
@@ -2731,7 +2839,9 @@ function updateHook(p, dt, step) {
   const remaining = Math.max(0, dist - dock);
   const size = ore?.type.size;
   const card = p.deckState ? Deck.hookMods(p.deckState, { size: size?.id }) : {};
+  const scrap = ore && (ore.type.fieldKind || ore.type.rarity.id === 'slag');
   const reel = step * bagHookSpeed(p) * p.hookProfile.reel * (1 + (web?.reel ?? 0)) *
+    (scrap ? 1 + (p.mods.junkReel ?? 0) : 1) *
     (h.reelMult ?? 1) * Math.max(0.1, 1 + (p.mods.reelPct ?? 0) + (card.reel ?? 0));
   let travel = reel * HOOK_SPEED;
   if (ore) {
@@ -2917,6 +3027,7 @@ function update(dt) {
   }
 
   if (encounter.training) advanceTrainingSpawns();
+  if (encounter.world) updateFieldItems(dt);
 
   for (const p of alivePlayers) {
     if (isRescueWalking(p)) updateRescueWalk(p, dt);
@@ -2951,7 +3062,10 @@ function update(dt) {
 
   updateThrownMines(step);
 
-  if (encounter.world) advanceWorld(dt);
+  if (encounter.world) {
+    advanceWorld(dt);
+    updateSummons(dt);
+  }
 
   for (const m of monsters.slice()) updateMonster(m, dt, step, activePulses);
 
@@ -3210,6 +3324,7 @@ function pixelSprite(pixels, colors) {
 }
 
 function drawPixelOre(type, x, y, r) {
+  if (type.critterId) return drawFieldSprite(type.critterId, x, y, r);
   const entry = battleArt?.manifest.ores[type.rarity.id];
   if (entry) {
     const size = Math.round(r * 2 + 4);
@@ -3452,7 +3567,7 @@ function drawPixelHook(p, pose) {
   const grip = reeling ? h.carrying.data.r : 0;
   const length = Math.max(0, reach - grip);
   const { pixels, colors } = HOOK_HEADS[p.character];
-  const tint = FAMILIES[p.buildFlavor]?.color;
+  const tint = V4.FACTIONS[p.resonantFaction]?.color ?? FAMILIES[p.buildFlavor]?.color;
   const sprite = pixelSprite(pixels, tint ? [colors[0], tint, '#fff3d5'] : colors);
   const headBack = sprite.width * 2 - 4;
   const muzzle = rest - headBack;
@@ -3632,6 +3747,10 @@ function draw(now) {
       drawPedestal(o, now);
       continue;
     }
+    if (o.type.critterId) {
+      if (!o.wild?.burrowed) drawFieldSprite(o.type.critterId, o.x, o.y, o.r, false, o.wild?.dir);
+      continue;
+    }
     drawPixelOre(o.type, o.x, o.y, o.r);
     if (o.type.worldBurn) worldCircle(o.x, o.y, o.r + 4, null, '#e68a4e', 1);
     if (o.type.rarity.id === 'diamond') {
@@ -3651,6 +3770,7 @@ function draw(now) {
     }
   }
 
+  drawSummons();
   for (const mine of thrownOres) drawFlyingMine(mine);
 
   // Monsters
@@ -3876,6 +3996,7 @@ function updateHUD() {
     gold: encounter.battleOre ? `金库 ${getTeamGold()} · 本关 ${encounterGold()}` : `金库 ${getTeamGold()}`,
   });
   renderBuildHUD();
+  if (!isTraining()) renderTeamSupplies();
   if (document.getElementById('shaftSheet').open && !document.getElementById('shaftCrew').hidden) renderRosterDOM();
 }
 
@@ -3918,6 +4039,7 @@ function renderRosterDOM() {
     ].filter(Boolean).join(' · ');
     const families = Object.entries(p.families).filter(([, count]) => count > 0);
     const resources = [p.charge && `电荷 ${p.charge}`, p.combo && `连钩 ${p.combo}`].filter(Boolean);
+    if (p.rack.debt) resources.push(`债 ${p.rack.debt}`);
     if (shieldOil(p) > 0) resources.push(`灯罩 ${Math.ceil(shieldOil(p))}`);
     return `
       <div class="slot-card ${p.downed ? 'downed' : ''}">
@@ -3929,10 +4051,13 @@ function renderRosterDOM() {
         ${fighting && bagBuffs ? `<div>${bagBuffs}</div>` : ''}
         ${p.wagers ? `<div>赌矿封签 ${p.wagers} 次</div>` : ''}
         <div>手持: ${p.holding ? p.holding.name + (p.holding.second ? `、${p.holding.second.name}` : '') : '空'}${p.returnedOres.length ? ` · 回旋矿 ${p.returnedOres.length}` : ''} · 矿值: ${p.gold} · ${stateText}</div>
-        ${p.equipment.length ? `<div>道具 ${[...new Set(p.equipment)].map(id => {
+        ${p.equipment.length ? `<div>装备 ${[...new Set(p.equipment)].map(id => {
           const copies = p.equipment.filter(item => item === id).length;
-          return ITEMS[id].name + (copies > 1 ? ` ×${copies}` : '');
+          const name = gearName(id) + (copies > 1 ? ` ×${copies}` : '');
+          return fighting && p.rack.banished.includes(id) ? `<span class="banished-gear">${name}（本房间已掷）</span>` : name;
         }).join('、')}</div>` : ''}
+        ${fighting && p.rack.banishedCards.length ? `<div class="banished-gear">本房间已掷：${p.rack.banishedCards.map(deckCardName).join('、')}</div>` : ''}
+        ${Object.keys(p.resonance).length ? `<div class="build-families">${resonanceBadges(p)}</div>` : ''}
         ${families.length ? `<div class="build-families">${families.map(([id, count]) =>
           `<span style="--family-color:${FAMILIES[id].color}" title="${p.transforms.includes(id) ? TRANSFORMS[id].text : FAMILIES[id].name}">
            ${p.transforms.includes(id) ? TRANSFORMS[id].name : `${FAMILIES[id].name} ${count}/${TRANSFORM_NEED}`}</span>`).join('')}</div>` : ''}

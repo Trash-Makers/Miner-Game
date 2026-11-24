@@ -3,28 +3,31 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
+import MinerBuildV4 from '../miner-build-v4.js';
 import { createMinerGame } from '../miner-server.mjs';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const inlineGame = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 const runSeed = 0x4501e2ff;
 const script = new Script([
-  ...['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-route-v5.js'].map(read),
+  ...['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-v4-field.js', 'miner-route-v5.js'].map(read),
   inlineGame,
   String.raw`
     function claimAllRewards() {
       for (const player of getOccupiedPlayers()) {
         const offer = chapter.personalRewards[player.slot];
         if (!offer) continue;
-        if (offer.items.length) {
-          const deckSize = player.deck.length;
+        if (!offer.canSkip) {
           claimReward(player, 'skip');
-          assert.ok(offer.items.length, 'Boss item must be chosen before taking a card');
-          claimReward(player, offer.items[0]);
-          assert.equal(player.deck.length, deckSize);
-          assert.ok(chapter.personalRewards[player.slot], 'Boss card offer should follow the item');
+          assert.ok(chapter.personalRewards[player.slot], 'Boss equipment selection cannot be skipped');
         }
-        claimReward(player, offer.cards[0] ?? 'skip');
+        while (chapter.personalRewards[player.slot]) {
+          const next = chapter.personalRewards[player.slot];
+          const gear = next.items.find(id => !V4.GEAR[id].gamble) ?? next.items[0];
+          const before = player.deck.length;
+          claimReward(player, gear ?? next.cards[0] ?? 'skip');
+          assert.equal(player.deck.length, before + Number(gear ? V4.GEAR[gear].kind === 'A' : next.cards.length > 0));
+        }
       }
     }
 
@@ -109,7 +112,7 @@ const script = new Script([
     // towards the same preview the map uses and cannot be repaid after downing.
     initGame(2, false, runSeed);
     const [first, second] = getOccupiedPlayers();
-    first.mods.roomHeal = -3;
+    giveItem(first, 'dv_hunger');
     assert.equal(entryCharges({ oil: 0 })[0].oil, 3);
     chapter.phase = 'map';
     const opening = chapter.route.find(node => availableNodes().includes(node.id));
@@ -121,7 +124,7 @@ const script = new Script([
   `,
 ].join('\n'), { filename: 'route-v5-integration-game.js' });
 
-const result = script.runInNewContext({ MINER_SERVER: true, MinerBuildV3, performance, assert, runSeed });
+const result = script.runInNewContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance, assert, runSeed });
 const room = createMinerGame(2, runSeed);
 assert.equal(JSON.stringify(room.snapshot().chapter.route), result.initialRoute);
 for (const [stage, path] of result.allPaths.entries()) console.log(`Chapter ${stage + 1}: ${path}`);

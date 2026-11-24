@@ -81,7 +81,10 @@
     const message = '房间 ' + shared.code + ' · 你是 P' + (online.slot + 1) + host + ' · ' + membership;
     if (status.textContent !== message) announce(message);
 
-    if (moved) updateTopbarUI();
+    if (moved) {
+      rollSeat = null;
+      updateTopbarUI();
+    }
     if (state.overlay) showOverlay(state.overlay.title, state.overlay.sub);
     else hideOverlay();
     if (chapter.phase === 'combat' && !moved) {

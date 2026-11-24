@@ -360,9 +360,9 @@
   function throwDamage(prof, target = {}, extra = {}) {
     const st = target.st ?? {};
     let dmg = prof.base * (1 + prof.add) * prof.mult * prof.cardMult;
-    const crack = Math.min(TUNING.crackMax, st.crack ?? 0);
+    const crack = Math.min(TUNING.crackMax + (extra.crackMaxAdd ?? 0), st.crack ?? 0);
     dmg *= 1 + crack * TUNING.crackPerStack + (prof.consumeCrack ? crack * prof.consumeCrack : 0);
-    dmg *= 1 + Math.min(TUNING.priceMax, st.price ?? 0) * TUNING.pricePerStack;
+    dmg *= 1 + Math.min(TUNING.priceMax + (extra.priceMaxAdd ?? 0), st.price ?? 0) * TUNING.pricePerStack;
     if (target.rooted) dmg *= 1 + TUNING.rootDmgTaken;
     else if (target.slowed) dmg *= 1 + TUNING.slowDmgTaken;
     if ((target.rooted || target.slowed) && extra.ccDmgTaken) dmg *= 1 + extra.ccDmgTaken;
@@ -575,7 +575,7 @@
       const out = [];
       if (s.powers.compound) out.push({ type: 'gold', value: s.powers.compound.killGold });
       const price = enemy.st?.price ?? 0;
-      if (price) out.push({ type: 'gold', value: price * TUNING.priceGoldPerStack * (s.powers.compound ? s.powers.compound.priceGoldMult : 1) });
+      if (price) out.push({ type: 'gold', value: price * TUNING.priceGoldPerStack * ((s.powers.compound?.priceGoldMult ?? 1) + (enemy.priceGoldMult ?? 0)) });
       return out;
     },
     onDetonate(s) { return s.powers.chainmine ? [{ type: 'fuseNearest', value: s.powers.chainmine.onDetonateFuse }] : []; },
