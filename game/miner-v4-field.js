@@ -27,7 +27,8 @@ function setupFieldItems() {
   const alivePits = slots.filter(pit => pit.occupied && !pit.player.downed);
   const free = ores.filter(o => o.alive);
   const reachable = alivePits.map(pit => ({ pit, ores: reachableOres(pit, free) }));
-  if (encounter.growthMode === 'mine') {
+  const finiteVein = encounter.growthMode === 'mine';
+  if (finiteVein) {
     // Keep one usable shooting line for each vein deposit that was reachable before placement.
     const protectedVeins = new Set();
     for (const { pit, ores: local } of reachable) for (const ore of local) {
@@ -45,9 +46,19 @@ function setupFieldItems() {
 
   const list = V4.rollCritters(rng, { roomType: encounter.type, stage: chapter.stage,
     lure: slots.map(pit => pit.occupied && !pit.player.downed ? pit.player.mods.critterLure : 0) });
-  const placed = V4.placeCritters(list, room, rng, { ores: free, isFree(x, y, r) {
-    return fieldSiteFree(x, y, r) && !fieldBlocksSupply({ x, y, r }) &&
-      alivePits.some(pit => hasClearHookPath(pit, x, y));
+  const fieldPaths = [];
+  const placed = V4.placeCritters(list, room, rng, { ores: free, isFree(x, y, r, planned) {
+    const item = { x, y, r };
+    if (!fieldSiteFree(x, y, r) || fieldBlocksSupply(item)) return false;
+    // In a finite vein, some pieces can be uncovered as the vein is mined.
+    if (finiteVein) return alivePits.some(pit => hasClearHookPath(pit, x, y));
+    if (fieldPaths.some(path => blocksHookPath(path.pit, path.x, path.y, item))) return false;
+    const pit = alivePits.find(pit => hasClearHookPath(pit, x, y) &&
+      !free.some(ore => blocksHookPath(pit, x, y, ore)) &&
+      !planned.some(other => blocksHookPath(pit, x, y, other)));
+    if (!pit) return false;
+    fieldPaths.push({ pit, x, y });
+    return true;
   } });
   for (const item of placed) {
     const { id, x, y, dir, home, phase } = item;

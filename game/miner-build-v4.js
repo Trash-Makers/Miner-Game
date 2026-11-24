@@ -713,7 +713,7 @@
     lure.forEach((n, slot) => { for (let i = 0; i < (n ?? 0); i++) out.push({ id: pickKind('critter'), slot }); }); // 诱虫灯：放在这个人那一侧
     return out;
   }
-  // room：World v4 的 generateRoom 结果（arena / pits / rocks / mechanisms / loot）；isFree(x,y,r) 可选，游戏传自己的 oreSiteFree
+  // room：World v4 的 generateRoom 结果；isFree 可同时检查已规划的杂物。
   function placeCritters(list, room, rng, { isFree = null, ores = [] } = {}) {
     const A = { W: 1080, H: 660, topY: 160, hookRange: 390, platformY: 55, ...(room?.arena ?? {}) };
     const pits = room?.pits?.length ? room.pits : [{ slot: 0, x: A.W / 2, y: A.platformY }];
@@ -730,7 +730,7 @@
         if (x < 40 + d.r || x > A.W - 40 - d.r || y < A.topY + 20 || y > A.H - 30 - d.r) continue;
         if (solids.some(s => Math.hypot(s.x - x, s.y - y) < (s.r ?? 14) + d.r + 8)) continue;
         if (placed.some(s => Math.hypot(s.x - x, s.y - y) < s.r + d.r + 18)) continue;
-        if (isFree && !isFree(x, y, d.r)) continue;
+        if (isFree && !isFree(x, y, d.r, placed)) continue;
         placed.push({ id: it.id, kind: d.kind, x, y, r: d.r, slot: it.slot, dir: rng() < 0.5 ? -1 : 1, home: x, phase: rng() * 6.28 });
         break;
       }

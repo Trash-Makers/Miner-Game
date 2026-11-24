@@ -203,6 +203,8 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
       fields += added.length;
       if (!added.length) bare++;
       if (mode !== 'mine' || type !== 'growth') {
+        const reachable = new Set(pits.flatMap(pit => reachableOres(pit, ores)));
+        assert.ok(added.every(o => reachable.has(o)), 'Field item has no clear starting hook path');
         pits.forEach((pit, index) => stock(pit, ores).forEach((okay, category) =>
           assert.ok(okay || !before[index][category], 'Field items cut off a pit supply')));
       } else {
