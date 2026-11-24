@@ -29,7 +29,7 @@ function worldLine(x1, y1, x2, y2, color, width = 2, dash = []) {
 
 function worldLabel(x, y, text, color, size = 11) {
   ctx.fillStyle = color;
-  ctx.font = 'bold ' + size + 'px sans-serif';
+  ctx.font = (size >= 18 ? 24 : 12) + 'px "DeepClaw Pixel", monospace'; // 像素字只在 12px 整数倍清晰
   ctx.textAlign = 'center';
   ctx.fillText(text, x, y);
 }

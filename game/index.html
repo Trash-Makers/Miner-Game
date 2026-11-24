@@ -530,6 +530,7 @@ let stateRevision = 0;
 let overlayMessage = null;
 let gamePaused = false;
 let showingTitle = false;
+const CANVAS_FONT = '12px "DeepClaw Pixel", monospace'; // 像素字只在 12px 整数倍清晰
 const canvas = headless ? null : document.getElementById('game');
 const ctx = canvas?.getContext('2d');
 const W = canvas?.width ?? 1080, H = canvas?.height ?? 660;
@@ -3626,7 +3627,7 @@ function drawMonsterStatuses(m) {
   let x = Math.round(m.x - (active.length * 34) / 2);
   const y = Math.round(m.y - m.r - 29);
   ctx.save();
-  ctx.font = 'bold 10px sans-serif';
+  ctx.font = CANVAS_FONT;
   ctx.textAlign = 'center';
   for (const [id, count] of active) {
     const [icon, family] = MINER_STATUSES[id];
@@ -3709,7 +3710,7 @@ function drawArtOil(p) {
   battleArt.meter(ctx, 'oil', p.x - 28, p.y - 53, 52, p.oil / p.maxOil, p.oil <= 35);
   battleArt.sprite(ctx, battleArt.manifest.icons.oil, p.x - 39, p.y - 53);
   ctx.save();
-  ctx.font = 'bold 10px monospace';
+  ctx.font = CANVAS_FONT;
   ctx.textAlign = 'left';
   ctx.fillStyle = p.oil > 35 ? '#ffe3a8' : '#ff9c85';
   ctx.fillText(Math.ceil(p.oil), p.x + 27, p.y - 44);
@@ -3764,7 +3765,7 @@ function draw(now) {
     }
     if (!battleArt && o.type.rarity.mark) {
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold 9px sans-serif';
+      ctx.font = CANVAS_FONT;
       ctx.textAlign = 'center';
       ctx.fillText(o.type.rarity.mark, o.x, o.y + 3);
     }
@@ -3833,12 +3834,12 @@ function draw(now) {
       ctx.fillStyle = tgtSlot.color;
       ctx.fillRect(Math.round(m.x - 7), Math.round(m.y + m.r + 6), 3, 3);
       ctx.fillStyle = '#eee2c8';
-      ctx.font = 'bold 9px monospace';
+      ctx.font = CANVAS_FONT;
       ctx.textAlign = 'left';
       ctx.fillText(tgtSlot.id, Math.round(m.x + 1), Math.round(m.y + m.r + 10));
     } else if (tgtSlot && tgtSlot.occupied) {
       ctx.fillStyle = tgtSlot.color;
-      ctx.font = 'bold 10px sans-serif';
+      ctx.font = CANVAS_FONT;
       ctx.textAlign = 'center';
       const rank = m.rank === 'boss' ? '矿脉守卫 ' : m.rank === 'elite' ? '精英 ' : '';
       ctx.fillText(`${rank}→${tgtSlot.id}`, m.x, m.y + m.r + 12);
@@ -3868,7 +3869,7 @@ function draw(now) {
       if (!p.downed) drawHeldMines(p, p.x - 43, p.y + 20);
       drawArtOil(p);
       ctx.fillStyle = p.downed ? '#8c8790' : p.color;
-      ctx.font = 'bold 10px monospace';
+      ctx.font = CANVAS_FONT;
       ctx.textAlign = 'left';
       ctx.fillText(p.id, Math.round(p.x + 39), Math.round(p.y + 24));
       continue;
@@ -3882,7 +3883,7 @@ function draw(now) {
 
     // Player ID label inside body
     ctx.fillStyle = p.downed ? '#bbb' : '#fff3d9';
-    ctx.font = 'bold 10px sans-serif';
+    ctx.font = CANVAS_FONT;
     ctx.textAlign = 'center';
     ctx.fillText(p.id, p.x, p.y + 11);
 
@@ -3897,11 +3898,11 @@ function draw(now) {
 
     // Compact character skill tag beside pit
     ctx.save();
-    ctx.font = 'bold 10px sans-serif';
+    ctx.font = CANVAS_FONT;
     ctx.textAlign = 'left';
     ctx.fillStyle = p.downed ? '#777' : p.color;
     ctx.fillText(p.skillName, p.x + 32, p.y - 2);
-    ctx.font = '10px sans-serif';
+    ctx.font = CANVAS_FONT;
     ctx.fillStyle = p.downed ? '#666' : '#cfd3e6';
     ctx.fillText(p.role, p.x + 32, p.y + 11);
     ctx.restore();
@@ -3942,7 +3943,7 @@ function draw(now) {
       }
     } else if (ef.kind === 'text') {
       ctx.fillStyle = ef.color;
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = CANVAS_FONT;
       ctx.textAlign = 'center';
       ctx.fillText(ef.text, ef.x, ef.y - (1 - alpha) * 18);
     }

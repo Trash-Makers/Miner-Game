@@ -439,6 +439,11 @@
     init() {
       fitViewport();
       window.addEventListener('resize', fitViewport);
+      // 画布缩小显示时，最近邻缩放会吃掉像素字和精灵的笔画；缩小时改用平滑缩放，放大时保持像素化。
+      const game = el('game');
+      if (game && 'ResizeObserver' in window) {
+        new ResizeObserver(() => game.classList.toggle('ui5-canvas-down', game.getBoundingClientRect().width < game.width - 0.5)).observe(game);
+      }
       window.addEventListener('keydown', bindKeys, { capture: true });
       UI.wireTopbarControls(el('roomCode'), el('onlineCount'));
     },
