@@ -1,0 +1,7 @@
+{
+  "name": "deep-claw-multiplayer",
+  "private": true,
+  "scripts": { "start": "node miner-server.mjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "ws": "8.23.0" }
+}

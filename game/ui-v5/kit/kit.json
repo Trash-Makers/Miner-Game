@@ -1,0 +1,280 @@
+{
+ "paper-9.png": {
+  "size": [
+   24,
+   24
+  ],
+  "slice": 6,
+  "note": "账本纸：结算明细、说明、商店价签"
+ },
+ "chalk-9.png": {
+  "size": [
+   32,
+   32
+  ],
+  "slice": 7,
+  "note": "工地黑板：收工结算的数字"
+ },
+ "plank-9.png": {
+  "size": [
+   30,
+   30
+  ],
+  "slice": 7,
+  "note": "木框面板：地图信息栏、设置箱、商店柜台"
+ },
+ "card-common-9.png": {
+  "size": [
+   24,
+   32
+  ],
+  "slice": 7,
+  "note": "卡框：common"
+ },
+ "card-uncommon-9.png": {
+  "size": [
+   24,
+   32
+  ],
+  "slice": 7,
+  "note": "卡框：uncommon"
+ },
+ "card-rare-9.png": {
+  "size": [
+   24,
+   32
+  ],
+  "slice": 7,
+  "note": "卡框：rare"
+ },
+ "card-curse-9.png": {
+  "size": [
+   24,
+   32
+  ],
+  "slice": 7,
+  "note": "卡框：curse"
+ },
+ "card-boss-9.png": {
+  "size": [
+   24,
+   32
+  ],
+  "slice": 7,
+  "note": "卡框：boss"
+ },
+ "stone-9.png": {
+  "size": [
+   24,
+   24
+  ],
+  "slice": 6,
+  "note": "矿难石碑：失败页"
+ },
+ "tag-9.png": {
+  "size": [
+   18,
+   16
+  ],
+  "slice": [
+   6,
+   5,
+   4,
+   5
+  ],
+  "note": "吊牌：设置分页 / 筛选"
+ },
+ "tag-on-9.png": {
+  "size": [
+   18,
+   16
+  ],
+  "slice": [
+   6,
+   5,
+   4,
+   5
+  ],
+  "note": "吊牌：设置分页 / 筛选"
+ },
+ "lever-off.png": {
+  "size": [
+   14,
+   20
+  ],
+  "note": "拉杆开关：开 / 关"
+ },
+ "lever-on.png": {
+  "size": [
+   14,
+   20
+  ],
+  "note": "拉杆开关：开 / 关"
+ },
+ "rail-9.png": {
+  "size": [
+   16,
+   8
+  ],
+  "slice": [
+   3,
+   3,
+   3,
+   3
+  ],
+  "note": "滑轨：音量 / 屏幕震动"
+ },
+ "rail-fill-9.png": {
+  "size": [
+   16,
+   8
+  ],
+  "slice": [
+   3,
+   3,
+   3,
+   3
+  ],
+  "note": "滑轨已填充的部分（灯油色）"
+ },
+ "knob-lamp.png": {
+  "size": [
+   8,
+   10
+  ],
+  "note": "滑块：小矿灯"
+ },
+ "node-dim.png": {
+  "size": [
+   22,
+   22
+  ],
+  "note": "节点：走不到 / 还看不清"
+ },
+ "node-next.png": {
+  "size": [
+   22,
+   22
+  ],
+  "note": "节点：下一步能走"
+ },
+ "node-hover.png": {
+  "size": [
+   22,
+   22
+  ],
+  "note": "节点：悬停 / 键盘选中"
+ },
+ "node-done.png": {
+  "size": [
+   22,
+   22
+  ],
+  "note": "节点：已经走过"
+ },
+ "node-boss.png": {
+  "size": [
+   30,
+   30
+  ],
+  "note": "节点：Boss"
+ },
+ "ico-mine.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-timed.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-hunt.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-shop.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-camp.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-shrine.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-reliquary.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-elite.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "图标"
+ },
+ "ico-coin.png": {
+  "size": [
+   8,
+   8
+  ],
+  "note": "图标"
+ },
+ "ico-gem.png": {
+  "size": [
+   8,
+   8
+  ],
+  "note": "图标"
+ },
+ "ico-oil.png": {
+  "size": [
+   8,
+   8
+  ],
+  "note": "图标"
+ },
+ "ico-skull.png": {
+  "size": [
+   8,
+   8
+  ],
+  "note": "图标"
+ },
+ "ico-card.png": {
+  "size": [
+   8,
+   8
+  ],
+  "note": "图标"
+ },
+ "gem-cost.png": {
+  "size": [
+   10,
+   9
+  ],
+  "note": "卡面左上角的矿能宝石，数字叠在上面"
+ }
+}

@@ -1,0 +1,124 @@
+// Run the shipped game logic without browser rendering, as the online server does.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createContext, Script } from 'node:vm';
+import MinerBuildV3 from '../miner-build-v3.js';
+
+const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+const main = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+const game = new Script([
+  read('miner-world-v4.js'), read('miner-build-game.js'), read('miner-world-game.js'), read('miner-route-v5.js'), main,
+  String.raw`
+    function ticks(count) {
+      for (let i = 0; i < count; i++) update(1 / 60);
+    }
+
+    function aimAt(p, ore) {
+      p.sweepPhase = sweepPhaseFor(Math.atan2(ore.y - p.y, ore.x - p.x));
+      castHook(p);
+    }
+
+    function dock(p) {
+      for (let i = 0; p.hook && i < 120; i++) ticks(1);
+      assert.equal(p.hook, null, 'Hook must finish its return');
+    }
+
+    function hookHeavyOre(count) {
+      initGame(count, false, 42);
+      const p = getOccupiedPlayers().at(-1);
+      configureMiner(p, 'character', 'scout');
+      startRun();
+      while (ridingLift()) ticks(1);
+      const large = ores.find(ore => ore.x === p.x && ore.type.size.id === 'large');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        aimAt(p, large);
+        for (let i = 0; p.hook?.state === 'cast' && i < 90; i++) ticks(1);
+        assert.equal(p.hook?.state, 'return', 'Too-heavy ore must release the hook on contact');
+        assert.equal(p.hook.carrying, null);
+        assert.equal(large.alive, true);
+        assert.equal(whiffLocked(p), false, 'Recovery starts after docking');
+        dock(p);
+        assert.ok(Math.abs(p.castReadyAt - combatTime - 0.5) < 1e-8);
+        castHook(p);
+        assert.equal(p.hook, null);
+        ticks(15);
+        castHook(p);
+        assert.equal(p.hook, null);
+        ticks(16);
+      }
+      const small = reachableOres(slots[p.slot], ores.filter(o => o.alive))
+        .find(o => o.type.size.id === 'small');
+      aimAt(p, small);
+      assert.ok(p.hook);
+      dock(p);
+      assert.equal(p.holding?.size.id, 'small');
+      assert.ok(p.gold > 0);
+    }
+
+    function salvageTimedGold() {
+      initGame(1, false, World.parseSeed('4501-E2FF'));
+      const p = slots[0].player;
+      configureMiner(p, 'character', 'scout');
+      chapter.current = { id: 'gold-rush', type: 'growth', growthMode: 'timed' };
+      startEncounter('growth', 'timed');
+      const local = () => reachableOres(slots[0], ores.filter(o => o.alive), LOCAL_ORE_RADIUS);
+      const price = () => local().filter(o => o.type.value > 0);
+      const slag = () => local().filter(o => o.type === SLAG);
+      assert.ok(slag().length >= 2, 'Timed room must start with combat slag');
+      aimAt(p, price()[0]);
+      dock(p);
+      const banked = timedGrowthGold();
+      assert.ok(banked > 0);
+      aimAt(p, slag()[0]);
+      dock(p);
+      assert.equal(p.holding?.size.id, 'slag');
+      flingOrThrow(p);
+      assert.equal(p.holding, null);
+      assert.equal(timedGrowthGold(), banked, 'Throwing slag must keep the colored ore gold');
+      assert.ok(thrownOres.some(o => o.type.size.id === 'slag'));
+
+      // Empty either stock while leaving the other on the field.
+      for (const o of ores) if (o.type === SLAG) o.alive = false;
+      ticks(120);
+      assert.ok(slag().length >= 2, 'Slag must restock with sale ore still present');
+      for (const o of ores) if (o.type.value > 0) o.alive = false;
+      ticks(120);
+      assert.ok(price().length >= 3, 'Slag must not count toward the sellable stock');
+      assert.equal(timedGrowthGold(), banked);
+    }
+
+    function preserveOreAccess() {
+      const seed = 0xf9450fea;
+      for (const character of DEFAULT_CHARACTERS) {
+        initGame(1, false, seed);
+        configureMiner(slots[0].player, 'character', character);
+        chapter.stage = 1;
+        chapter.route = generateRoute(seed, chapter.stage);
+        chapter.current = { id: 'gold-rush', type: 'growth', growthMode: 'timed' };
+        startEncounter('growth', 'timed');
+        const local = reachableOres(slots[0], ores.filter(o => o.alive), LOCAL_ORE_RADIUS);
+        assert.ok(local.some(o => o.type.value > 0), 'New slag must leave a clear path to sellable ore');
+        assert.ok(local.some(o => o.type === SLAG), 'A clear path to slag must remain');
+      }
+    }
+
+    const results = [];
+    for (const [name, run] of [
+      ...[1, 2, 3, 4].map(count => ['scout tutorial (' + count + ')', () => hookHeavyOre(count)]),
+      ['timed ammo and ore value', salvageTimedGold],
+      ['timed ore access in crowded room', preserveOreAccess],
+    ]) {
+      try {
+        run();
+        results.push({ name });
+      } catch (error) {
+        results.push({ name, error: error.message });
+      }
+    }
+    results;
+  `,
+].join('\n'), { filename: 'combat-supply-check-game.js' });
+
+const results = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, performance, assert }));
+for (const { name, error } of results) console.log(name + (error ? ': FAIL\n' + error : ': OK'));
+if (results.some(result => result.error)) process.exitCode = 1;

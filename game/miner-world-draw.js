@@ -1,0 +1,256 @@
+// Canvas presentation of the active room, driven by the shared combat state.
+const WORLD_DEVICE_COLORS = {
+  lever: '#f5cb80', chain: '#ef9872', bumper: '#86e1c4', kicker: '#80bfb5', plate: '#e2a870',
+  barrel: '#e86d53', boulder: '#bc9e83', cart: '#c49b74', bell: '#ffd471', chest: '#e2bb57',
+  geyser: '#ffc277', portal: '#b196ff', valve: '#f4b46a', lamp: '#f6d580',
+};
+const WORLD_DEVICE_MARKS = {
+  lever: '柄', chain: '链', bumper: '弹', barrel: '药', boulder: '石', cart: '车',
+  bell: '钟', chest: '箱', geyser: '泉', portal: '洞', valve: '阀', lamp: '灯',
+};
+
+function worldCircle(x, y, r, fill, stroke, width = 2) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+}
+
+function worldLine(x1, y1, x2, y2, color, width = 2, dash = []) {
+  ctx.beginPath();
+  ctx.setLineDash(dash);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function worldLabel(x, y, text, color, size = 11) {
+  ctx.fillStyle = color;
+  ctx.font = 'bold ' + size + 'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x, y);
+}
+
+function drawWorldGround(room) {
+  ctx.save();
+  for (const rail of room.rails) {
+    ctx.fillStyle = '#604a44';
+    for (let x = rail.x1; x <= rail.x2; x += 20) ctx.fillRect(x, rail.y - 9, 4, 18);
+    for (const dy of [-5, 5]) worldLine(rail.x1, rail.y + dy, rail.x2, rail.y + dy, '#887369');
+  }
+  if (room.vault) {
+    const { x1, y1, x2, y2 } = room.vault;
+    ctx.fillStyle = 'rgba(185,126,55,.13)';
+    ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+  }
+  for (const m of room.mechanisms) {
+    if (m.kind === 'puddle') worldCircle(m.x, m.y, m.r, 'rgba(40,109,125,.36)', '#497788');
+    if (m.kind === 'lava_pool') worldCircle(m.x, m.y, m.r, 'rgba(225,73,28,.28)', '#b66a48');
+  }
+  for (const h of room.hazards) {
+    if (h.line) worldLine(...h.line, 'rgba(210,91,45,.33)', h.r * 2);
+    else worldCircle(h.x, h.y, h.r, 'rgba(210,91,45,.33)', '#a36140');
+  }
+  if (room.lavaBands) {
+    const height = room.lavaBands * room.lava.band;
+    const top = H - height;
+    ctx.fillStyle = 'rgba(167,47,25,.64)';
+    ctx.fillRect(0, top, W, height);
+    worldLine(0, top, W, top, '#f58b55', 3);
+    for (let band = 1; band < room.lavaBands; band++) {
+      worldLine(0, top + band * room.lava.band, W, top + band * room.lava.band, '#8c453b', 2, [9, 5]);
+    }
+  }
+  ctx.restore();
+}
+
+function drawWorldMouth(room, m) {
+  const sealed = Boolean(m.sealedBy);
+  const warn = !sealed && m.warnUntil > room.time && m.warnUntil > (m.plugUntil ?? 0);
+  const plugged = m.plugUntil > room.time;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.rotate(m.kind === 'crack' ? 0 : m.facing);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, m.kind === 'crack' ? MOUTH_RADIUS : 15, m.kind === 'crack' ? 11 : MOUTH_RADIUS, 0, 0, Math.PI * 2);
+  ctx.fillStyle = plugged || sealed ? '#524441' : '#211b24';
+  ctx.fill();
+  ctx.strokeStyle = warn ? '#f6a15d' : '#826053';
+  ctx.lineWidth = warn ? 4 : 3;
+  ctx.stroke();
+  ctx.restore();
+  if (warn) {
+    const pulse = reducedMotion.matches ? 0 : 3 * Math.sin(room.time * 16);
+    worldCircle(m.x, m.y, MOUTH_RADIUS + 6 + pulse, null, '#ef8356');
+    worldLabel(m.x, m.y - 31, '出怪预警', '#ffc981');
+  } else if (plugged) {
+    worldLabel(m.x, m.y + 4, '堵', '#efcf9e');
+    worldLabel(m.x, m.y - 29, Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e');
+  } else if (sealed) {
+    worldLabel(m.x, m.y + 4, '封', '#ba9e76');
+  }
+}
+
+function drawWorldGate(room, wall) {
+  const closed = room.rocks.some(rock => rock.doorId === wall.door && rock.alive);
+  if (!closed) {
+    worldLine(wall.x1, wall.y1, wall.x2, wall.y2, '#776450', 2, [7, 6]);
+    return;
+  }
+  worldLine(wall.x1, wall.y1, wall.x2, wall.y2, '#37303a', wall.thick);
+  worldLine(wall.x1, wall.y1, wall.x2, wall.y2, '#ab7755', 4);
+  worldLine(wall.x1, wall.y1 - 6, wall.x2, wall.y2 - 6, '#e0aa6d', 2, [6, 9]);
+}
+
+function drawWorldDevice(room, m) {
+  const color = WORLD_DEVICE_COLORS[m.kind];
+  if (!color || m.state.gone || m.state.dropped || m.state.tipped || m.state.opened) return;
+  if (m.kind === 'plate' || m.kind === 'kicker') {
+    const ends = worldBoardEnds(m);
+    worldLine(...ends, '#211e28', m.thick * 2 + 3);
+    worldLine(...ends, color, m.thick);
+    return;
+  }
+  if (m.kind === 'boulder') {
+    worldLine(m.ropeX, m.ropeY, m.x, m.y, '#e0bc93', 2);
+    worldLine(m.x, m.y, m.x, m.landY, '#956e62', 1, [4, 4]);
+    worldCircle(m.ropeX, m.ropeY, 5, '#7b5442', '#e0bc93');
+  }
+  if (m.kind === 'portal') {
+    for (const [x, y] of [[m.x, m.y], [m.bx, m.by]]) {
+      worldCircle(x, y, m.r, '#392862', color, 3);
+      worldCircle(x, y, m.r * 0.65, null, '#594a99');
+      worldLabel(x, y + 4, WORLD_DEVICE_MARKS[m.kind], color);
+    }
+    return;
+  }
+  const active = m.state.readyAt == null || room.time >= m.state.readyAt;
+  const primed = m.state.fuseAt != null || m.state.phase === 'bubble' || m.state.slamAt != null || m.state.litUntil > room.time;
+  ctx.save();
+  if (m.state.used || !active) ctx.globalAlpha = 0.43;
+  if (m.kind === 'geyser' && m.state.phase === 'erupt') {
+    worldCircle(m.x, m.y, m.r + 20, 'rgba(240,150,98,.22)', '#ffb878');
+  }
+  worldCircle(m.x, m.y, m.r, '#312a32', primed ? '#fff0ae' : color, primed ? 4 : 2);
+  worldLabel(m.x, m.y + 4, WORLD_DEVICE_MARKS[m.kind], color, 13);
+  if (!m.state.used) worldLabel(m.x, m.y + m.r + 13, World.MECHANISMS[m.kind].name, color);
+  ctx.restore();
+}
+
+function drawWorldMechanisms(room) {
+  ctx.save();
+  for (const wall of room.walls) if (wall.door) drawWorldGate(room, wall);
+  for (const mouth of room.mouths) drawWorldMouth(room, mouth);
+  for (const m of room.mechanisms) drawWorldDevice(room, m);
+  if (room.boss?.id === 'furnace' && room.boss.phase === 1) {
+    const open = room.boss.spots.doors[room.boss.doorOpen];
+    worldCircle(open.x, open.y, open.r, 'rgba(255,123,70,.38)', '#ffc077', 3);
+  }
+  if (room.caveWarn) worldCircle(room.caveWarn.x, room.caveWarn.y, World.MODIFIERS.cavein.cavein.r, null, '#eac18e');
+  ctx.restore();
+}
+
+function drawWorldAttack(m) {
+  if (m.state === 'latched') return;
+  const a = m.bossAttack;
+  const color = '#f08055';
+  if (a) {
+    for (const target of a.targets) {
+      if (a.kind === 'column') {
+        ctx.fillStyle = 'rgba(255,100,48,.16)';
+        ctx.fillRect(target.x - a.width / 2, PLATFORM_Y + 10, a.width, m.y - PLATFORM_Y);
+        worldLine(target.x, PLATFORM_Y + 10, target.x, m.y, color, 2, [6, 4]);
+      } else if (a.kind === 'lob') {
+        worldCircle(target.x, target.y, a.radius, 'rgba(255,100,48,.16)', color);
+      } else {
+        worldLine(m.x, m.y, target.x, target.y, a.kind === 'zap' ? '#9bd9ff' : color, 2, [6, 4]);
+      }
+    }
+  } else if (m.attackAim && (m.state === 'windup' || m.state === 'dash')) {
+    const attack = World.MONSTERS[m.worldKind].attack;
+    if (attack.radius) worldCircle(m.x, m.y, attack.radius, 'rgba(255,100,48,.13)', color);
+    else if (World.MONSTERS[m.worldKind].attack.keep || ['dash', 'swoop'].includes(attack.type)) {
+      worldLine(m.x, m.y, m.attackAim.x, m.attackAim.y, attack.type === 'glob' ? '#99c575' : color, 2, [5, 5]);
+    }
+  }
+}
+
+function drawWorldMonsterMark(m) {
+  ctx.save();
+  const art = World.MONSTERS[m.worldKind]?.art;
+  if (art?.tint) worldCircle(m.x, m.y, m.r + 1, null, art.tint, 1.5);
+  if (art?.glyph) worldLabel(m.x, m.y + 3, art.glyph, '#fff4dd', 10);
+  if (m.champion) {
+    const champ = World.CHAMPIONS[m.champion];
+    worldLabel(m.x, m.y - m.r - 18, champ.name, champ.color, 12);
+  }
+  if (m.wardUntil > combatTime || m.championShield) worldCircle(m.x, m.y, m.r + 5, null, '#87bbff');
+  if (m.worldVulnerableUntil > combatTime) worldLabel(m.x, m.y - m.r - 18, '眩晕', '#ffd987');
+  if (m.stolenOre) drawPixelOre(m.stolenOre.type, m.x + m.r, m.y - m.r, 9);
+  if (m.worldBoss) {
+    const boss = encounter.world.boss;
+    if (boss.id === 'furnace' && boss.phase === 1) {
+      const open = boss.spots.doors[boss.doorOpen];
+      worldLabel(open.x, open.y + 4, '弱', '#ffe5af');
+    }
+    const target = slots[boss.tetherSlot]?.player;
+    if (target) worldLine(m.x, m.y, target.x, target.y, '#9bc7f0', 3, [8, 4]);
+  }
+  const other = monsters.find(o => o.id === m.arcLinkId && o.alive);
+  if (other) worldLine(m.x, m.y, other.x, other.y, '#7fd3ff', 2, [5, 5]);
+  ctx.restore();
+}
+
+function drawWorldProjectile(proj) {
+  const color = { glob: '#b4d869', fireline: '#ff874e', bolt: '#e3d4bd' }[proj.world];
+  worldCircle(proj.x, proj.y, proj.r, color, '#48393d', 1);
+}
+
+let worldDarkCanvas;
+function drawWorldDarkness(room) {
+  const radius = room.dark ? room.lightRadius : World.MODIFIERS[room.modifier]?.darkness?.radius;
+  if (!radius) return;
+  worldDarkCanvas ??= Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const shade = worldDarkCanvas.getContext('2d');
+  shade.clearRect(0, 0, W, H);
+  shade.fillStyle = 'rgba(12,10,20,.86)';
+  shade.fillRect(0, 0, W, H);
+  shade.globalCompositeOperation = 'destination-out';
+  const lamps = room.mechanisms.filter(m => m.kind === 'lamp' && m.state.litUntil > room.time);
+  for (const light of [...getAliveOccupiedPlayers(), ...lamps]) {
+    const r = light.kind === 'lamp' ? World.MECHANISMS.lamp.lightR : radius;
+    const gradient = shade.createRadialGradient(light.x, light.y, r * 0.42, light.x, light.y, r);
+    gradient.addColorStop(0, '#000');
+    gradient.addColorStop(1, 'transparent');
+    shade.fillStyle = gradient;
+    shade.fillRect(light.x - r, light.y - r, r * 2, r * 2);
+  }
+  shade.globalCompositeOperation = 'source-over';
+  ctx.drawImage(worldDarkCanvas, 0, 0);
+}
+
+function drawLinkedHook(p, hook, pose, sprite, headBack, muzzle, grip) {
+  const firstAngle = hook.angle;
+  drawHookLauncher(p, firstAngle, muzzle, 0, pose);
+  let x = p.x + Math.cos(firstAngle) * muzzle;
+  let y = p.y + Math.sin(firstAngle) * muzzle;
+  for (const link of hook.links) {
+    worldLine(x, y, link.x, link.y, '#3d2829', 4);
+    worldLine(x, y, link.x, link.y, '#dfbc8e', 2, [3, 2]);
+    x = link.exitX ?? link.x;
+    y = link.exitY ?? link.y;
+  }
+  const angle = Math.atan2(hook.y - y, hook.x - x);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  if (Math.hypot(hook.x - x, hook.y - y) >= headBack + grip) {
+    worldLine(x, y, hook.x - dx * (headBack + grip), hook.y - dy * (headBack + grip), '#dfbc8e', 2, [3, 2]);
+  }
+  ctx.save();
+  ctx.translate(Math.round(hook.x - dx * grip), Math.round(hook.y - dy * grip));
+  ctx.rotate(angle);
+  ctx.drawImage(sprite, -headBack, -sprite.height, sprite.width * 2, sprite.height * 2);
+  ctx.restore();
+}

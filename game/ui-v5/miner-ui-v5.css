@@ -1,0 +1,400 @@
+/*
+ * 深坑掘金团 · UI v5 像素界面样式
+ * agy 实现，基于 claude 的 ui-v5-guide-claude/mockups/index.html 移植。
+ *
+ * 部署约定：本文件和 miner-ui-v5.js、kit/、fonts/ 一起放在游戏根目录下的 ui-v5/ 子目录，
+ * 例如 ui-v5/miner-ui-v5.css、ui-v5/kit/xxx.png、ui-v5/fonts/deepclaw-pixel-12.woff2。
+ * index.html 和 miner-final-art-v1/ 在 ui-v5/ 的上一级（游戏根目录）。
+ * 在 index.html 的 <head> 里，紧跟在现有样式之后引入：
+ *   <link rel="stylesheet" href="ui-v5/miner-ui-v5.css">
+ * 本文件只新增/覆盖 .ui5-* 前缀的类和下面列出的既有 id/class，不改动其它既有样式。
+ */
+
+/* ---------- 像素舞台：426×240 逻辑画布，整数倍放大 ---------- */
+.ui5-stage {
+  --px: 3; --kb: 2; --ks: 1;
+  --fs-b: calc(12px * var(--kb) / var(--px));
+  --fs-s: calc(12px * var(--ks) / var(--px));
+  position: absolute; left: 0; top: 0; width: 426px; height: 240px;
+  transform-origin: 0 0; transform: scale(var(--px));
+  overflow: hidden; background: #0d0b14; color: #e8dcc0;
+  font-family: "DeepClaw Pixel", monospace; font-size: var(--fs-b); line-height: calc(var(--fs-b) + 2px);
+  image-rendering: pixelated; -webkit-font-smoothing: none; font-smooth: never;
+  user-select: none;
+}
+.ui5-stage *, .ui5-stage *::before, .ui5-stage *::after { box-sizing: border-box; border-radius: 0 !important; }
+.ui5-stage img { image-rendering: pixelated; display: block; }
+.ui5-stage .s { font-size: var(--fs-s); line-height: calc(var(--fs-s) + 2px); }
+.ui5-stage .t { font-size: 12px; line-height: 14px; }
+.ui5-stage .T { font-size: 24px; line-height: 26px; }
+.ui5-stage b, .ui5-stage strong { font-weight: normal; color: #9a3a1c; }
+.ui5-stage .amber { color: #ffd98a; }
+.ui5-stage .dim { color: #8b8098; }
+.ui5-stage .red { color: #f06e5a; }
+.ui5-stage .teal { color: #aaf0e4; }
+.ui5-stage .green { color: #b8dc96; }
+.ui5-stage .abs { position: absolute; }
+:where(.ui5-stage button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ui5-stage [title] { position: relative; } /* 禁止系统悬停提示：内容不依赖 title 属性展示 */
+
+/* ---------- 九宫格素材 ---------- */
+.ui5-paper { border: 6px solid transparent; border-image: url("kit/paper-9.png") 6 fill / 6px repeat; color: #3a2a1c; }
+.ui5-chalk { border: 7px solid transparent; border-image: url("kit/chalk-9.png") 7 fill / 7px repeat; color: #e8e4d4; }
+.ui5-plank { border: 7px solid transparent; border-image: url("kit/plank-9.png") 7 fill / 7px repeat; background: #1a1626; background-clip: padding-box; }
+.ui5-stone { border: 6px solid transparent; border-image: url("kit/stone-9.png") 6 fill / 6px repeat; }
+.ui5-tag { border-style: solid; border-color: transparent; border-width: 5px 5px 4px 5px; border-image: url("kit/tag-9.png") 6 5 4 5 fill / 5px 5px 4px 5px stretch; }
+.ui5-tag.on { border-image-source: url("kit/tag-on-9.png"); color: #3a2418; }
+.ui5-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; padding: 0 6px;
+  font: inherit; background: none; cursor: pointer;
+  border: 4px solid transparent; border-image: url("../miner-final-art-v1/ui/button-9slice.png") 4 fill / 4px stretch; color: #f3e6c8; }
+.ui5-btn:hover, .ui5-btn.focus { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); color: #fff3d0; }
+.ui5-btn:active { border-image-source: url("../miner-final-art-v1/ui/pressed-9slice.png"); transform: translateY(1px); }
+.ui5-btn:disabled { filter: brightness(.55); cursor: default; }
+.ui5-key { display: inline-block; min-width: 11px; height: 11px; padding: 0 2px; margin: 0 1px; background: #2b3040; color: #e8dcc0;
+  box-shadow: 0 1px 0 #0d0b14, inset 0 -1px 0 #4a5266, inset 0 0 0 1px #0d0b14; text-align: center; vertical-align: middle; }
+.ui5-key.s { height: auto; }
+
+/* 1 逻辑像素网格（调试，按 G 切换） */
+.ui5-grid { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 99;
+  background-image: linear-gradient(#ffffff14 1px, transparent 1px), linear-gradient(90deg, #ffffff14 1px, transparent 1px);
+  background-size: 8px 8px; }
+.ui5-grid.on { display: block; }
+
+/* ================================================================ 0 外层：#chapter
+ * 真实游戏里 #routeMap/#clearReport/#clearReward 都是 #chapter 这个卡片的直接子节点，
+ * #chapter 本身是页面里一个居中、带圆角边框的普通滚动卡片（见 index.html 第 165/242 行），
+ * 不是全屏容器。要做到真正脱离网页表单的全屏像素场景，gpt 给 #chapter 加 class="ui5-on"
+ * 的同时要连带给当前显示的那个子屏（#routeMap/#clearReport/#clearReward 三者之一）也加上，
+ * 两层一起生效才会铺满整个视口；具体见 miner-ui-v5.js 底部合并说明。 */
+#chapter.ui5-on { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: #0d0b14; overflow: hidden; z-index: 15; }
+
+/* ================================================================ 1 路线图：#routeMap / #routeLines */
+#routeMap.ui5-on { position: absolute; inset: 0; background: #0d0b14; padding: 0; border: 0; }
+#routeMap.ui5-on .ui5-map-view { position: absolute; left: 102px; top: 0; width: 220px; height: 240px; overflow: hidden; }
+#routeMap.ui5-on .ui5-map-world { position: absolute; left: 0; top: 0; width: 220px; transition: transform .45s steps(9); }
+#routeLines.ui5-on { display: block; }
+.ui5-mfade-top, .ui5-mfade-bot { position: absolute; left: 102px; width: 220px; height: 10px; pointer-events: none;
+  background: repeating-conic-gradient(#0d0b14 0 25%, transparent 0 50%) 0 0 / 2px 2px; }
+.ui5-mfade-top { top: 0; box-shadow: inset 0 3px 0 #0d0b14; }
+.ui5-mfade-bot { bottom: 0; box-shadow: inset 0 -3px 0 #0d0b14; }
+
+#routeMap.ui5-on .route-node, .ui5-node {
+  position: absolute; width: 22px; height: 22px; background: url("kit/node-dim.png") center/contain no-repeat;
+  display: grid; place-items: center; border: 0; margin: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
+}
+.ui5-node img { opacity: .45; width: 12px; height: 12px; }
+.ui5-node.next { background-image: url("kit/node-next.png"); animation: ui5NodePulse 1s steps(2) infinite; }
+.ui5-node.next img { opacity: 1; }
+.ui5-node.done { background-image: url("kit/node-done.png"); }
+.ui5-node.done img { opacity: .8; }
+.ui5-node.cur::after { content: ""; position: absolute; inset: -3px; box-shadow: 0 0 0 1px #ffd98a; }
+.ui5-node.next:hover, .ui5-node.next.sel { background-image: url("kit/node-hover.png"); animation: none; transform: translateY(-1px); }
+.ui5-node.boss { width: 30px; height: 30px; background-image: url("kit/node-boss.png"); }
+.ui5-node.boss img { opacity: 1; width: 16px; height: 16px; }
+.ui5-node:disabled, .ui5-node.unreachable { filter: brightness(.5); cursor: default; }
+@keyframes ui5NodePulse { 50% { transform: translateY(-1px); } }
+
+.ui5-crew-marker { position: absolute; width: 14px; height: 14px; background: #0d0b14; box-shadow: 0 0 0 1px #ffd98a; overflow: hidden;
+  transition: left .45s steps(9), top .45s steps(9); animation: ui5Bob 1s steps(2) infinite; }
+.ui5-crew-marker > div { width: 48px; height: 48px; margin: -12px 0 0 -17px; background-size: cover; }
+@keyframes ui5Bob { 50% { margin-top: -1px; } }
+
+.ui5-map-left { position: absolute; left: 4px; top: 4px; width: 94px; }
+.ui5-chap-plate { height: 36px; padding: 0 2px; }
+.ui5-chap-plate .s { color: #c4b49a; }
+.ui5-depth { position: absolute; left: 6px; top: 46px; width: 22px; height: 176px; }
+.ui5-depth .bar { position: absolute; left: 4px; top: 0; width: 3px; height: 176px; background: #2b3040; box-shadow: 1px 0 0 #0d0b14, -1px 0 0 #0d0b14; }
+.ui5-depth .tick { position: absolute; left: 2px; width: 7px; height: 1px; background: #7a8399; }
+.ui5-depth .lbl { position: absolute; left: 13px; color: #8b8098; white-space: nowrap; }
+.ui5-depth .me { position: absolute; left: 0; width: 11px; height: 7px; background: #ffd98a; box-shadow: 0 0 0 1px #0d0b14; transition: top .45s steps(9); }
+.ui5-crew-list { position: absolute; left: 30px; top: 46px; width: 68px; }
+.ui5-crew-row { position: relative; height: 34px; margin-bottom: 4px; }
+.ui5-crew-row .face { position: absolute; left: 0; top: 0; width: 22px; height: 22px; overflow: hidden; box-shadow: 0 0 0 1px #0d0b14, inset 0 0 0 1px #4a5266; background: #1a1626; }
+.ui5-crew-row .face > div { width: 48px; height: 48px; margin: -10px 0 0 -14px; background-size: cover; }
+.ui5-crew-row .nm { position: absolute; left: 25px; top: 0; }
+.ui5-crew-row .ui5-oilbar { position: absolute; left: 0; top: 25px; width: 68px; height: 5px; display: flex; gap: 1px; }
+.ui5-oilbar i { flex: 1; background: #3a2418; box-shadow: inset 0 -1px 0 #0d0b14; }
+.ui5-oilbar i.on { background: #f2a84a; box-shadow: inset 0 1px 0 #ffd98a, inset 0 -1px 0 #ff7a2a; }
+.ui5-node-info { position: absolute; left: 326px; top: 4px; width: 96px; height: 132px; padding: 1px 2px; }
+.ui5-node-info h3 { margin: 0 0 3px; font-weight: normal; font-size: 12px; display: flex; gap: 3px; align-items: center; color: #3a2a1c; }
+.ui5-node-info .row { display: flex; align-items: center; gap: 2px; margin-bottom: 2px; }
+.ui5-node-info hr { border: 0; height: 1px; background: #b39b70; margin: 3px 0; }
+.ui5-legend { position: absolute; left: 326px; top: 168px; width: 96px; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 2px; color: #8b8098; }
+.ui5-legend span { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.ui5-hintbar { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; padding: 1px 4px; background: #0d0b14e0; color: #8b8098; text-align: center; }
+
+/* ================================================================ 2/3 选牌与道具：#clearReward
+ * 真实 DOM 里 #rewardChoices 只是 #clearReward 这个 <section> 里的一个网格子节点，
+ * 和 #rewardHelp / #rewardRecipient / #skipReward 是平级兄弟；#clearReward 才是真正
+ * 显示/隐藏整屏的那层。renderCardChoices() 整体接管 #clearReward 的内容（会把
+ * #rewardHelp/#rewardRecipient/#skipReward 这几个原生子节点一起替换掉，不需要保留），
+ * 所以这里全屏样式直接挂在 #clearReward.ui5-on 上，gpt 只需要把 class="ui5-on" 加到
+ * #clearReward 这个 <section> 本身，并把它传给 renderCardChoices() 当容器。 */
+.ui5-bg-art { position: absolute; left: 5px; top: 3px; width: 416px; height: 234px; filter: brightness(.9); }
+.ui5-shade { position: absolute; inset: 0; background: #0d0b14a8; }
+.ui5-beam { position: absolute; left: 0; right: 0; height: 10px;
+  background: linear-gradient(#c48a52 0 1px, #9a6238 1px 3px, #6b4128 3px 8px, #3a2418 8px 9px, #0d0b14 9px 10px); }
+.ui5-chain { position: absolute; width: 1px; background: repeating-linear-gradient(#7a8399 0 2px, #2b3040 2px 3px); }
+.ui5-who { position: absolute; left: 6px; top: 6px; display: flex; gap: 4px; align-items: center; }
+.ui5-who .face { width: 22px; height: 22px; overflow: hidden; box-shadow: 0 0 0 1px #0d0b14, inset 0 0 0 1px #f2a84a; }
+.ui5-who .face > div { width: 48px; height: 48px; margin: -10px 0 0 -14px; background-size: cover; }
+.ui5-title-plate { position: absolute; left: 113px; top: 4px; width: 200px; height: 26px; text-align: center; padding-top: 0; }
+
+#clearReward.ui5-on { position: absolute; inset: 0; display: block; margin: 0; padding: 0; border: 0; background: none; }
+.ui5-card { position: absolute; width: 104px; height: 148px; border: 7px solid transparent; border-image: url("kit/card-common-9.png") 7 fill / 7px stretch;
+  transition: transform .12s steps(2); cursor: pointer; background: none; text-align: left; }
+.ui5-card.uncommon { border-image-source: url("kit/card-uncommon-9.png"); }
+.ui5-card.rare { border-image-source: url("kit/card-rare-9.png"); }
+.ui5-card.curse { border-image-source: url("kit/card-curse-9.png"); }
+.ui5-card.boss { border-image-source: url("kit/card-boss-9.png"); }
+.ui5-card.sel, .ui5-card:hover { transform: translateY(-4px); animation: ui5Swing .5s steps(2) infinite; }
+.ui5-card.sel::after, .ui5-card:hover::after { content: ""; position: absolute; inset: -9px; box-shadow: 0 0 0 1px #ffd98a; pointer-events: none; }
+@keyframes ui5Swing { 50% { transform: translateY(-4px) translateX(1px); } }
+.ui5-card .cost { position: absolute; left: -9px; top: -9px; width: 16px; height: 16px; background: #286e78; box-shadow: 0 0 0 1px #0d0b14, inset 1px 1px 0 #aaf0e4, inset -1px -1px 0 #1d4a52;
+  display: grid; place-items: center; color: #fff; }
+.ui5-card .name { text-align: center; color: #fff3d0; margin-top: -1px; }
+.ui5-card .type { text-align: center; margin: 1px 0 2px; }
+.ui5-card .type.attack { color: #f06e5a; } .ui5-card .type.skill { color: #aaf0e4; } .ui5-card .type.power { color: #cdaafa; }
+.ui5-card .art { width: 52px; height: 42px; margin: 0 auto 2px; background: #0d0b14; box-shadow: inset 0 0 0 1px #4a5266; display: grid; place-items: center; }
+.ui5-card .desc { height: 66px; padding: 0 1px; overflow: hidden; }
+.ui5-card .desc b { color: #9a3a1c; font-weight: normal; }
+.ui5-card .rar { position: absolute; left: 0; right: 0; bottom: -6px; text-align: center; }
+
+#skipReward.ui5-on { position: absolute; right: 8px; bottom: 10px; width: 112px; height: 24px; text-align: center; padding-top: 2px; cursor: pointer;
+  border-style: solid; border-color: transparent; border-width: 5px 5px 4px 5px; border-image: url("kit/tag-9.png") 6 5 4 5 fill / 5px 5px 4px 5px stretch;
+  background: none; color: #ffd98a; font: inherit; }
+#skipReward.ui5-on:hover { filter: brightness(1.15); }
+
+.ui5-helpbtn { position: absolute; left: 8px; bottom: 10px; display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.ui5-helpbtn img { animation: ui5Bob 1s steps(2) infinite; width: 10px; height: 14px; }
+#rewardHelp.ui5-on { position: absolute; left: 8px; bottom: 38px; width: 220px; padding: 2px 3px; display: none;
+  border: 6px solid transparent; border-image: url("kit/paper-9.png") 6 fill / 6px repeat; color: #3a2a1c; }
+#rewardHelp.ui5-on.ui5-open { display: block; }
+#rewardHelp.ui5-on p { margin: 0 0 2px; }
+.ui5-toast { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); padding: 2px 6px; background: #0d0b14; box-shadow: 0 0 0 1px #f2a84a; color: #ffd98a; display: none; white-space: nowrap; }
+.ui5-toast.on { display: block; }
+.ui5-hook { position: absolute; width: 9px; pointer-events: none; display: none; }
+.ui5-hook.on { display: block; }
+.ui5-hook .rope { width: 1px; margin: 0 auto; background: #c4b49a; }
+.ui5-hook .claw { width: 9px; height: 7px; border: 2px solid #aab2c4; border-top: 0; box-shadow: 0 1px 0 #0d0b14; }
+
+/* 3.3 道具展台（遗物二选一 / 长明灯室 / 商店道具复用同一组件） */
+.ui5-ped-row { position: relative; width: 426px; height: 240px; }
+.ui5-ped { position: absolute; width: 132px; cursor: pointer; background: none; text-align: left; }
+.ui5-ped .glow { position: absolute; left: 34px; top: 12px; width: 64px; height: 64px;
+  background: radial-gradient(circle, #f2a84a55 0 30%, #f2a84a22 30% 45%, transparent 45%); animation: ui5Glow 1.2s steps(3) infinite; }
+@keyframes ui5Glow { 50% { transform: scale(1.06); } }
+.ui5-ped .item { position: absolute; left: 46px; top: 26px; width: 40px; height: 40px; animation: ui5Bob 1.2s steps(2) infinite; }
+.ui5-ped .base { position: absolute; left: 36px; top: 68px; width: 60px; height: 28px; }
+.ui5-ped .base::before { content: ""; position: absolute; left: -10px; right: -10px; bottom: -10px; height: 6px; background: #3c3848; box-shadow: 0 1px 0 #0d0b14, inset 0 1px 0 #5c5868; }
+.ui5-ped .info { position: absolute; left: 0; top: 106px; width: 132px; height: 82px; padding: 0 2px; }
+.ui5-ped .info h4 { margin: 0; font-weight: normal; color: #3a2a1c; }
+.ui5-ped .chips { display: flex; gap: 2px; margin: 2px 0; flex-wrap: wrap; }
+.ui5-chip { padding: 0 2px; background: #3a2a1c; color: #ffd98a; }
+.ui5-ped.sel .base, .ui5-ped:hover .base { filter: brightness(1.25); }
+.ui5-ped.sel .info, .ui5-ped:hover .info { outline: 1px solid #f2a84a; outline-offset: 2px; }
+.ui5-ped.taken .item { transition: transform .5s steps(6); transform: translateY(-90px); }
+.ui5-floorline { position: absolute; left: 0; right: 0; top: 140px; height: 100px; background: #15121d; box-shadow: inset 0 1px 0 #2c2640, inset 0 2px 0 #0d0b14; }
+
+/* ================================================================ 4 结算：#clearReport / #clearReportTitle / #clearReportGold */
+#clearReport.ui5-on { position: absolute; inset: 0; padding: 0; border: 0; background: none; color: inherit; }
+#clearReport.ui5-on .ui5-bg-art { opacity: 1; }
+#clearReportTitle.ui5-on { position: absolute; left: 10px; top: 12px; width: 236px; margin: 0; font-weight: normal; font-size: 12px; color: #fffbe8;
+  border-bottom: 1px dashed #96a096; padding: 2px 6px 4px; }
+.ui5-board { position: absolute; left: 10px; top: 12px; width: 236px; height: 176px; padding: 20px 6px 2px; }
+.ui5-board .line { display: flex; justify-content: space-between; height: 15px; align-items: center; opacity: 0; }
+.ui5-board .line.on { opacity: 1; animation: ui5ChalkIn .25s steps(3); }
+.ui5-board .line .v { color: #fffbe8; }
+.ui5-board .line.total { border-top: 1px solid #e8e4d4; margin-top: 3px; padding-top: 2px; height: 18px; }
+.ui5-board .line.total .v { color: #ffd98a; }
+@keyframes ui5ChalkIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.ui5-stamp { position: absolute; left: 140px; top: 124px; white-space: nowrap; padding: 1px 4px 2px; color: #f06e5a;
+  box-shadow: 0 0 0 2px #c8433a, inset 0 0 0 1px #7a2024; font-size: 24px; line-height: 26px; opacity: 0; background: #2c3b33cc; }
+.ui5-stamp.on { opacity: 1; animation: ui5Slam .3s steps(3); }
+@keyframes ui5Slam { 0% { transform: scale(3); opacity: 0; } 66% { transform: scale(.9); } 100% { transform: scale(1); } }
+.ui5-crewpaper { position: absolute; left: 254px; top: 12px; width: 162px; height: 150px; padding: 1px 3px; }
+.ui5-crewpaper h3 { margin: 0 0 4px; font-weight: normal; }
+.ui5-cline { position: relative; height: 30px; margin-bottom: 3px; }
+.ui5-cline .face { position: absolute; left: 0; top: 0; width: 22px; height: 22px; overflow: hidden; box-shadow: 0 0 0 1px #3a2a1c; }
+.ui5-cline .face > div { width: 48px; height: 48px; margin: -10px 0 0 -14px; background-size: cover; }
+.ui5-cline .nm { position: absolute; left: 26px; top: -1px; }
+.ui5-cline .bar { position: absolute; left: 26px; top: 14px; height: 6px; background: #c27a45; box-shadow: inset 0 1px 0 #e8a870, inset 0 -1px 0 #6b4128, 0 0 0 1px #3a2a1c; width: 0; transition: width .6s steps(12); }
+.ui5-cline .pct { position: absolute; right: 0; top: -1px; }
+.ui5-cline .mvp { position: absolute; left: 6px; top: -6px; display: none; width: 8px; height: 8px; }
+.ui5-cline.best .mvp { display: block; }
+#clearReportGold.ui5-on { position: absolute; left: 254px; top: 170px; width: 162px; display: flex; align-items: center; gap: 4px; margin: 0; }
+#clearReportGold.ui5-on .t { color: #ffd98a; }
+.ui5-coin-rain { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ui5-coin-rain img { position: absolute; width: 8px; height: 8px; animation: ui5Fall .7s steps(7) forwards; }
+@keyframes ui5Fall { from { transform: translateY(0); } to { transform: translateY(70px); opacity: 0; } }
+.ui5-detail-tag { position: absolute; left: 12px; top: 198px; width: 84px; height: 22px; text-align: center; }
+
+/* ================================================================ 5 失败/胜利：#overlay
+ * renderOverlay() 接管 #overlay 内部全部内容（原来的 #overlayText/#overlaySub/#overlayCrew/
+ * #overlayRestart 子节点会被整体替换掉），gpt 只需要给 #overlay 加 class="ui5-on"，
+ * 不用再单独处理那几个子 id，见 miner-ui-v5.js 底部「给 gpt 的合并说明」第 5 条。 */
+#overlay.ui5-on { position: absolute; inset: 0; background: #050408; display: flex; align-items: center; justify-content: center;
+  backdrop-filter: none !important; }
+.ui5-lamp-out { position: absolute; left: 189px; top: 80px; width: 48px; height: 48px; }
+.ui5-lamp-out img { width: 48px; height: 48px; animation: ui5Flicker 1.6s steps(1) forwards; }
+@keyframes ui5Flicker { 0% { opacity: 1; } 20% { opacity: .5; } 30% { opacity: 1; } 55% { opacity: .35; } 62% { opacity: .9; } 80% { opacity: .2; } 100% { opacity: 0; } }
+.ui5-lamp-out .halo { position: absolute; left: -40px; top: -40px; width: 128px; height: 128px; background: radial-gradient(circle, #f2a84a33 0 25%, #f2a84a14 25% 40%, transparent 40%); animation: ui5Flicker 1.6s steps(1) forwards; }
+.ui5-lamp-out.ui5-victory .halo { background: radial-gradient(circle, #ffe9a333 0 25%, #ffe9a314 25% 40%, transparent 40%); }
+.ui5-memorial { position: absolute; left: 66px; top: 24px; width: 294px; height: 160px; padding: 3px 8px; color: #e8e4d4; opacity: 0; }
+.ui5-memorial.on { opacity: 1; animation: ui5Rise .5s steps(5); }
+@keyframes ui5Rise { from { transform: translateY(12px); opacity: 0; } }
+.ui5-memorial .T { text-align: center; color: #e0a860; letter-spacing: 4px; }
+.ui5-memorial.ui5-victory .T { color: #ffd98a; }
+.ui5-memorial .sub { text-align: center; color: #c8c4d4; margin-bottom: 4px; }
+.ui5-memorial .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; margin: 4px 0; padding: 2px 6px; background: #1e1b26; box-shadow: inset 0 1px 0 #0d0b14, 0 1px 0 #6c6878; }
+.ui5-memorial .grid div { display: flex; justify-content: space-between; }
+.ui5-overlay-crew { display: flex; gap: 6px; justify-content: center; margin: 5px 0; }
+.ui5-overlay-crew .face { width: 22px; height: 22px; overflow: hidden; filter: grayscale(1) brightness(.7); box-shadow: 0 0 0 1px #0d0b14; }
+.ui5-overlay-crew .face > div { width: 48px; height: 48px; margin: -10px 0 0 -14px; background-size: cover; }
+.ui5-unlock { margin-top: 2px; }
+.ui5-unlock .track { height: 6px; background: #1a1626; box-shadow: 0 0 0 1px #0d0b14; margin-top: 1px; }
+.ui5-unlock .fill { height: 6px; width: 0; background: #c8433a; box-shadow: inset 0 1px 0 #f06e5a; transition: width .8s steps(16); }
+.ui5-lost-actions { position: absolute; left: 0; right: 0; top: 196px; display: flex; gap: 12px; justify-content: center; opacity: 0; }
+.ui5-lost-actions.on { opacity: 1; transition: opacity .3s steps(3); }
+
+/* ================================================================ 6 设置：#shaftSheet / #shaftSettings / #shaftAudio
+ * #shaftSettings 实际是嵌在 <dialog id="shaftSheet"> 里的一个面板（和 #shaftMultiControls、
+ * #shaftManual 是平级的标签页），#shaftSheet 这个 <dialog> 本身在 index.html 里完全没有自定义
+ * CSS，显示时用的是浏览器原生 <dialog> 的默认居中小弹窗样式（边框、留白、::backdrop 都是默认的），
+ * 是现在最像"网页表单"的一处。要让设置页也变成全屏像素场景，gpt 需要在打开设置面板时给
+ * #shaftSheet 加 class="ui5-on"（而不是只加在 #shaftSettings 上）。
+ * 暂停弹窗 #pauseOverlay 是另一个独立的 <dialog>，这版已经补了全屏像素化，见下面的
+ * "暂停" 小节和 miner-ui-v5.js 的 renderPauseOverlay()。 */
+#shaftSheet.ui5-on { all: unset; position: fixed; inset: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0d0b14; display: block; }
+#shaftSheet.ui5-on::backdrop { background: #000000; }
+#shaftSettings.ui5-on, .ui5-settings-panel { position: absolute; inset: 0; background: none; border: 0; padding: 0; }
+.ui5-tabs { position: absolute; left: 60px; top: 16px; display: flex; gap: 4px; z-index: 2; }
+.ui5-tabs .ui5-tag { width: 60px; height: 22px; text-align: center; padding-top: 1px; cursor: pointer; background: none; font: inherit; color: inherit; }
+.ui5-setbox { position: absolute; left: 48px; top: 34px; width: 330px; height: 186px; padding: 4px 8px; overflow-y: auto; }
+.ui5-srow { position: relative; height: 26px; display: flex; align-items: center; padding: 0 4px; }
+.ui5-srow.focus { background: #2c264080; box-shadow: inset 2px 0 0 #f2a84a; }
+.ui5-srow .lab { width: 110px; }
+.ui5-srow .lab .s { display: block; color: #8b8098; }
+.ui5-srow .ctl { flex: 1; display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.ui5-rail { position: relative; width: 120px; height: 8px; border: 3px solid transparent; border-image: url("kit/rail-9.png") 3 fill / 3px repeat; }
+.ui5-rail .fill { position: absolute; left: -3px; top: -3px; height: 8px; border: 3px solid transparent; border-image: url("kit/rail-fill-9.png") 3 fill / 3px repeat; }
+.ui5-rail .knob { position: absolute; top: -4px; width: 8px; height: 10px; background: url("kit/knob-lamp.png"); margin-left: -4px; }
+.ui5-readout { width: 26px; height: 14px; background: #0d0b14; color: #ffd98a; text-align: right; padding: 0 2px; box-shadow: inset 0 0 0 1px #2b3040; }
+.ui5-lever { width: 14px; height: 20px; background: url("kit/lever-off.png"); cursor: pointer; border: 0; }
+.ui5-lever.on { background-image: url("kit/lever-on.png"); }
+.ui5-opt { padding: 0 3px; height: 14px; background: #1a1626; box-shadow: inset 0 0 0 1px #4a5266; color: #8b8098; cursor: pointer; border: 0; font: inherit; }
+.ui5-opt.on { background: #6b4128; box-shadow: inset 0 0 0 1px #f2a84a; color: #fff3d0; }
+.ui5-foot { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; color: #8b8098; }
+
+/* 暂停：沿用设置的木框语言，由 renderPauseOverlay() 整体接管 #pauseOverlay 内部 */
+#pauseOverlay.ui5-on { all: unset; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: #0d0b14; display: flex; align-items: center; justify-content: center;
+  font-family: "DeepClaw Pixel", monospace; color: #e8dcc0; -webkit-font-smoothing: none; font-smooth: never; z-index: 20; }
+#pauseOverlay.ui5-on::backdrop { background: #050408a0; backdrop-filter: none !important; }
+#pauseOverlay.ui5-on *, #pauseOverlay.ui5-on *::before, #pauseOverlay.ui5-on *::after { box-sizing: border-box; border-radius: 0 !important; }
+.ui5-pause-wrap { position: relative; width: 260px; }
+.ui5-pause-panel { border: 7px solid transparent; border-image: url("kit/plank-9.png") 7 fill / 7px repeat; background: #1a1626; background-clip: padding-box; padding: 10px; }
+.ui5-pause-title { text-align: center; font-size: 16px; color: #ffd98a; margin-bottom: 8px; letter-spacing: 2px; }
+.ui5-pause-body { display: flex; gap: 10px; }
+.ui5-pause-left { display: flex; flex-direction: column; gap: 6px; width: 104px; }
+.ui5-pause-left .ui5-btn { width: 100%; height: 26px; }
+.ui5-pause-left .sub { margin-top: 4px; }
+.ui5-pause-snapframe { width: 136px; min-height: 90px; display: flex; align-items: center; justify-content: center;
+  border: 6px solid transparent; border-image: url("kit/stone-9.png") 6 fill / 6px repeat; background: #0d0b14; }
+.ui5-pause-snapframe canvas { display: block; image-rendering: pixelated; max-width: 100%; }
+
+/* 战斗横梁上的灯油刻度 */
+.ui5-lamps { display: grid; grid-template-columns: 1fr 1fr; }
+.ui5-lampbox { display: flex; align-items: center; }
+.ui5-lampbox .oilbar { display: flex; gap: 1px; }
+.ui5-lampbox .oilbar i { flex: 1; background: #3a2418; box-shadow: inset 0 -1px 0 #0d0b14; }
+.ui5-lampbox .oilbar i.on { background: #f2a84a; box-shadow: inset 0 1px 0 #ffd98a, inset 0 -1px 0 #ff7a2a; }
+
+/* ================================================================ 8 商店 / 营火 / 神殿：#roomScene
+ * 真实 DOM 里没有现成的全屏容器给这三屏用——#chapterDetail/#chapterActions 只是
+ * #chapter 内部两个普通子节点，原来靠 addChapterAction() 往 #chapterActions 里拼网页按钮/
+ * 下拉框。gpt 需要在 #chapter 内部新加一个空的同级节点 <div id="roomScene"></div>（放哪都行，
+ * 只要是 #chapter 的直接子节点），进商店/营火/神殿时给它 class="ui5-on" 并调
+ * renderShopCounter()/renderCampfire()/renderShrineAltar()，离开时把 ui5-on 摘掉。
+ * #chapterDetail/#chapterActions 原来的网页按钮/下拉框不用删，#roomScene.ui5-on 用
+ * position:absolute;inset:0 盖在它们上面，上面这条隐藏规则把漏在外面的 select 也摘了。 */
+#roomScene.ui5-on { position: absolute; inset: 0; background: #0d0b14; overflow: hidden; }
+.ui5-shop-counter { position: absolute; left: 20px; top: 14px; width: 386px; height: 150px; padding: 6px; overflow-y: auto; }
+.ui5-shop-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; color: #fff3d0; }
+.ui5-shop-row { display: flex; flex-wrap: wrap; gap: 10px; position: relative; min-height: 10px; }
+.ui5-shop-row.cards { margin-bottom: 8px; }
+.ui5-shop-row.items { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
+.ui5-shop-item { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 20px; padding: 2px 36px 2px 2px; background: #241f3380; box-shadow: inset 0 0 0 1px #4a4260; cursor: pointer; }
+.ui5-shop-item .icon { width: 18px; height: 18px; image-rendering: pixelated; flex: 0 0 auto; }
+.ui5-shop-item .info { flex: 1 1 auto; min-width: 0; }
+.ui5-shop-item .info .name { color: #fff3d0; }
+.ui5-shop-item .info .desc { color: #a8a0ba; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui5-shop-item .ui5-tag.price { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
+.ui5-shop-item.taken, .ui5-shop-item.poor { filter: brightness(.6); cursor: default; }
+.ui5-shop-item .sold-flag { position: static; transform: none; margin-left: 4px; }
+.ui5-card.small { position: relative; width: 70px; height: 96px; border-width: 5px; padding-top: 10px; }
+.ui5-card.small .name { font-size: var(--fs-s); }
+.ui5-card.small .desc { height: 46px; font-size: var(--fs-s); }
+.ui5-card.small .rar { display: none; }
+/* 小卡片顶部太窄，价签挪到卡片右下角，避免盖住卡名（卡名紧贴顶边时会和右上角价签撞在一起） */
+.ui5-card.small .ui5-tag.price { top: auto; bottom: 2px; right: 2px; }
+.ui5-card.sold, .ui5-ped.taken { filter: brightness(.5); cursor: default; }
+.ui5-card.poor, .ui5-ped.poor { filter: brightness(.6) saturate(.6); }
+.ui5-ped.small { position: relative; width: 78px; height: 112px; }
+.ui5-ped.small .glow { left: 13px; top: 0; width: 46px; height: 46px; }
+.ui5-ped.small .item { left: 23px; top: 4px; width: 32px; height: 32px; }
+.ui5-ped.small .base { left: 16px; top: 36px; width: 46px; height: 18px; }
+.ui5-ped.small .info { top: 56px; width: 78px; height: 56px; }
+.ui5-tag.price { position: absolute; right: -4px; top: -8px; display: flex; align-items: center; gap: 2px; padding: 0 3px; height: 16px; }
+.ui5-tag.price img { width: 8px; height: 8px; }
+.ui5-tag.price.red { color: #f06e5a; right: auto; left: 50%; transform: translateX(-50%); top: -8px; white-space: nowrap; }
+.sold-flag { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) rotate(-12deg); color: #f06e5a; }
+.ui5-shop-remove { position: absolute; left: 20px; top: 172px; width: 240px; display: flex; align-items: center; gap: 6px; }
+.ui5-shop-remove .slot { display: inline-flex; }
+.ui5-shop-remove .hint { flex: 0 0 auto; }
+.ui5-shop-notice { position: absolute; right: 20px; top: 172px; width: 150px; padding: 2px 4px; display: none; }
+.ui5-shop-leave { position: absolute; right: 20px; bottom: 10px; width: 100px; }
+
+.ui5-fire { position: absolute; left: 181px; top: 72px; width: 64px; height: 64px; image-rendering: pixelated; }
+.ui5-camp-sign { position: absolute; width: 112px; height: 60px; text-align: center; padding-top: 10px; cursor: pointer;
+  border: 7px solid transparent; border-image: url("kit/plank-9.png") 7 fill / 7px repeat; background: #1a1626; background-clip: padding-box; }
+.ui5-camp-sign:hover { filter: brightness(1.15); }
+.ui5-camp-sign.poor { filter: brightness(.55); cursor: default; }
+.ui5-camp-sign.rest { left: 40px; top: 90px; }
+.ui5-camp-sign.smith { left: 274px; top: 90px; }
+.ui5-camp-sign .slot { margin-top: 4px; display: flex; justify-content: center; }
+.ui5-smith-compare { position: absolute; left: 60px; top: 160px; width: 306px; display: none; align-items: center; justify-content: center; gap: 8px; }
+.ui5-smith-compare .ui5-paper { width: 120px; min-height: 50px; padding: 2px 4px; }
+.ui5-smith-compare .ui5-paper h4 { margin: 0 0 2px; font-weight: normal; }
+.ui5-smith-compare .arrow { color: #ffd98a; font-size: 16px; }
+.ui5-smith-compare .confirm { width: 70px; }
+.ui5-camp-notice { position: absolute; left: 20px; top: 14px; width: 200px; padding: 2px 4px; display: none; }
+.ui5-camp-leave { position: absolute; right: 16px; bottom: 10px; width: 100px; }
+
+.ui5-shrine-lamp { position: absolute; left: 197px; top: 18px; width: 32px; height: 32px; animation: ui5Bob 1.4s steps(2) infinite; }
+.ui5-shrine-tablet { position: absolute; left: 113px; top: 58px; width: 200px; padding: 4px 8px; text-align: center; }
+.ui5-shrine-tablet .lampmax { display: block; }
+.ui5-shrine-tablet::before { content: "敬献灯油，换取恩赐"; display: block; color: #3a2a1c; margin-bottom: 2px; }
+.ui5-shrine-leave { position: absolute; right: 16px; bottom: 10px; width: 100px; }
+
+/* ================================================================ 9 顶栏/大厅：#topbar
+ * #onlineCount 换成翻页块（原 select 保留在 DOM 里继续当真正状态源，change 事件照常派发），
+ * #roomCode 这个 <input> 包一层像素格子显示大写字母，#presetInfo 套纸张样式。
+ * 三者在 wireTopbarControls(roomCodeInput, onlineCountSelect) 里一次性接好，之后游戏
+ * 照常读写 .value 即可，不需要每次状态变化都重新调用。 */
+.ui5-pixel-select { display: inline-flex; align-items: center; gap: 4px; border-style: solid; border-color: transparent;
+  border-width: 5px 5px 4px 5px; border-image: url("kit/tag-9.png") 6 5 4 5 fill / 5px 5px 4px 5px stretch;
+  font-family: "DeepClaw Pixel", monospace; color: #e8dcc0; -webkit-font-smoothing: none; font-smooth: never; padding: 0 2px; height: 20px; }
+.ui5-pixel-select .arrow { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 2px; }
+.ui5-pixel-select .arrow:hover { color: #ffd98a; }
+.ui5-pixel-select .val { white-space: nowrap; }
+#topbar .ui5-pixel-select { position: relative; }
+.ui5-roomcode-wrap { position: relative; display: inline-flex; align-items: center; }
+.ui5-roomcode-cells { display: flex; gap: 2px; pointer-events: none; }
+.ui5-roomcode-cells .cell { width: 14px; height: 18px; background: #0d0b14; box-shadow: inset 0 0 0 1px #4a5266; color: #ffd98a;
+  font-family: "DeepClaw Pixel", monospace; display: flex; align-items: center; justify-content: center; }
+#topbar .ui5-roomcode-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; }
+#presetInfo.ui5-on { border: 6px solid transparent; border-image: url("kit/paper-9.png") 6 fill / 6px repeat; color: #3a2a1c;
+  font-family: "DeepClaw Pixel", monospace; -webkit-font-smoothing: none; font-smooth: never; padding: 2px 6px; }

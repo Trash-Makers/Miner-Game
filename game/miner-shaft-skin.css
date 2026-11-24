@@ -1,0 +1,268 @@
+/* ==========================================================================
+   深坑掘金团 · 矿井像素风 皮肤覆盖层
+   接在 miner-ui-theme.css 之后加载：把 v4「作业终端」灰钢工业风的调色板
+   换回团队定稿的冷蓝紫矿壁 + 暖琥珀灯（GX09/GX10），并把 miner-final-art-v1
+   里一直没被接上的 screens/menu·route·report.png 和 ui/*-9slice·图标接到
+   标题区、选关图、暂停层和各类按钮上。不改游戏逻辑，只做视觉覆盖。
+   ========================================================================== */
+
+:root {
+  --ink-void: #0b0a18;
+  --ink-deep: #15122a;
+  --steel-100: #f3e6c8;
+  --steel-300: #b9a9c4;
+  --steel-500: #6f6690;
+  --steel-700: #3a3460;
+  --steel-900: #1e1a38;
+
+  --surface-plate: linear-gradient(165deg, #2a2550 0%, #16132a 100%);
+  --surface-plate-raised: linear-gradient(165deg, #342d63 0%, #1c1836 100%);
+
+  --rust: #e8893a;
+  --rust-deep: #8a4a1e;
+  --rust-glow: rgba(232, 137, 58, 0.32);
+  --signal: #ffd36a;
+  --teal: #6fd8c0;
+  --violet: #b48bf0;
+
+  --edge-steel: rgba(180, 160, 220, 0.18);
+  --edge-rust: rgba(232, 137, 58, 0.6);
+  --edge-bright: #ffd79a;
+  --stage-cold: #5b6fd8;
+}
+
+body[data-stage="2"] { --stage-hot: #ff9a4d; --stage-hot-2: #b84a1a; --stage-cold: #6a4fd8; }
+body[data-stage="3"] { --stage-hot: #e8893a; --stage-hot-2: #6a2e5a; --stage-cold: #3f6fd8; }
+
+body {
+  background: radial-gradient(ellipse 120% 70% at 50% -10%, #241f4a 0%, #0b0a18 62%);
+}
+
+/* ---------- 关掉 v4 的四角扫描线/角标读数：没人要这层科幻 HUD 外壳 ---------- */
+#gxRig, #gxTag, #gxReadout { display: none !important; }
+
+/* ---------- 像素铆接按钮：取代工业斜切模切板，井口到战斗内所有按钮统一 ---------- */
+
+.mode-btn, .action-btn, .route-node, .chapter-action {
+  clip-path: none;
+  border-radius: 0;
+  font-family: var(--font-display, "Microsoft YaHei", sans-serif);
+  font-weight: 800;
+  color: #ecdfc3;
+  background-color: #2d2a4d;
+  border: 2px solid #585280;
+  border-top-color: #726bab;
+  border-bottom-color: #131129;
+  box-shadow: 0 2px #0d0c1c, inset 0 1px #443f73, inset 0 -2px #221f3d;
+  image-rendering: pixelated;
+  transition: transform .08s ease, background-color .15s, border-color .15s, box-shadow .15s;
+}
+.mode-btn::before, .action-btn::before { content: none; }
+.route-node, .chapter-action { border-radius: 0; }
+
+.mode-btn:hover:not(:disabled), .action-btn:hover:not(:disabled),
+.route-node:enabled:hover, .chapter-action:enabled:hover {
+  background-color: #6b4330;
+  border-color: #e8a765 #8a5a3c #2e1f1c #96643f;
+  box-shadow: 0 2px #0d0c1c, inset 0 1px #c98a52, inset 0 -2px #4a2f22;
+  color: #fff3d8;
+}
+.mode-btn:active:not(:disabled), .action-btn:active:not(:disabled),
+.route-node:enabled:active, .chapter-action:enabled:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 #0d0c1c, inset 0 1px #c98a52, inset 0 -1px #4a2f22;
+}
+.mode-btn:disabled, .action-btn:disabled, .route-node:disabled, .chapter-action:disabled {
+  opacity: .5; box-shadow: none;
+}
+.mode-btn.active {
+  background-color: #6b4330;
+  border-color: #ffd68a #8a5a3c #2e1f1c #96643f;
+  color: #fff3d8;
+  box-shadow: 0 0 0 1px var(--edge-bright), 0 2px #0d0c1c, inset 0 1px #c98a52;
+}
+.mode-btn:focus-visible, .action-btn:focus-visible, .route-node:focus-visible, .chapter-action:focus-visible {
+  outline: 2px solid var(--signal); outline-offset: 2px;
+}
+
+/* 井口按钮的小图标：捡现成的 12x12 像素图标，放大后保持硬边 */
+.mode-btn, .action-btn { display: inline-flex; align-items: center; gap: 6px; }
+.mode-btn::after, .action-btn::after {
+  content: ""; display: none; width: 14px; height: 14px; flex: none;
+  image-rendering: pixelated; background-size: 100% 100%; background-repeat: no-repeat;
+}
+#btn1p::after { display: inline-block; background-image: url("miner-final-art-v1/ui/single.png"); }
+#btn2p::after, #btn3p::after, #btn4p::after, #createRoom::after, #joinRoom::after {
+  display: inline-block; background-image: url("miner-final-art-v1/ui/multi.png");
+}
+#btnRestart::after { display: inline-block; background-image: url("miner-final-art-v1/ui/home.png"); }
+#audioToggle::after { display: inline-block; background-image: url("miner-final-art-v1/ui/small-lantern.png"); background-size: contain; }
+.gx-manual-btn::after { display: inline-block; background-image: url("miner-final-art-v1/ui/tutorial.png"); }
+
+/* ---------- 井口顶栏：石壁底色 + 像素字标，取代钢板通栏 ---------- */
+
+#topbar {
+  background: linear-gradient(180deg, #1a1733 0%, #110f24 100%);
+  border-bottom: 2px solid #4b4570;
+  box-shadow: inset 0 -2px #0b0a18, 0 2px 14px rgba(0, 0, 0, .4);
+}
+#topbar .gx-brand-chip {
+  clip-path: none; background: transparent; border: none; padding: 0; margin-right: 14px;
+  display: inline-flex; align-items: center; font-size: 0;
+}
+#topbar .gx-brand-chip::before {
+  content: ""; display: block; width: 104px; height: 20px;
+  background: url("miner-final-art-v1/ui/title.png") center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+/* ---------- 选关 / 章节卡：接上没人用过的矿井插画，取代纯色渐变板 ---------- */
+
+#chapter {
+  border: 2px solid #4b4570;
+  box-shadow: 0 0 0 1px #0b0a18, 0 8px 26px rgba(0, 0, 0, .45);
+}
+#chapter::before { background: linear-gradient(90deg, var(--stage-hot), var(--stage-hot-2)); }
+
+#chapter h1#chapterTitle {
+  font-family: var(--font-mono, "Press Start 2P", monospace);
+  font-size: clamp(14px, 2.4vw, 22px);
+  line-height: 1.5;
+  color: #ffdfa3;
+  text-shadow: 2px 2px 0 #5a3414, 0 0 18px rgba(255, 180, 90, .35);
+  letter-spacing: .5px;
+}
+
+body[data-phase="map"] #chapter,
+body[data-phase="room"] #chapter {
+  background:
+    linear-gradient(180deg, rgba(10, 9, 22, .40) 0%, rgba(10, 9, 22, .76) 65%, rgba(10, 9, 22, .92) 100%),
+    url("miner-final-art-v1/screens/route.png") center / cover;
+  image-rendering: pixelated;
+}
+body[data-phase="report"] #chapter,
+body[data-phase="won"] #chapter,
+body[data-phase="lost"] #chapter {
+  background:
+    linear-gradient(180deg, rgba(10, 9, 22, .32) 0%, rgba(10, 9, 22, .82) 75%),
+    url("miner-final-art-v1/screens/report.png") center / cover;
+  image-rendering: pixelated;
+}
+
+/* ---------- 战斗结算 / 失败 overlay：接上同一套像素按钮 + 深板 ---------- */
+
+#overlay {
+  background: rgba(8, 7, 18, .78);
+}
+#overlay > div:first-child,
+#overlayText, #overlaySub {
+  text-shadow: 2px 2px 0 #000;
+}
+#overlay .overlay-actions {
+  padding: 18px 22px;
+  background: linear-gradient(165deg, #241f4a 0%, #130f28 100%);
+  border: 2px solid #585280;
+  border-top-color: #726bab;
+  border-bottom-color: #0d0b1e;
+  box-shadow: 0 8px 0 #0b0a18, 0 16px 36px rgba(0, 0, 0, .6);
+}
+#overlay button {
+  font-family: var(--font-display, "Microsoft YaHei", sans-serif);
+  border-radius: 0;
+}
+
+/* 井口和暂停共用同一条竖井，四条支巷依次向两侧开门。 */
+body.at-mine-title {
+  min-height: 100svh;
+  justify-content: center;
+  padding: 0;
+}
+body.at-mine-title #topbar, body.at-mine-title #roster { display: none; }
+
+/* #shaftTitleScreen 的舞台布局、标题位置和竖井支巷见 miner-shaft-menu.css，
+   那边接的是真正的矿井分支岔路，这里只留下跨场景复用的签牌按钮皮肤。 */
+#shaftTitle:focus { outline: none; }
+
+.action-btn.shaft-branch {
+  position: relative;
+  justify-content: flex-start;
+  gap: clamp(8px, 1.3vw, 14px);
+  width: 100%;
+  padding: 9px 14px;
+  min-height: clamp(44px, 5.4vw, 64px);
+  font-size: clamp(13px, 1.5vw, 18px);
+  text-shadow: 0 2px #1b1523;
+  white-space: nowrap;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 10px;
+  border-image: url("miner-final-art-v1/ui/button-9slice.png") 4 fill stretch;
+  background: none;
+}
+.shaft-branch img {
+  flex: none;
+  width: clamp(22px, 2.4vw, 28px);
+  height: clamp(22px, 2.4vw, 28px);
+  padding: 4px;
+  box-sizing: content-box;
+  background: rgba(9, 8, 18, .55);
+  border: 1px solid rgba(255, 211, 106, .3);
+  image-rendering: pixelated;
+}
+.action-btn.shaft-branch:hover:not(:disabled), .action-btn.shaft-branch:focus-visible,
+.shaft-tunnel.is-lit .action-btn.shaft-branch {
+  border-image-source: url("miner-final-art-v1/ui/highlight-9slice.png");
+}
+.action-btn.shaft-branch:active:not(:disabled) {
+  border-image-source: url("miner-final-art-v1/ui/pressed-9slice.png");
+}
+.action-btn.shaft-branch:hover:not(:disabled) img, .action-btn.shaft-branch:focus-visible img {
+  border-color: rgba(255, 223, 150, .65);
+}
+#shaftHome::after { display: inline-block; background-image: url("miner-final-art-v1/ui/home.png"); }
+#pauseBtn { display: none; }
+body[data-phase="combat"] #pauseBtn { display: inline-flex; }
+
+/* #pauseOverlay 现在直接套 miner-shaft-menu.css 里那套舞台布局，不再是独立卡片。 */
+#shaftSheet {
+  width: min(calc(100% - 24px), 580px);
+  max-height: calc(100svh - 24px);
+  padding: clamp(16px, 3vw, 34px);
+  color: #ffedc9;
+  border: 2px solid #665782;
+  background: linear-gradient(135deg, #29213dee, #151225f5), url("miner-final-art-v1/screens/route.png") center / cover;
+  box-shadow: 0 5px #0b0a18, 0 20px 44px #0009;
+}
+#pauseOverlay::backdrop, #shaftSheet::backdrop { background: #080712bd; }
+.pause-heading h2, #shaftSheet h2 { margin: 0; color: #ffdfa3; text-shadow: 2px 2px #5a3414; }
+.pause-heading p { margin: 8px 0 0; color: var(--steel-300); font-size: 13px; }
+#shaftSheet header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; }
+#shaftSheet h3 { margin-block: 22px 10px; font-size: 15px; }
+#shaftSheet ul { padding-inline-start: 20px; line-height: 1.65; }
+#shaftSheet li + li { margin-top: 6px; }
+#shaftOnlineControls #onlineLobby, .shaft-local-modes { flex-wrap: wrap; }
+.shaft-local-modes { display: flex; gap: 8px; }
+#shaftOnlineControls #onlineStatus { margin-top: 10px; color: var(--signal); }
+
+.build-families { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 4px; }
+.build-families span {
+  padding: 1px 5px;
+  color: #ffecd7;
+  background: #231d37;
+  border-left: 2px solid var(--family-color);
+}
+.build-card-tags { color: #efc58a; }
+#skipReward { margin-top: 10px; }
+.camp-controls { flex: 1 1 100%; display: grid; justify-items: start; gap: 8px; }
+.camp-controls > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.camp-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.camp-picker select {
+  border: 1px solid #6b5c82;
+  padding: 6px 8px;
+  color: #ffedc9;
+  background: #29233f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-btn, .action-btn, .route-node, .chapter-action { transition: none; }
+}

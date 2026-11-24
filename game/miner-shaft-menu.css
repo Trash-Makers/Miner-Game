@@ -1,0 +1,359 @@
+/* 井口与暂停共用 426×240 的像素舞台。窄屏时独立重排预览框和四条支巷。 */
+:root { --px: 2; }
+
+#shaftTitleScreen, #pauseOverlay {
+  isolation: isolate;
+  /* rock fills the whole viewport, not just the pixel-exact stage box, so the
+     shaft reads as one continuous dig instead of a framed sprite on flat black */
+  background: #0d0d16 url("shaft-menu-art/stage-bg.png") center / cover;
+}
+
+#pauseOverlay {
+  position: fixed;
+  inset: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  box-shadow: none;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+#pauseOverlay[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#pauseOverlay::backdrop { background: #080712d0; }
+html.shaft-pause-open { overflow: hidden; }
+
+.shaft-stage {
+  --junction-px: var(--px);
+  position: relative;
+  width: calc(426px * var(--px));
+  height: calc(240px * var(--px));
+  margin: 0 auto;
+  overflow: clip;
+  background: #12121e url("shaft-menu-art/stage-bg.png") center top / calc(426px * var(--px)) auto;
+  image-rendering: pixelated;
+}
+
+.shaft-stage-title {
+  position: absolute;
+  left: calc(16px * var(--px));
+  top: calc(10px * var(--px));
+  width: calc(159px * var(--px));
+  margin: 0;
+  text-align: left;
+}
+.shaft-stage-title img { display: block; width: 100%; }
+.pause-heading.shaft-stage-title { width: calc(238px * var(--px)); }
+.pause-heading h2 { font-size: calc(9px * var(--px)); }
+.pause-heading p { font-size: calc(6.5px * var(--px)); margin: calc(3px * var(--px)) 0 0; }
+
+.shaft-frame {
+  position: absolute;
+  left: calc(8px * var(--px));
+  top: calc(50px * var(--px));
+  width: calc(246px * var(--px));
+  height: calc(150px * var(--px));
+  border-style: solid;
+  border-color: transparent;
+  border-width: calc(10px * var(--px)) calc(13px * var(--px)) calc(7px * var(--px));
+  border-image: url("shaft-menu-art/frame.png") 10 13 7 13 stretch;
+}
+.shaft-frame-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #12121e;
+}
+.shaft-diorama-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+#pauseSnapshot { border: 0; border-radius: 0; object-position: center; }
+
+.shaft-diorama-rig { animation: shaft-rig-bob 3.6s steps(2, jump-none) infinite alternate; }
+@keyframes shaft-rig-bob {
+  to { transform: translateY(calc(2px * var(--px))); }
+}
+.shaft-diorama-glints { animation: shaft-glint 3.6s steps(1, end) infinite; }
+@keyframes shaft-glint {
+  0%, 16%, 54%, 100% { opacity: 0; }
+  8%, 45% { opacity: 1; }
+}
+.shaft-diorama-dust { animation: shaft-dust-drift 9s linear infinite; }
+@keyframes shaft-dust-drift {
+  0% { transform: translateY(calc(6px * var(--px))); opacity: .2; }
+  50% { opacity: .75; }
+  100% { transform: translateY(calc(-8px * var(--px))); opacity: .1; }
+}
+.shaft-diorama-cart {
+  position: absolute;
+  width: calc(13px * var(--px));
+  height: calc(10px * var(--px));
+  left: calc(-13px * var(--px));
+  bottom: calc(2px * var(--px));
+  animation: shaft-diorama-pass 8s linear infinite;
+}
+@keyframes shaft-diorama-pass {
+  72% { left: calc(-13px * var(--px)); animation-timing-function: steps(48, end); }
+  100% { left: 100%; }
+}
+
+.shaft-frame-lamp {
+  position: absolute;
+  top: 0;
+  width: calc(10px * var(--px));
+  height: calc(15px * var(--px));
+  animation: shaft-lamp-flicker 2.8s steps(1) infinite;
+}
+.shaft-frame-lamp-l { left: calc(1px * var(--px)); animation-delay: .4s; }
+.shaft-frame-lamp-r { right: calc(1px * var(--px)); }
+@keyframes shaft-lamp-flicker {
+  0%, 60%, 70%, 100% { filter: brightness(1.05); }
+  65% { filter: brightness(.75); }
+}
+
+.shaft-junction {
+  --first-row: 54px;
+  --row-spacing: 42px;
+  position: absolute;
+  top: 0;
+  left: calc(257px * var(--px));
+  width: calc(169px * var(--junction-px));
+  height: calc(240px * var(--junction-px));
+  background: url("shaft-menu-art/shaft-wall.png") center / 100% 100% no-repeat;
+  overflow: clip;
+}
+.shaft-cage {
+  position: absolute;
+  left: calc(73px * var(--junction-px));
+  width: calc(27px * var(--junction-px));
+  height: calc(34px * var(--junction-px));
+  top: calc((var(--first-row) + var(--row, 0) * var(--row-spacing) + 2px) * var(--junction-px));
+  background: url("shaft-menu-art/cage.png") center / 100% 100% no-repeat;
+  transition: top .24s steps(6, end);
+  pointer-events: none;
+  z-index: 2;
+}
+.shaft-cage[data-row="1"] { --row: 1; }
+.shaft-cage[data-row="2"] { --row: 2; }
+.shaft-cage[data-row="3"] { --row: 3; }
+.shaft-cage.is-arriving { animation: shaft-cage-arrive .6s steps(12, end); }
+@keyframes shaft-cage-arrive { from { top: calc(-34px * var(--junction-px)); } }
+
+.shaft-cage::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: calc(12px * var(--junction-px));
+  width: calc(2px * var(--junction-px));
+  height: calc(240px * var(--junction-px));
+  background: #2d3445;
+  border-left: calc(1px * var(--junction-px)) solid #657488;
+}
+.shaft-rider {
+  position: absolute;
+  left: calc(4px * var(--junction-px));
+  top: calc(7px * var(--junction-px));
+  width: calc(19px * var(--junction-px));
+  height: calc(20px * var(--junction-px));
+}
+.shaft-rider::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("shaft-menu-art/cage-rider.png") left center / 400% 100% no-repeat;
+}
+.shaft-cage[data-side="L"] .shaft-rider::after { transform: scaleX(-1); }
+.shaft-rider.is-walking::after { animation: shaft-rider-steps var(--walk-duration) steps(4, end); }
+@keyframes shaft-rider-steps {
+  to { background-position: calc(-76px * var(--junction-px)) center; }
+}
+
+.shaft-branches { position: absolute; inset: 0; pointer-events: none; }
+.shaft-tunnel {
+  --sign-lift: 18px; /* extra headroom above the carved art so the sign hangs on open rock, not over the tunnel mouth */
+  position: absolute;
+  top: calc((var(--first-row) + var(--row, 0) * var(--row-spacing) - var(--sign-lift)) * var(--junction-px));
+  left: 0;
+  width: calc(74px * var(--junction-px));
+  height: calc((36px + var(--sign-lift)) * var(--junction-px));
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shaft-tunnel[data-side="R"] {
+  left: calc(99px * var(--junction-px));
+  width: calc(70px * var(--junction-px));
+}
+.shaft-tunnel:nth-child(2) { --row: 1; }
+.shaft-tunnel:nth-child(3) { --row: 2; }
+.shaft-tunnel:nth-child(4) { --row: 3; }
+
+.shaft-tunnel-art, .shaft-lamp-glow, .shaft-cart { position: absolute; pointer-events: none; }
+.shaft-tunnel-art {
+  /* art is native 36px tall; pin it to the tunnel's floor so the extra --sign-lift
+     headroom opens up above it instead of stretching/distorting the pixel art */
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: calc(36px * var(--junction-px));
+  filter: brightness(.6);
+  transition: filter .18s ease;
+}
+.shaft-tunnel.is-lit .shaft-tunnel-art { filter: brightness(1.05) saturate(1.12); }
+.shaft-lamp-glow {
+  width: calc(24px * var(--junction-px));
+  height: calc(24px * var(--junction-px));
+  bottom: calc(13px * var(--junction-px));
+  opacity: 0;
+  transition: opacity .18s ease;
+  mix-blend-mode: screen;
+}
+.shaft-tunnel.is-lit .shaft-lamp-glow { opacity: .85; }
+.shaft-tunnel[data-side="L"] .shaft-lamp-glow { left: calc(51px * var(--junction-px)); }
+.shaft-tunnel[data-side="R"] .shaft-lamp-glow { left: calc(1px * var(--junction-px)); }
+
+.shaft-cart {
+  width: calc(13px * var(--junction-px));
+  height: calc(10px * var(--junction-px));
+  bottom: calc(7px * var(--junction-px));
+  opacity: 0;
+  --cart-distance: calc(-25px * var(--junction-px));
+  right: calc(4px * var(--junction-px));
+}
+
+/* warm light spilling out of the lit tunnel's mouth onto the shaft wall beside it */
+.shaft-tunnel::before {
+  content: "";
+  position: absolute;
+  bottom: calc(4px * var(--junction-px));
+  width: calc(40px * var(--junction-px));
+  height: calc(44px * var(--junction-px));
+  background: radial-gradient(circle, rgba(255, 196, 120, .55) 0%, rgba(255, 164, 86, .22) 48%, transparent 76%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity .18s ease;
+  z-index: 1;
+}
+.shaft-tunnel.is-lit::before { opacity: 1; }
+.shaft-tunnel[data-side="L"]::before { right: calc(-14px * var(--junction-px)); }
+.shaft-tunnel[data-side="R"]::before { left: calc(-14px * var(--junction-px)); }
+.shaft-tunnel[data-side="R"] .shaft-cart {
+  --cart-distance: calc(25px * var(--junction-px));
+  left: calc(4px * var(--junction-px));
+  right: auto;
+}
+.shaft-tunnel.is-lit .shaft-cart {
+  opacity: 1;
+  animation: shaft-cart-roll .5s steps(8, end);
+}
+@keyframes shaft-cart-roll { from { transform: translateX(var(--cart-distance)); opacity: 0; } }
+
+.shaft-tunnel .action-btn.shaft-branch {
+  /* lives in the --sign-lift headroom above the carved art, hung on open rock
+     instead of over the tunnel mouth, so it no longer covers the lamp/prop/cart */
+  position: absolute;
+  top: calc(2px * var(--junction-px));
+  left: calc(13px * var(--junction-px));
+  width: calc(52px * var(--junction-px));
+  height: calc(14px * var(--junction-px));
+  min-height: 0;
+  padding: 0 calc(3px * var(--junction-px));
+  gap: calc(2px * var(--junction-px));
+  font-size: calc(7.2px * var(--junction-px));
+  border-width: calc(3px * var(--junction-px));
+  box-shadow: none;
+  color: #dacdb7;
+  white-space: nowrap;
+  overflow: visible;
+}
+.shaft-tunnel.is-lit .shaft-branch { color: #fff2d3; }
+.shaft-tunnel[data-side="R"] .action-btn.shaft-branch { left: calc(9px * var(--junction-px)); }
+.shaft-tunnel .shaft-branch img {
+  width: calc(8px * var(--junction-px));
+  height: calc(8px * var(--junction-px));
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.shaft-hint {
+  position: absolute;
+  left: calc(14px * var(--px));
+  top: calc(208px * var(--px));
+  margin: 0;
+  color: #cfc2db;
+  font-size: calc(5.5px * var(--px));
+  text-shadow: 0 1px #0b0a18;
+}
+
+.shaft-iris {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.shaft-iris-hole {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 200vmax #080710;
+}
+.shaft-stage.is-travelling .shaft-tunnel { pointer-events: none; }
+
+@media (max-width: 719px), (orientation: portrait) {
+  #shaftTitleScreen, #pauseOverlay { width: min(100%, 620px); }
+  .shaft-stage {
+    --px: 2;
+    width: 100%;
+    height: auto;
+    padding: 18px 0 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shaft-stage-title, .pause-heading.shaft-stage-title, .shaft-frame, .shaft-hint {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: calc(100% - 24px);
+    margin: 0 auto;
+  }
+  .shaft-stage-title img { width: min(100%, 318px); }
+  .shaft-frame { height: auto; }
+  .shaft-frame-view { height: auto; aspect-ratio: 16 / 9; }
+  .shaft-junction {
+    --first-row: 30px;
+    --row-spacing: 39px;
+    position: relative;
+    left: 50%;
+    height: calc(202px * var(--junction-px));
+    transform: translateX(-50%);
+    background-image: url("shaft-menu-art/shaft-wall-narrow.png");
+  }
+  .shaft-hint { top: auto; text-align: center; }
+}
+
+@media (pointer: coarse) {
+  .shaft-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shaft-diorama-rig, .shaft-diorama-dust, .shaft-diorama-glints, .shaft-frame-lamp,
+  .shaft-cage.is-arriving, .shaft-tunnel.is-lit .shaft-cart { animation: none; }
+  .shaft-diorama-cart, .shaft-diorama-glints { display: none; }
+  .shaft-cage, .shaft-tunnel-art, .shaft-lamp-glow { transition: none; }
+}

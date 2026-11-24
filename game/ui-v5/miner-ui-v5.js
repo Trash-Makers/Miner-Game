@@ -1,0 +1,1230 @@
+/*
+ * 深坑掘金团 · UI v5 像素界面逻辑
+ * agy 实现，基于 claude 的 ui-v5-guide-claude/mockups/index.html 移植为可被
+ * 现有游戏循环挂接的独立模块，不依赖 index.html / miner-build-game.js 里的内部变量名。
+ *
+ * 用法：<script src="ui-v5/miner-ui-v5.js"></script>，暴露全局 window.MinerUIv5。
+ * 所有 renderXxx 函数都是「传数据进来、把 DOM 画出来、回调把交互结果带出去」，
+ * 不读取任何 index.html 的全局变量；真实数据从 gpt 合并时在既有 render 函数里取好再传入。
+ * 具体每个函数对应 README 第 3 节哪一屏、挂在哪个既有 id 上，见文件末尾的合并说明注释。
+ */
+(function (global) {
+  'use strict';
+
+  const KIT = (global.MinerUIv5Config && global.MinerUIv5Config.kitBase) || 'ui-v5/kit';
+  const ART = (global.MinerUIv5Config && global.MinerUIv5Config.artBase) || 'miner-final-art-v1';
+
+  // Register the binary directly so Chromium uses the same pixel face on the game scenes and canvas.
+  const fontUrl = new URL('fonts/deepclaw-pixel-12.woff2', document.currentScript.src);
+  fetch(fontUrl).then(response => {
+    if (!response.ok) throw new Error('Pixel font could not be loaded');
+    return response.arrayBuffer();
+  }).then(buffer => new FontFace('DeepClaw Pixel', buffer).load())
+    .then(face => document.fonts.add(face)).catch(() => { /* The scene remains playable with its fallback font. */ });
+
+  function el(tag, cls, html) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function avatarStyle(characterId) {
+    return `background-image:url(${ART}/characters/${characterId}/avatar.png)`;
+  }
+  // 数字/百分号加颜色强调，像素字体没有粗体
+  function highlight(text) {
+    return String(text ?? '').replace(/([+＋]?\d+(?:\.\d+)?%?)/g, '<b>$1</b>');
+  }
+
+  // 提示条里的 [Enter] [←] 写法换成像素键帽
+  function keys(text) {
+    return String(text ?? '').replace(/\[([^\]]+)\]/g, '<span class="ui5-key s">$1</span>');
+  }
+
+  // ---------------------------------------------------------------- 舞台整数缩放
+  const fitted = new WeakMap();
+  const reduceMotion = () => document.documentElement.classList.contains('ui5-reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sound = cue => global.minerAudio?.playUI(cue);
+
+  function disableStage(container) {
+    const stage = container.querySelector(':scope > .ui5-stage');
+    if (!stage) return;
+    stage.stopUi5?.();
+    stage.stopUi5 = null;
+    stage.onkeydownUi5 = null;
+  }
+  /**
+   * 在 container 内部建立/复用一个 426x240 的 .ui5-stage 子舞台，按 container 的
+   * 当前尺寸算出整数倍 --px 并居中。返回该 stage 元素。重复调用是安全的（增量更新）。
+   * resize 时由调用方自己再次调用（或传 { autoResize:true } 让本函数自己挂 resize 监听，
+   * 每个 container 只会挂一次)。
+   */
+  function mountStage(container, opts) {
+    opts = opts || {};
+    let stage = container.querySelector(':scope > .ui5-stage');
+    if (!stage) {
+      stage = el('div', 'ui5-stage');
+      stage.tabIndex = -1;
+      container.innerHTML = '';
+      container.appendChild(stage);
+    }
+    const fit = () => {
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      stage.style.setProperty('--portrait-inset', Math.max(0, Math.floor((426 - w) / 2)) + 'px');
+      const px = Math.max(1, Math.floor(Math.min(w / 426, h / 240)));
+      const kb = Math.max(1, Math.floor(px * 2 / 3));
+      const ks = Math.max(1, Math.floor(px / 3));
+      stage.style.setProperty('--px', px);
+      stage.style.setProperty('--kb', kb);
+      stage.style.setProperty('--ks', ks);
+      stage.style.left = `${Math.floor((w - 426 * px) / 2)}px`;
+      stage.style.top = `${Math.max(0, Math.floor((h - 240 * px) / 2))}px`;
+    };
+    fit();
+    if (opts.autoResize && !fitted.has(container)) {
+      fitted.set(container, true);
+      window.addEventListener('resize', fit);
+    }
+    return stage;
+  }
+
+  // ---------------------------------------------------------------- 1 路线图
+  function hashNoise(x, y) {
+    let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  const DEFAULT_PAL = { rock: ['#17141f', '#1d1928', '#241f33', '#2c2640', '#352d4b'], strata: '#3e3458', glint: '#7fd6ff' };
+  // 第 2 章「赤红熔岩」：岩层从焦黑转暗红，地层带是凝固的暗褐熔渣，矿点反光是炽热橙。
+  const PAL_STAGE_2 = { rock: ['#1a0f0d', '#241310', '#331712', '#471c15', '#5e2217'], strata: '#3a140e', glint: '#ff8a3c' };
+  // 第 3 章「青紫晶洞」：岩层从深蓝黑转向水晶蓝紫，地层带是暗紫脈带，矿点反光是结晶青。
+  const PAL_STAGE_3 = { rock: ['#0d0f1f', '#121430', '#1a1a42', '#272259', '#382a72'], strata: '#241a4a', glint: '#8af0e6' };
+  const PAL_BY_STAGE = [DEFAULT_PAL, PAL_STAGE_2, PAL_STAGE_3];
+  /** 按章节序号（0=第1章…）取调色板，超出范围时循环复用最后一套。 */
+  function paletteForStage(stage) { return PAL_BY_STAGE[Math.min(stage || 0, PAL_BY_STAGE.length - 1)]; }
+
+  /**
+   * 画矿井剖面画布。canvas 的 width 固定 220，height = bossRow*40+ 80 这类由 layout 决定的总高度。
+   * @param {CanvasRenderingContext2D} g
+   * @param {object} p
+   *   route: 节点数组 {id,next:[id,...]}
+   *   layout: { pos: {id:{x,y}}, height }
+   *   path: 已走过的 id 数组（按顺序）
+   *   available: 当前能走的 id 数组
+   *   reachable: Set，还有机会走到的 id
+   *   pal: 调色板（可选，章节换色；不传就用第 1 章的默认配色。gpt 接入时传
+   *     MinerUIv5.paletteForStage(chapter.stage)（stage 从 0 开始数：0=第1章「暗岩矿脉」，
+   *     1=第2章「赤红熔岩」，2=第3章「青紫晶洞」），也可以直接用 MinerUIv5.PAL_STAGE_1/2/3）
+   */
+  function drawMineShaft(g, p) {
+    const c = g.canvas, w = c.width, h = c.height;
+    const PAL = p.pal || DEFAULT_PAL;
+    const route = p.route, layout = p.layout, path = p.path || [], available = p.available || [];
+    const reach = p.reachable || new Set();
+    const last = path[path.length - 1];
+    const onPath = (a, b) => { const i = path.indexOf(a); return i >= 0 && path[i + 1] === b; };
+    // 1) 岩层：2x2 值噪声 + 地层带 + 矿点
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const n = (hashNoise(x >> 3, y >> 3) * 0.6 + hashNoise(x >> 1, y >> 1) * 0.4);
+      const band = Math.sin((y + Math.sin(x / 23) * 6) / 48 * Math.PI * 2) > 0.92;
+      g.fillStyle = band ? PAL.strata : PAL.rock[Math.min(4, Math.floor(n * 5))];
+      g.fillRect(x, y, 2, 2);
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = Math.floor(hashNoise(i, 7) * w), y = Math.floor(hashNoise(i, 9) * h);
+      g.fillStyle = i % 9 ? '#5a4c7a' : PAL.glint; g.fillRect(x, y, 1, 1);
+    }
+    // 2) 灯光只压岩石（4x4 Bayer 抖动，最暗 75%）
+    const lights = path.map(id => ({ ...layout.pos[id], r: 30 }));
+    if (last) lights.push({ ...layout.pos[last], r: 56 });
+    else route.filter(n => n.depth === 0).forEach(n => lights.push({ ...layout.pos[n.id], r: 44 }));
+    route.filter(n => available.includes(n.id)).forEach(n => lights.push({ ...layout.pos[n.id], r: 26 }));
+    const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    g.fillStyle = '#0d0b14';
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let lit = 0;
+      for (const l of lights) { const d = Math.hypot(x - l.x, y - l.y) / l.r; if (d < 1) lit = Math.max(lit, 1 - d * d); }
+      const dark = 0.75 * (1 - Math.min(1, lit * 1.6));
+      if (dark * 16 > bayer[(y & 3) * 4 + (x & 3)] + 0.5) g.fillRect(x, y, 1, 1);
+    }
+    // 3) 主井
+    const sx = 110 - 8;
+    g.fillStyle = '#050408'; g.fillRect(sx, 0, 16, h);
+    g.fillStyle = '#3a2418'; g.fillRect(sx, 0, 2, h); g.fillRect(sx + 14, 0, 2, h);
+    for (let y = 4; y < h; y += 16) { g.fillStyle = '#6b4128'; g.fillRect(sx, y, 16, 2); g.fillStyle = '#9a6238'; g.fillRect(sx, y, 16, 1); }
+    g.fillStyle = '#4a5266'; g.fillRect(sx + 5, 0, 1, h); g.fillRect(sx + 10, 0, 1, h);
+    // 4) 巷道（画在雾上面，走向始终看得清）
+    const line = (a, b, fn) => {
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+      for (let s = 0; s <= steps; s++) { const t = s / steps; fn(Math.round(a.x + (b.x - a.x) * t), Math.round(a.y + (b.y - a.y) * t), s); }
+    };
+    const edges = route.flatMap(n => n.next.map(id => ({ a: n.id, b: id })));
+    const live = e => (path.includes(e.a) && (onPath(e.a, e.b) || (e.a === last && available.includes(e.b)))) ||
+      (reach.has(e.a) && reach.has(e.b)) || (!last && route.find(n => n.id === e.a)?.depth === 0);
+    for (const e of edges) line(layout.pos[e.a], layout.pos[e.b], (x, y) => { g.fillStyle = live(e) ? '#5a4c7a' : '#241f33'; g.fillRect(x - 5, y - 5, 10, 10); });
+    for (const e of edges) line(layout.pos[e.a], layout.pos[e.b], (x, y) => { g.fillStyle = '#050408'; g.fillRect(x - 4, y - 4, 8, 8); });
+    // 5) 走过铺铁轨挂灯；下一步能走画虚线
+    for (const e of edges) {
+      const walked = onPath(e.a, e.b), open = e.a === last && available.includes(e.b);
+      line(layout.pos[e.a], layout.pos[e.b], (x, y, s) => {
+        if (walked) { g.fillStyle = s % 3 ? '#7a8399' : '#6b4128'; g.fillRect(x, y + 2, 1, 1); if (s % 12 === 6) { g.fillStyle = '#ffd98a'; g.fillRect(x, y - 3, 1, 2); } }
+        else if (open && s % 4 < 2) { g.fillStyle = '#c27a45'; g.fillRect(x, y + 2, 1, 1); }
+      });
+    }
+  }
+
+  /**
+   * 渲染整张路线图屏幕（矿井剖面 + 节点 + 左栏 + 右栏信息卡）。
+   * @param {HTMLElement} container 挂载点（会被整体接管，内部建 426x240 子舞台）；对应既有 #routeMap。
+   * @param {object} data
+   *   route, layout（{pos,height}）, path, available, reachable（Set）, bossRow
+   *   chapterLabel, depthOfRow(row)=>number
+   *   crew: [{ id, name, oilCurrent, oilMax }]
+   *   sel: 当前键盘高亮的 available 下标
+   *   canEnter: boolean（online && !online.canLead() 时为 false）
+   *   getNodeView(node) => { name, icon, desc, previewHtml, oilCost, lowOilNames:[...], rewardText }
+   *   legend: [{ icon, label }]
+   * @param {object} handlers { onHoverNode(node), onEnter(nodeId), onWheel(deltaY) }
+   */
+  function renderRouteMap(container, data, handlers) {
+    handlers = handlers || {};
+    disableStage(container);
+    const stage = mountStage(container, { autoResize: true });
+    stage.classList.add('ui5-map-root');
+    if (!stage.querySelector('.ui5-map-view')) {
+      stage.innerHTML = `
+        <div class="ui5-map-view"><div class="ui5-map-world"><canvas id="routeLines" class="ui5-map-canvas" aria-hidden="true"></canvas></div></div>
+        <div class="ui5-mfade-top"></div><div class="ui5-mfade-bot"></div>
+        <div class="ui5-map-left"><div class="ui5-plank ui5-chap-plate"></div></div>
+        <div class="ui5-depth"><div class="bar"></div></div>
+        <div class="ui5-crew-list"></div>
+        <div class="ui5-paper ui5-node-info"></div>
+        <button type="button" class="ui5-btn abs ui5-go-btn" style="left:326px;top:140px;width:96px"></button>
+        <div class="ui5-legend s"></div>
+        <div class="ui5-hintbar s"></div>`;
+    }
+    const canvas = stage.querySelector('.ui5-map-canvas');
+    const world = stage.querySelector('.ui5-map-world');
+    canvas.width = 220; canvas.height = data.layout.height;
+    world.style.width = '220px';
+
+    drawMineShaft(canvas.getContext('2d'), data);
+
+    world.querySelectorAll('.ui5-node,.ui5-crew-marker').forEach(n => n.remove());
+    const byId = new Map(data.route.map(n => [n.id, n]));
+    for (const n of data.route) {
+      const p = data.layout.pos[n.id];
+      const size = n.type === 'boss' ? 30 : 22;
+      const b = el('button', 'ui5-node');
+      b.type = 'button';
+      b.dataset.node = n.id;
+      b.style.left = `${p.x - size / 2}px`; b.style.top = `${p.y - size / 2}px`;
+      b.classList.toggle('boss', n.type === 'boss');
+      b.classList.toggle('done', data.path.includes(n.id));
+      b.classList.toggle('cur', data.path[data.path.length - 1] === n.id);
+      const isNext = data.available.includes(n.id);
+      b.classList.toggle('next', isNext);
+      b.classList.toggle('sel', data.available[data.sel] === n.id);
+      b.classList.toggle('unreachable', !data.reachable.has(n.id) && !data.path.includes(n.id));
+      b.tabIndex = isNext ? 0 : -1;
+      b.setAttribute('aria-disabled', String(!(isNext && data.canEnter !== false)));
+      const view = data.getNodeView ? data.getNodeView(n) : { icon: '' };
+      if (view.icon) { const img = el('img'); img.src = view.icon; img.alt = ''; b.appendChild(img); }
+      b.setAttribute('aria-label', view.name || n.id);
+      b.onmouseenter = b.onfocus = () => select(n.id);
+      b.onclick = () => { if (isNext && data.canEnter !== false) descend(n.id); };
+      world.appendChild(b);
+    }
+    const lastId = data.path[data.path.length - 1];
+    const at = lastId ? data.layout.pos[lastId] : null;
+    const marker = el('div', 'ui5-crew-marker');
+    marker.style.left = `${(at ? at.x : 110) - 7}px`;
+    const firstRow = data.route.find(n => n.depth === 0);
+    marker.style.top = `${at ? at.y - 26 : Math.max(12, (firstRow ? data.layout.pos[firstRow.id].y : 28) - 30)}px`;
+    marker.classList.toggle('at-head', !at);
+    data.crew.forEach(crew => {
+      const face = el('div', 'ui5-marker-face');
+      face.append(el('div'));
+      face.firstChild.setAttribute('style', avatarStyle(crew.id));
+      marker.append(face);
+    });
+    world.appendChild(marker);
+    let moving = false;
+    let trip;
+    function descend(id) {
+      if (moving) return;
+      moving = true;
+      const point = data.layout.pos[id];
+      marker.style.left = (point.x - 7) + 'px';
+      marker.style.top = (point.y - 26) + 'px';
+      go.disabled = true;
+      if (reduceMotion()) handlers.onEnter?.(id);
+      else trip = setTimeout(() => handlers.onEnter?.(id), 320);
+    }
+    stage.stopUi5 = () => clearTimeout(trip);
+
+    const row = byId.get(lastId)?.depth ?? 0;
+    const bossRow = data.bossRow || 7;
+    const rowNode = data.route.find(n => n.depth === row);
+    const y = Math.max(0, Math.min(data.layout.height - 240, (rowNode ? data.layout.pos[rowNode.id].y : 0) - 70));
+    world.style.transform = `translateY(${-y}px)`;
+
+    const dep = stage.querySelector('.ui5-depth');
+    dep.querySelectorAll('.tick,.lbl,.me').forEach(e => e.remove());
+    for (let r = 0; r <= bossRow; r++) {
+      const ty = Math.round(r / bossRow * 170) + 2;
+      const t = el('div', 'tick'); t.style.top = `${ty}px`; dep.appendChild(t);
+      if (r % 2 === 0 || r === bossRow) {
+        const lb = el('div', 'lbl s', `${data.depthOfRow ? data.depthOfRow(r) : r * 45 + 40}`);
+        lb.style.top = `${ty - 4}px`; dep.appendChild(lb);
+      }
+    }
+    const me = el('div', 'me'); me.style.top = `${Math.round(row / bossRow * 170) - 1}px`; dep.appendChild(me);
+
+    const chap = stage.querySelector('.ui5-chap-plate');
+    chap.innerHTML = data.chapterLabel || '';
+
+    const crewList = stage.querySelector('.ui5-crew-list');
+    crewList.innerHTML = '';
+    (data.crew || []).forEach(c => {
+      const row2 = el('div', 'ui5-crew-row');
+      row2.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><div class="nm"><div>${c.name}</div><div class="s dim">${c.oilCurrent}/${c.oilMax}</div></div>`;
+      const bar = el('div', 'ui5-oilbar'); const filled = Math.round(c.oilCurrent / c.oilMax * 10);
+      for (let i = 0; i < 10; i++) bar.appendChild(el('i', i < filled ? 'on' : ''));
+      row2.appendChild(bar); crewList.appendChild(row2);
+    });
+
+    const legend = stage.querySelector('.ui5-legend'); legend.innerHTML = '';
+    (data.legend || []).forEach(it => legend.appendChild(el('span', '', `<img src="${it.icon}" alt="">${it.label}`)));
+
+    const go = stage.querySelector('.ui5-go-btn');
+    go.innerHTML = `下井 <span class="ui5-key s">Enter</span>`;
+    let selected = data.available[data.sel] ?? data.available[0];
+    const choose = () => { if (!go.disabled) descend(selected); };
+    go.onclick = choose;
+    function select(id, quietly = false) {
+      const node = byId.get(id);
+      if (!node) return;
+      if (data.available.includes(id)) {
+        if (selected !== id && !quietly) sound('uiMove');
+        selected = id;
+        world.querySelectorAll('[data-node]').forEach(button => button.classList.toggle('sel', button.dataset.node === id));
+      }
+      go.disabled = moving || !data.available.includes(id) || data.canEnter === false;
+      renderNodeInfo(stage, node, data);
+    }
+    function pan(delta) {
+      const at = Number(world.dataset.y ?? y);
+      const next = Math.max(0, Math.min(data.layout.height - 240, at + delta));
+      world.dataset.y = next;
+      world.style.transform = `translateY(${-next}px)`;
+    }
+    world.dataset.y = y;
+    stage.querySelector('.ui5-hintbar').innerHTML = keys(data.canEnter === false
+      ? '等待房主选路　[↑][↓] / [滚轮] 往深处看'
+      : '[←][→] 选岔口　[Enter] 下井　[↑][↓] / [滚轮] 往深处看');
+    stage.querySelector('.ui5-map-view').onwheel = e => { e.preventDefault(); pan(Math.sign(e.deltaY) * 34); };
+    stage.onkeydownUi5 = e => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        pan(e.key === 'ArrowUp' ? -28 : 28);
+        return true;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const count = data.available.length;
+        if (!count) return true;
+        const step = e.key === 'ArrowRight' ? 1 : count - 1;
+        select(data.available[(data.available.indexOf(selected) + step) % count]);
+        return true;
+      }
+      if (e.key === 'Enter' && !e.target.closest('button')) { choose(); return true; }
+      return false;
+    };
+    select(selected ?? lastId, true);
+  }
+  function renderNodeInfo(stage, node, data) {
+    const box = stage.querySelector('.ui5-node-info');
+    if (!node || !box) return;
+    const view = data.getNodeView ? data.getNodeView(node) : {};
+    const preview = view.previewHtml || '';
+    const oilRow = view.oilCost
+      ? `<div class="row"><img src="${KIT}/ico-oil.png" alt=""><span>${view.oilCost}</span></div>` +
+        (view.lowOilNames?.length ? `<div class="row s" style="color:#a3302c">${view.lowOilNames.join('、')} 会倒地</div>` : '')
+      : '<div class="row">免费进入</div>';
+    box.innerHTML = `<h3><img src="${view.icon || ''}" alt="">${view.name || ''}</h3>
+      <div>${view.desc || ''}</div>
+      <div class="s" style="color:#7a6448">井深 ${view.depthLabel || ''} m · ${node.branch ? '支巷' : '主井'}</div><hr>
+      ${preview}${preview ? '<hr>' : ''}${oilRow}<hr>
+      <div class="row"><img src="${KIT}/ico-card.png" alt=""><span>${view.rewardText || ''}</span></div>`;
+  }
+
+  // ---------------------------------------------------------------- 2/3 选牌与道具
+  const RARITY_FRAME = { common: 'common', uncommon: 'uncommon', rare: 'rare', curse: 'curse', boss: 'boss', mythic: 'boss' };
+  function renderCardChoices(container, data, handlers) {
+    disableStage(container);
+    const stage = mountStage(container, { autoResize: true });
+    const items = data.displayItems;
+    stage.innerHTML = `
+      <img class="ui5-bg-art" src="${ART}/screens/${items ? 'route' : 'report'}.png" alt="">
+      <div class="ui5-shade"></div>
+      ${items ? '<div class="ui5-floorline"></div>' : ''}
+      <div id="rewardTitle" class="ui5-plank ui5-title-plate"><div>${data.titleText}</div></div>
+      <div class="ui5-beam" style="top:34px"></div>
+      <button id="rewardRecipient" type="button" class="ui5-who"></button>
+      <div id="rewardChoices" class="${items ? 'ui5-ped-row' : 'ui5-card-row'}"></div>
+      <div class="ui5-hook"><div class="rope"></div><div class="claw"></div></div>
+      <div id="rewardHelp" class="ui5-paper ui5-helpnote s" hidden></div>
+      <button type="button" class="ui5-helpbtn s" aria-controls="rewardHelp" aria-expanded="false">
+        <img src="${ART}/ui/small-lantern.png" alt="">说明 <span class="ui5-key s">H</span>
+      </button>
+      ${items ? '' : '<button id="skipReward" type="button" class="ui5-tag ui5-skip-btn"></button>'}
+      ${data.receipt ? `<div class="ui5-receipt s" role="status">${data.receipt}</div>` : ''}
+      <div class="ui5-hintbar s">${keys(data.subText || '[1][2][3] 选牌　[←][→] 切换　[Enter] 确认')}</div>`;
+
+    const players = data.players;
+    const recipient = players.find(p => p.slot === data.recipientSlot) ?? players[0];
+    const who = stage.querySelector('.ui5-who');
+    who.innerHTML = `<div class="face"><div style="${avatarStyle(recipient.avatarId)}"></div></div>
+      <div><div>${recipient.label}</div><div class="s dim">${players.length > 1 ? data.teamHint : '牌组 ' + recipient.deckCount + ' 张'}</div></div>`;
+    function cycleRecipient() {
+      if (busy || players.length < 2) return;
+      const next = players[(players.indexOf(recipient) + 1) % players.length];
+      sound('uiMove');
+      handlers.onRecipientChange(next.slot);
+    }
+    who.disabled = players.length < 2;
+    who.onclick = cycleRecipient;
+
+    const row = stage.querySelector('#rewardChoices');
+    const choices = data.choices;
+    const buttons = choices.map((choice, index) => {
+      const button = el('button', items ? 'ui5-ped' : `ui5-card ${RARITY_FRAME[choice.rarity] || 'common'}`);
+      button.type = 'button';
+      button.dataset.reward = choice.id;
+      button.dataset.rarity = choice.rarity;
+      if (items) {
+        button.style.left = `${(426 - 132 * choices.length - 22 * (choices.length - 1)) / 2 + 154 * index}px`;
+        button.style.top = '36px';
+        button.innerHTML = `<div class="glow"></div><img class="item" src="${choice.artUrl}" alt="">
+          <div class="ui5-stone base"></div><div class="ui5-paper info"><h4>${choice.name}</h4>
+          <div class="chips s">${choice.tags.map(tag => `<span class="ui5-chip">${tag}</span>`).join('')}
+          <span class="ui5-chip">${choice.rarityLabel}</span></div><div>${highlight(choice.text)}</div></div>`;
+      } else {
+        const left = (426 - (104 + 124 * (choices.length - 1))) / 2 + 124 * index;
+        for (const offset of [20, 83]) {
+          const chain = el('div', 'ui5-chain');
+          chain.style.cssText = `left:${left + offset}px;top:44px;height:12px`;
+          row.append(chain);
+        }
+        button.style.left = `${left}px`;
+        button.style.top = '54px';
+        button.innerHTML = `<div class="cost">${choice.cost}</div><div class="name">${choice.name}</div>
+          <div class="type s ${choice.type}">${choice.typeLabel}</div><div class="art"><img src="${choice.artUrl}" alt=""></div>
+          <div class="ui5-paper desc">${highlight(choice.text)}</div>
+          <div class="rar s dim">${choice.rarityLabel} · <span class="ui5-key s">${index + 1}</span></div>`;
+      }
+      button.onmouseenter = button.onfocus = () => mark(index);
+      button.onclick = () => pick(index);
+      row.append(button);
+      return button;
+    });
+
+    let selected = 0;
+    let busy = false;
+    let timer;
+    function mark(index) {
+      if (busy || !buttons[index]) return;
+      if (selected !== index) sound('uiMove');
+      selected = index;
+      buttons.forEach((button, i) => button.classList.toggle('sel', i === index));
+    }
+    function commit(id, cue, delay = 0) {
+      if (busy) return;
+      busy = true;
+      sound(cue);
+      timer = setTimeout(() => id === 'skip' ? handlers.onSkip() : handlers.onPick(id), reduceMotion() ? 0 : delay);
+    }
+    function pick(index) {
+      const button = buttons[index];
+      if (busy || !button) return;
+      if (items) {
+        buttons.forEach((other, i) => other.classList.add(i === index ? 'taken' : 'dimmed'));
+        commit(choices[index].id, 'relicTake', 340);
+      } else {
+        const hook = stage.querySelector('.ui5-hook');
+        hook.style.left = `${button.offsetLeft + 48}px`;
+        hook.classList.add('on', 'grabbing');
+        button.classList.add('hooked');
+        commit(choices[index].id, 'cardPick', 560);
+      }
+    }
+    const help = stage.querySelector('#rewardHelp');
+    const helpButton = stage.querySelector('.ui5-helpbtn');
+    help.innerHTML = data.helpLines.map(([label, line]) => `<p><b>${label}</b>　${line}</p>`).join('');
+    function toggleHelp() {
+      help.hidden = !help.hidden;
+      helpButton.setAttribute('aria-expanded', String(!help.hidden));
+    }
+    helpButton.onclick = toggleHelp;
+    const skip = stage.querySelector('#skipReward');
+    function skipCards() {
+      if (busy || !skip) return;
+      row.classList.add('skipping');
+      commit('skip', 'cardSkip', 300);
+    }
+    if (skip) {
+      skip.innerHTML = `扔进渣堆 ${data.skipGoldText} <span class="ui5-key s">S</span>`;
+      skip.onclick = skipCards;
+    }
+    stage.stopUi5 = () => clearTimeout(timer);
+    mark(0);
+    stage.onkeydownUi5 = e => {
+      if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(e.key)) return false;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (buttons.length) {
+          mark((selected + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length);
+          if (!busy) buttons[selected].focus({ preventScroll: true });
+        }
+      } else if (/^[1-4]$/.test(e.key)) pick(Number(e.key) - 1);
+      else if (e.key === 'Enter' && !e.target.closest('button')) pick(selected);
+      else if (e.key.toLowerCase() === 'h') toggleHelp();
+      else if (e.key.toLowerCase() === 's' && skip) skipCards();
+      else if (e.key === 'Tab' && !e.shiftKey && players.length > 1 && e.target === stage) cycleRecipient();
+      else return false;
+      return true;
+    };
+  }
+
+  // ---------------------------------------------------------------- 4 结算
+  function countUp(node, to, fmt, ms) {
+    ms = ms || 420;
+    const steps = 12; let s = 0;
+    const t = setInterval(() => { s++; node.textContent = fmt(Math.round(to * s / steps)); if (s >= steps) clearInterval(t); }, ms / steps);
+    return t;
+  }
+  /**
+   * 收工结算黑板，对应既有 #clearReport / #clearReportTitle / #clearReportGold。
+   * @param {HTMLElement} container
+   * @param {object} data
+   *   titleText（如 "收工清点 · 清剿守卫"）
+   *   lines: [{ label, to, fmt(v)=>string }]  不含合计行
+   *   totalLabel, totalTo, totalFmt
+   *   stampText（"清场"/"挖完"/"收工"）
+   *   crew: [{ id, name, label, share, barMaxShare }]（label 如 "甩 14 · 矿 71"）
+   *   goldTotal, goldFmt
+   * @param {object} handlers { onNext(), onDetail() }
+   * @returns {{ finishNow: Function }} 可供 Enter 直接跳完所有动画
+   */
+  function renderClearBoard(container, data, handlers) {
+    handlers = handlers || {};
+    const stage = mountStage(container, { autoResize: true });
+    disableStage(container);
+    stage.innerHTML = `
+      <img class="ui5-bg-art" src="${ART}/screens/report.png" alt="">
+      <div class="ui5-chalk ui5-board"></div>
+      <div class="ui5-stamp"></div>
+      <div class="ui5-paper ui5-crewpaper"><h3>谁出的力</h3><div class="ui5-crew-lines"></div></div>
+      <div id="clearReportGold" class="ui5-goldline"><img src="${KIT}/ico-coin.png" alt=""><span class="t ui5-gold-num">+0</span><span class="s" style="color:#c4b49a">金</span></div>
+      <div class="ui5-coin-rain"></div>
+      ${data.receipt ? `<div class="ui5-receipt s" role="status">${data.receipt}</div>` : ''}
+      <button type="button" class="ui5-btn abs ui5-next-btn" style="left:300px;top:206px;width:116px">下一段 <span class="ui5-key s">Enter</span></button>
+      <button type="button" class="ui5-tag abs s ui5-detail-tag">矿工明细 <span class="ui5-key s">Tab</span></button>
+      <div class="ui5-report-details ui5-paper s" hidden></div>`;
+    stage.querySelector('.ui5-goldline').style.cssText += ';position:absolute;left:254px;top:170px;width:162px;display:flex;align-items:center;gap:4px';
+    const board = stage.querySelector('.ui5-board');
+    board.innerHTML = `<h2 id="clearReportTitle">${data.titleText || ''}</h2><div class="ui5-board-lines"></div>`;
+    const lines = board.querySelector('.ui5-board-lines');
+    const timers = [];
+    (data.lines || []).forEach((ln, i) => {
+      const line = el('div', 'line', `<span>${ln.label}</span><span class="v">${ln.fmt(0)}</span>`);
+      lines.appendChild(line);
+      timers.push(setTimeout(() => { line.classList.add('on'); sound('tallyTick'); timers.push(countUp(line.querySelector('.v'), ln.to, ln.fmt)); }, 300 + i * 370));
+    });
+    const total = el('div', 'line total', `<span>${data.totalLabel || '本段入库'}</span><span class="v">${data.totalFmt(0)}</span>`);
+    lines.appendChild(total);
+    const n = (data.lines || []).length;
+    timers.push(setTimeout(() => {
+      total.classList.add('on');
+      timers.push(countUp(total.querySelector('.v'), data.totalTo, data.totalFmt, 700));
+      timers.push(countUp(stage.querySelector('.ui5-gold-num'), data.goldTotal, data.goldFmt || data.totalFmt, 700));
+      rain(stage);
+      if (data.totalTo > 0) sound('coinRain');
+    }, 300 + n * 370));
+    let finished = false;
+    timers.push(setTimeout(() => {
+      stage.querySelector('.ui5-stamp').classList.add('on');
+      finished = true;
+      sound('stampSlam');
+    }, 1040 + n * 370));
+    stage.querySelector('.ui5-stamp').textContent = data.stampText || '';
+
+    const clines = stage.querySelector('.ui5-crew-lines'); clines.innerHTML = '';
+    const maxShare = Math.max(1, ...(data.crew || []).map(c => c.share || 0));
+    (data.crew || []).forEach((c, i) => {
+      const l = el('div', 'ui5-cline' + (c.best ? ' best' : ''));
+      l.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><img class="mvp" src="${KIT}/ico-coin.png" alt=""><div class="nm s">${c.label}</div><div class="pct s">${c.share}%</div><div class="bar"></div>`;
+      clines.appendChild(l);
+      timers.push(setTimeout(() => { l.querySelector('.bar').style.width = `${Math.round((c.share || 0) / maxShare * 108)}px`; }, 600 + i * 200));
+    });
+
+    function rain(stageEl) {
+      const r = stageEl.querySelector('.ui5-coin-rain'); r.innerHTML = '';
+      for (let i = 0; i < 14; i++) {
+        const img = el('img'); img.src = `${KIT}/ico-coin.png`;
+        img.style.left = `${8 + Math.floor(hashNoise(i, 3) * 120)}px`;
+        img.style.top = `${120 + Math.floor(hashNoise(i, 5) * 20)}px`;
+        img.style.animationDelay = `${i * 50}ms`;
+        r.appendChild(img);
+      }
+    }
+    function stop() {
+      timers.forEach(t => { clearTimeout(t); clearInterval(t); });
+    }
+    function finishNow() {
+      stop();
+      finished = true;
+      lines.querySelectorAll('.line').forEach(l => l.classList.add('on'));
+      const vs = lines.querySelectorAll('.v'); const dataLines = data.lines || [];
+      dataLines.forEach((ln, i) => { vs[i].textContent = ln.fmt(ln.to); });
+      vs[vs.length - 1].textContent = data.totalFmt(data.totalTo);
+      stage.querySelector('.ui5-gold-num').textContent = (data.goldFmt || data.totalFmt)(data.goldTotal);
+      stage.querySelector('.ui5-stamp').classList.add('on');
+      clines.querySelectorAll('.cline, .ui5-cline').forEach((l, i) => { const c = (data.crew || [])[i]; if (c) l.querySelector('.bar').style.width = `${Math.round((c.share || 0) / maxShare * 108)}px`; });
+    }
+    const next = stage.querySelector('.ui5-next-btn');
+    next.firstChild.textContent = data.nextLabel + ' ';
+    next.disabled = Boolean(data.nextDisabled);
+    function advance() {
+      if (!finished) finishNow();
+      else if (!next.disabled) handlers.onNext?.();
+    }
+    const detail = stage.querySelector('.ui5-report-details');
+    const detailButton = stage.querySelector('.ui5-detail-tag');
+    detail.innerHTML = data.detailsHtml || '';
+    detailButton.hidden = !data.detailsHtml;
+    detailButton.setAttribute('aria-expanded', 'false');
+    function toggleDetail() {
+      detail.hidden = !detail.hidden;
+      detailButton.setAttribute('aria-expanded', String(!detail.hidden));
+    }
+    next.onclick = advance;
+    detailButton.onclick = toggleDetail;
+    stage.onkeydownUi5 = e => {
+      if (e.key === 'Enter' && (!e.target.closest('button') || e.target === next)) { advance(); return true; }
+      if (e.key === 'Tab' && !e.shiftKey && e.target === stage && !detailButton.hidden) {
+        toggleDetail();
+        detailButton.focus({ preventScroll: true });
+        return true;
+      }
+      if (e.key === 'Escape' && !detail.hidden) { toggleDetail(); return true; }
+      return false;
+    };
+    stage.stopUi5 = stop;
+    if (reduceMotion()) finishNow();
+  }
+
+  // ---------------------------------------------------------------- 5 失败/胜利
+  /**
+   * 灯灭 / 出井 石碑画面，取代既有 showOverlay(title,sub)：只需要 #overlay 本身还在、
+   * 加上 class="ui5-on"，内部的 #overlayText/#overlaySub/#overlayCrew/#overlayRestart
+   * 会被这个函数整体替换掉，不用再单独保留或赋值。
+   * @param {HTMLElement} container #overlay
+   * @param {object} data
+   *   victory: boolean
+   *   deathLine（"倒在「清剿守卫 · 石柱林」"）, deathReason（"灯油耗尽"，victory 时忽略）
+   *   chapterLine（"第 1 章 · 浅层矿洞 · 井深 -180 m"）
+   *   stats: [{ label, value }]（四格战绩）
+   *   crew: [{ id }]
+   *   unlockPct, unlockLabel
+   *   epitaph（"封井名册上又添了一行字。"）
+   *   restartLabel, restartDisabled, showCountButtons
+   */
+  function renderOverlay(container, data, handlers) {
+    handlers = handlers || {};
+    const stage = mountStage(container, { autoResize: true });
+    disableStage(container);
+    stage.innerHTML = `
+      <div class="ui5-lamp-out"><div class="halo"></div><img src="${ART}/ui/lantern.png" alt=""></div>
+      <div class="ui5-stone ui5-memorial">
+        <div id="overlayText" class="T">${data.victory ? '出 井' : '灯 灭'}</div>
+        <div class="sub">${data.chapterLine || ''}</div>
+        <div id="overlaySub" style="text-align:center">${data.victory ? '' : `${data.deathLine || ''}　<span class="red">${data.deathReason || ''}</span>`}</div>
+        <div class="grid"></div>
+        <div id="overlayCrew" class="ui5-overlay-crew"></div>
+        <div class="ui5-unlock s"></div>
+        <div class="s dim" style="text-align:center;margin-top:3px">${data.epitaph || ''}</div>
+      </div>
+      <div class="ui5-lost-actions"></div>`;
+    stage.querySelector('.ui5-lamp-out').classList.toggle('ui5-victory', !!data.victory);
+    if (data.victory) {
+      const coins = el('div', 'ui5-victory-coins');
+      for (const [x, y] of [[8, 12], [18, 5], [28, 9], [34, 19], [250, 19], [256, 8], [267, 5], [278, 12]]) {
+        const coin = el('img');
+        coin.src = `${KIT}/ico-coin.png`;
+        coin.alt = '';
+        coin.style.left = x + 'px';
+        coin.style.top = y + 'px';
+        coins.append(coin);
+      }
+      stage.querySelector('.ui5-memorial').append(coins);
+    }
+    stage.querySelector('.ui5-memorial').classList.toggle('ui5-victory', !!data.victory);
+    const grid = stage.querySelector('.grid');
+    grid.innerHTML = (data.stats || []).map(s => `<div><span>${s.label}</span><span class="amber">${s.value}</span></div>`).join('');
+    stage.querySelector('.ui5-overlay-crew').innerHTML = (data.crew || []).map(c => `<div class="face"><div style="${avatarStyle(c.id)}"></div></div>`).join('');
+    const unlock = stage.querySelector('.ui5-unlock');
+    unlock.innerHTML = `<div style="display:flex;justify-content:space-between"><span>${data.unlockLabel || ''}</span><span class="amber ui5-unlock-pct">0%</span></div><div class="track"><div class="fill ui5-unlock-fill"></div></div>`;
+    const actions = stage.querySelector('.ui5-lost-actions');
+    actions.innerHTML = `<button id="overlayRestart" type="button" class="ui5-btn ui5-restart-btn">${data.restartLabel || (data.victory ? '再下一次井' : '再下一次井')} <span class="ui5-key s">Enter</span></button>
+      <button type="button" class="ui5-btn ui5-back-btn">回井口 <span class="ui5-key s">Esc</span></button>`;
+    const restartBtn = stage.querySelector('.ui5-restart-btn');
+    restartBtn.disabled = !!data.restartDisabled;
+    restartBtn.onclick = () => !data.restartDisabled && handlers.onRestart && handlers.onRestart();
+    stage.querySelector('.ui5-back-btn').onclick = () => handlers.onBack?.();
+    if (data.showCountButtons) {
+      const counts = el('div', 'ui5-restart-counts s');
+      for (const count of [1, 2, 3, 4]) {
+        const button = el('button', 'ui5-btn', `${count} 人`);
+        button.type = 'button';
+        button.dataset.overlayCount = count;
+        button.onclick = () => handlers.onRestart(count);
+        counts.append(button);
+      }
+      actions.after(counts);
+    }
+    const counts = stage.querySelector('.ui5-restart-counts');
+
+    const timers = [];
+    let finished = false;
+    function stop() { timers.forEach(t => { clearTimeout(t); clearInterval(t); }); }
+    function revealActions() {
+      finished = true;
+      actions.classList.add('on');
+      actions.inert = false;
+      if (counts) counts.hidden = false;
+    }
+    function play() {
+      stage.querySelector('.ui5-memorial').classList.remove('on');
+      actions.classList.remove('on');
+      actions.inert = true;
+      if (counts) counts.hidden = true;
+      stage.querySelector('.ui5-unlock-fill').style.width = '0';
+      stage.querySelector('.ui5-unlock-pct').textContent = '0%';
+      const lamp = stage.querySelector('.ui5-lamp-out'); lamp.style.display = 'block';
+      timers.push(setTimeout(() => { lamp.style.display = 'none'; stage.querySelector('.ui5-memorial').classList.add('on'); if (!data.victory) sound('lampOut'); }, 1700));
+      timers.push(setTimeout(() => {
+        stage.querySelector('.ui5-unlock-fill').style.width = `${data.unlockPct || 0}%`;
+        timers.push(countUp(stage.querySelector('.ui5-unlock-pct'), data.unlockPct || 0, v => `${v}%`, 800));
+      }, 2300));
+      timers.push(setTimeout(revealActions, 2600));
+    }
+    function finishNow() {
+      stop();
+      stage.querySelector('.ui5-lamp-out').style.display = 'none';
+      stage.querySelector('.ui5-memorial').classList.add('on');
+      stage.querySelector('.ui5-unlock-fill').style.width = `${data.unlockPct || 0}%`;
+      stage.querySelector('.ui5-unlock-pct').textContent = `${data.unlockPct || 0}%`;
+      revealActions();
+    }
+    play();
+    if (reduceMotion()) finishNow();
+    stage.onkeydownUi5 = e => {
+      if (e.key === 'Escape') { handlers.onBack?.(); return true; }
+      if (e.key !== 'Enter' || e.target.closest('button')) return false;
+      if (!finished) finishNow();
+      else if (!restartBtn.disabled) restartBtn.click();
+      return true;
+    };
+    stage.stopUi5 = stop;
+    return restartBtn;
+  }
+
+  // ---------------------------------------------------------------- 6 设置
+  function renderSettingsPanel(container, state, handlers) {
+    const stage = mountStage(container, { autoResize: true });
+    if (!stage.querySelector('.ui5-tabs')) {
+      stage.innerHTML = `
+        <img class="ui5-bg-art" src="${ART}/screens/menu.png" alt=""><div class="ui5-shade"></div>
+        <div class="ui5-tabs"></div><div class="ui5-plank ui5-setbox"></div>
+        <button type="button" class="ui5-btn ui5-settings-back">返回 <span class="ui5-key s">Esc</span></button>
+        <div class="ui5-foot s">${keys('[↑][↓] 选一项　[←][→] 调整　[Q] / [E] 换页　[Esc] 返回')}</div>`;
+      stage.querySelector('.ui5-settings-back').onclick = handlers.onClose;
+    }
+    const names = Object.keys(state.tabs);
+    const active = names.indexOf(state.currentTab);
+    const rows = state.tabs[state.currentTab];
+    const box = stage.querySelector('.ui5-setbox');
+
+    function changeTab(index, focus = true) {
+      if (names[index] === state.currentTab) return;
+      state.currentTab = names[index];
+      state.focusRow = 0;
+      sound('uiMove');
+      renderSettingsPanel(container, state, handlers);
+      if (focus) stage.focus({ preventScroll: true });
+    }
+    stage.querySelector('.ui5-tabs').replaceChildren(...names.map((name, index) => {
+      const tab = el('button', 'ui5-tag' + (index === active ? ' on' : ''), name);
+      tab.type = 'button';
+      tab.setAttribute('aria-pressed', String(index === active));
+      tab.onclick = () => changeTab(index);
+      return tab;
+    }));
+
+    function highlightRow(index) {
+      state.focusRow = index;
+      box.querySelectorAll('.ui5-srow').forEach((row, i) => row.classList.toggle('focus', i === index));
+    }
+    const controls = [];
+    box.replaceChildren(...rows.map(([label, kind, value], index) => {
+      const row = el('div', 'ui5-srow');
+      row.append(el('div', 'lab', label));
+      const control = el('div', 'ctl');
+      if (kind === 'slider') {
+        const rail = el('button', 'ui5-rail', `<span class="fill" style="width:${value * 1.2}px"></span><span class="knob" style="left:${value * 1.14}px"></span>`);
+        rail.type = 'button';
+        rail.setAttribute('role', 'slider');
+        rail.setAttribute('aria-label', label);
+        rail.setAttribute('aria-valuemin', '0');
+        rail.setAttribute('aria-valuemax', '100');
+        rail.setAttribute('aria-valuenow', value);
+        rail.onclick = e => {
+          if (!e.detail) return;
+          const rect = rail.getBoundingClientRect();
+          handlers.onChange(state.currentTab, index, Math.round((e.clientX - rect.x) / rect.width * 20) * 5);
+        };
+        controls[index] = rail;
+        control.append(rail, el('div', 'ui5-readout', `${value}`));
+      } else if (kind === 'lever') {
+        const lever = el('button', 'ui5-lever' + (value ? ' on' : ''));
+        lever.type = 'button';
+        lever.setAttribute('aria-label', label);
+        lever.setAttribute('aria-pressed', String(value));
+        lever.onclick = () => handlers.onChange(state.currentTab, index, !value);
+        controls[index] = lever;
+        control.append(el('span', value ? 's green' : 's dim', value ? '开' : '关'), lever);
+      } else {
+        control.append(...value.map(key => el('span', 'ui5-key s', key)));
+      }
+      row.onpointerenter = () => highlightRow(index);
+      row.addEventListener('focusin', () => highlightRow(index));
+      row.append(control);
+      return row;
+    }));
+    highlightRow(state.focusRow);
+
+    stage.onkeydownUi5 = e => {
+      const row = rows[state.focusRow];
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        highlightRow((state.focusRow + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length);
+        (controls[state.focusRow] ?? stage).focus({ preventScroll: true });
+        sound('uiMove');
+      } else if (['q', 'e'].includes(e.key.toLowerCase())) {
+        changeTab((active + (e.key.toLowerCase() === 'e' ? 1 : names.length - 1)) % names.length);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const direction = e.key === 'ArrowRight' ? 1 : -1;
+        if (row[1] === 'slider') handlers.onChange(state.currentTab, state.focusRow, row[2] + direction * 5);
+        if (row[1] === 'lever') handlers.onChange(state.currentTab, state.focusRow, direction > 0);
+      } else return false;
+      return true;
+    };
+  }
+
+  // ---------------------------------------------------------------- 7 战斗 HUD
+  function renderHudTop(container, data) {
+    const parts = [data.room, data.timer, data.lowTime, data.objective, data.gold, data.alive, data.crew];
+    const key = JSON.stringify(parts);
+    if (container.ui5Key === key) return;
+    container.ui5Key = key;
+    const lamps = container.querySelector('.ui5-lamps');
+    lamps.replaceChildren(...data.crew.map(c => {
+      const box = el('div', 'ui5-lampbox');
+      box.setAttribute('aria-label', `${c.name} 灯油 ${c.oilCurrent}/${c.oilMax}`);
+      box.innerHTML = `<img src="${KIT}/ico-oil.png" alt=""><span class="s">${c.id}</span><span class="s ui5-oil-number">${c.oilCurrent}</span>`;
+      const bar = el('div', 'oilbar');
+      const filled = Math.round(c.oilCurrent / c.oilMax * 10);
+      for (let i = 0; i < 10; i++) bar.appendChild(el('i', i < filled ? 'on' : ''));
+      box.appendChild(bar);
+      return box;
+    }));
+    container.querySelector('#hudMode').textContent = data.room;
+    container.querySelector('#hudOil').textContent = data.timer;
+    container.querySelector('#hudOil').classList.toggle('danger', data.lowTime);
+    container.querySelector('#hudWave').textContent = data.objective;
+    container.querySelector('#hudGold').textContent = data.gold;
+    container.querySelector('#hudAlive').textContent = data.alive;
+  }
+
+  // ---------------------------------------------------------------- 8 商店 / 营火 / 神殿 / 暂停 / 顶栏
+  function renderPager(options, selected, label, onChange) {
+    const pager = el('div', 'ui5-pixel-select');
+    pager.innerHTML = '<button type="button" class="arrow lt" aria-label="上一项">◀</button><span class="val" aria-live="polite"></span><button type="button" class="arrow rt" aria-label="下一项">▶</button>';
+    pager.setAttribute('role', 'group');
+    pager.setAttribute('aria-label', label);
+    let index = Math.max(0, options.findIndex(option => option.id === selected));
+    const value = pager.querySelector('.val');
+    function step(delta) {
+      index = (index + delta + options.length) % options.length;
+      value.textContent = options[index].label;
+      sound('uiMove');
+      onChange(options[index].id);
+    }
+    value.textContent = options[index]?.label ?? '';
+    for (const [direction, button] of [[-1, pager.firstElementChild], [1, pager.lastElementChild]]) {
+      button.disabled = options.length < 2;
+      button.onclick = () => step(direction);
+    }
+    pager.onkeydown = e => {
+      if (options.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      step(e.key === 'ArrowLeft' ? -1 : 1);
+    };
+    return pager;
+  }
+
+  function addRoomRecipients(stage, data, handlers) {
+    if (!data.recipients?.length) return;
+    const pager = renderPager(data.recipients, data.recipientSlot, '选择矿工', handlers.onRecipientChange);
+    pager.classList.add('ui5-room-recipients');
+    stage.append(pager);
+  }
+
+  function finishRoomStage(stage) {
+    stage.onkeydownUi5 = e => {
+      if (e.defaultPrevented || !e.target.closest('.ui5-stage')) return false;
+      const buttons = [...stage.querySelectorAll('button:not(:disabled)')].filter(button => !button.closest('[hidden]'));
+      if (!buttons.length) return false;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const current = buttons.indexOf(document.activeElement);
+        const index = current < 0 ? 0 : (current + (e.key === 'ArrowUp' ? buttons.length - 1 : 1)) % buttons.length;
+        buttons[index].focus({ preventScroll: true });
+        sound('uiMove');
+        return true;
+      }
+      return false;
+    };
+  }
+
+  /**
+   * 商店柜台，接管一个独立容器（见文件底部合并说明：gpt 要新加一个空的 #roomScene 作为
+   * #chapterActions 的同级节点塞进 #chapter 里，开商店时给它 class="ui5-on" 并调这个函数）。
+   * @param {HTMLElement} container #roomScene
+   * @param {object} data
+   *   recipientLabel（当前橱窗归属的矿工名字，多人在线时商店各人一份）
+   *   notice（操作提示一行字，如"已购买"，没有就传空字符串）
+   *   cards: [{ id, name, rarity, rarityLabel, cost, text, sold, afford }]
+   *   items: [{ id, name, cost, text, sold, afford, artUrl }]
+   *   remove: null | { select: <HTMLSelectElement>, price, disabled, hint }
+   *     碎牌机：select 是游戏原来建好的真实 <select>（选项/change 监听不用改），本函数只负责
+   *     把它整形成翻页块塞进展台；price/disabled/hint 由 shopAction 那边算好传入，select 的
+   *     change 触发后要重新整屏调一次 renderShopCounter() 刷出新的 price/disabled/hint。
+   * @param {object} handlers { onBuyCard(id), onBuyItem(id), onRemoveConfirm(), onLeave() }
+   */
+  function renderShopCounter(container, data, handlers) {
+    handlers = handlers || {};
+    const stage = mountStage(container, { autoResize: true });
+    stage.innerHTML = `
+      <img class="ui5-bg-art" src="${ART}/screens/route.png" alt="" style="filter:brightness(.4) saturate(.7)">
+      <div class="ui5-plank ui5-shop-counter">
+        <div class="ui5-shop-head"><span>矿工杂货铺</span><span class="s dim">${data.recipientLabel || ''}</span></div>
+        <div class="ui5-shop-row cards"></div>
+        <div class="ui5-shop-row items"></div>
+      </div>
+      <div class="ui5-shop-remove"><div class="s">送去碎牌机</div><div class="slot"></div><div class="s dim hint"></div></div>
+      <div class="ui5-paper ui5-shop-notice s"></div>
+      <button type="button" class="ui5-btn abs ui5-shop-leave">离开柜台</button>
+      <div class="ui5-hintbar s">${keys('[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
+    addRoomRecipients(stage, data, handlers);
+    const cardsRow = stage.querySelector('.ui5-shop-row.cards');
+    (data.cards || []).forEach(c => {
+      const frame = RARITY_FRAME[c.rarity] || 'common';
+      const card = el('button', `ui5-card small ${frame}${c.sold ? ' sold' : ''}${c.afford === false ? ' poor' : ''}`);
+      card.type = 'button';
+      card.disabled = c.sold || c.afford === false;
+      card.dataset.action = c.id;
+      card.innerHTML = `<div class="name">${c.name}<span class="s">${c.sale ? ' · 半价' : ''}</span></div>
+        <div class="ui5-paper desc"><img src="${c.artUrl}" alt="">${c.energy} 矿能 · ${highlight(c.text)}</div>
+        <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${c.cost}</div>
+        ${c.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
+      if (!c.sold && c.afford !== false) card.onclick = () => handlers.onBuyCard && handlers.onBuyCard(c.id);
+      cardsRow.appendChild(card);
+    });
+    const itemsRow = stage.querySelector('.ui5-shop-row.items');
+    (data.items || []).forEach(it => {
+      // 3.3 展台的缩小版：石台上摆道具，价格挂在吊牌上，一排并列摆进柜台
+      const p = el('button', `ui5-shop-item${it.sold ? ' taken' : ''}${it.afford === false ? ' poor' : ''}`);
+      p.type = 'button';
+      p.disabled = it.sold || it.afford === false;
+      p.dataset.action = it.id;
+      p.innerHTML = `<div class="ped"><img class="icon" src="${it.artUrl}" alt=""><div class="ui5-stone base"></div></div>
+        <div class="info"><div class="name">${it.name}</div><div class="desc s">${highlight(it.text)}</div></div>
+        <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}</div>
+        ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
+      if (!it.sold && it.afford !== false) p.onclick = () => handlers.onBuyItem && handlers.onBuyItem(it.id);
+      itemsRow.appendChild(p);
+    });
+    const removeBox = stage.querySelector('.ui5-shop-remove');
+    if (data.remove?.options.length) {
+      let picked = data.remove.options[0].id;
+      removeBox.querySelector('.slot').append(renderPager(data.remove.options, picked, '碎牌机', id => { picked = id; }));
+      removeBox.querySelector('.hint').textContent = `花费 ${data.remove.price} 金`;
+      const btn = el('button', 'ui5-btn small', '确认拆卡');
+      btn.type = 'button';
+      btn.disabled = data.remove.disabled;
+      btn.onclick = () => handlers.onRemoveConfirm(picked);
+      removeBox.append(btn);
+    } else if (data.removeUsed) {
+      removeBox.textContent = '碎牌机 · 本房已用';
+    } else {
+      removeBox.hidden = true;
+    }
+    const notice = stage.querySelector('.ui5-shop-notice');
+    notice.textContent = data.notice || '';
+    notice.hidden = !data.notice;
+    const leave = stage.querySelector('.ui5-shop-leave');
+    leave.disabled = data.leaveDisabled;
+    leave.textContent = data.leaveDisabled ? '等待房主' : '离开柜台';
+    leave.onclick = handlers.onLeave;
+    finishRoomStage(stage);
+  }
+
+  // 营火：石圈、交叉的木柴、三层火舌和火星，逐帧硬切（每帧 140ms，减少动态时只画一帧）
+  function drawCampfire(canvas) {
+    const g = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height, cx = W >> 1, ground = H - 12;
+    let frame = 0;
+    function paint() {
+      g.clearRect(0, 0, W, H);
+      // 地上的暖光：三圈硬边椭圆
+      for (const [rx, ry, color] of [[31, 9, '#2a1a1a'], [24, 7, '#3d2218'], [16, 5, '#5a2e1a']]) {
+        g.fillStyle = color;
+        for (let y = -ry; y <= ry; y++) {
+          const half = Math.round(rx * Math.sqrt(1 - (y * y) / (ry * ry)));
+          g.fillRect(cx - half, ground + 4 + y, half * 2, 1);
+        }
+      }
+      // 木柴：两根交叉的原木
+      for (const dir of [-1, 1]) {
+        for (let i = 0; i < 18; i++) {
+          const x = cx - dir * 9 + dir * i, y = ground + 4 - Math.round(i / 3);
+          g.fillStyle = '#4a2c1c'; g.fillRect(x, y - 1, 2, 3);
+          g.fillStyle = i % 5 ? '#7a4a2c' : '#9a6238'; g.fillRect(x, y - 1, 2, 1);
+        }
+        g.fillStyle = '#c8a070'; g.fillRect(cx - dir * 9 - (dir > 0 ? 1 : 0), ground + 3, 1, 2);
+      }
+      // 火舌：每列高度随帧抖动，外红、中橙、芯黄
+      const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+      for (let dx = -8; dx <= 8; dx++) {
+        const env = 26 - Math.abs(dx) * 2.6;
+        const h = Math.max(2, Math.round(env * (0.7 + 0.4 * hash(dx, frame))));
+        for (let y = 0; y < h; y++) {
+          const t = y / h;
+          const core = Math.abs(dx) <= 3 && t < 0.55, mid = Math.abs(dx) <= 6 && t < 0.8;
+          g.fillStyle = core ? '#ffe9a3' : mid ? '#f2a84a' : '#c8433a';
+          if (t > 0.85 && (dx + y + frame) % 2) continue;
+          g.fillRect(cx + dx, ground + 1 - y, 1, 1);
+        }
+      }
+      // 火星
+      for (let i = 0; i < 4; i++) {
+        const life = (frame + i * 5) % 14;
+        const x = cx + Math.round((hash(i, Math.floor((frame + i * 5) / 14)) - 0.5) * 18);
+        g.fillStyle = life < 7 ? '#ffd98a' : '#c27a45';
+        g.fillRect(x, ground - 24 - life * 2, 1, 1);
+      }
+      // 石圈
+      for (const [x, y, w] of [[-14, 6, 4], [-9, 8, 5], [-3, 9, 5], [3, 9, 5], [9, 8, 5], [14, 6, 4]]) {
+        g.fillStyle = '#2b3040'; g.fillRect(cx + x - (w >> 1), ground + y - 1, w, 3);
+        g.fillStyle = '#6c6878'; g.fillRect(cx + x - (w >> 1), ground + y - 1, w, 1);
+      }
+      frame++;
+    }
+    paint();
+    if (reduceMotion()) return null;
+    // 房间被重画或藏起来后画布就不在可见树里了，自己停下
+    const timer = setInterval(() => (canvas.isConnected && canvas.offsetParent ? paint() : clearInterval(timer)), 140);
+    return () => clearInterval(timer);
+  }
+
+  function renderCampfire(container, data, handlers) {
+    const stage = mountStage(container, { autoResize: true });
+    stage.innerHTML = `
+      <img class="ui5-bg-art" src="${ART}/screens/route.png" alt="" style="filter:brightness(.3) saturate(.8)">
+      <canvas class="ui5-fire" width="64" height="64" aria-hidden="true"></canvas>
+      <div class="ui5-chain" style="left:60px;top:0;height:90px"></div><div class="ui5-chain" style="left:131px;top:0;height:90px"></div>
+      <div class="ui5-chain" style="left:294px;top:0;height:90px"></div><div class="ui5-chain" style="left:365px;top:0;height:90px"></div>
+      <button type="button" class="ui5-camp-sign rest"><span class="t"><img src="${KIT}/ico-oil.png" alt="">回灯油</span><span class="s">${data.restLabel}</span></button>
+      <button type="button" class="ui5-camp-sign smith"><span class="t"><img src="${KIT}/ico-card.png" alt="">锻一张牌</span><span class="s">永久升级一张牌</span></button>
+      <div class="ui5-hintbar s">${keys('[↑][↓] 选木牌　[Enter] 确定　[Esc] 收起锻炉')}</div>
+      <div class="ui5-plank ui5-forge" hidden>
+        <div class="ui5-forge-options" role="group" aria-label="选要锻造的牌"></div>
+        <div class="ui5-smith-compare"></div>
+      </div>
+      <div class="ui5-paper ui5-camp-notice s" ${data.notice ? '' : 'hidden'}>${data.notice}</div>`;
+    stage.stopUi5?.();
+    stage.stopUi5 = drawCampfire(stage.querySelector('.ui5-fire'));
+    const rest = stage.querySelector('.rest');
+    const smith = stage.querySelector('.smith');
+    const forge = stage.querySelector('.ui5-forge');
+    const compare = stage.querySelector('.ui5-smith-compare');
+    rest.disabled = data.restDisabled;
+    rest.onclick = handlers.onRest;
+    smith.disabled = !data.smith.length;
+    function choose(card) {
+      compare.innerHTML = `<div class="ui5-paper before"><h4>${card.name}</h4><div>${highlight(card.beforeText)}</div></div>
+        <div class="arrow">⇒</div><div class="ui5-paper after"><h4>${card.name}+</h4><div>${highlight(card.afterText)}</div></div>
+        <button type="button" class="ui5-btn confirm">锻造 <span class="ui5-key s">Enter</span></button>`;
+      const button = compare.querySelector('button');
+      button.dataset.action = card.id;
+      button.onclick = () => handlers.onSmithConfirm(card.id);
+      for (const option of forge.querySelectorAll('[data-smith]')) option.setAttribute('aria-pressed', String(option.dataset.smith === card.id));
+    }
+    const options = stage.querySelector('.ui5-forge-options');
+    for (const card of data.smith) {
+      const button = el('button', 'ui5-btn s', card.label);
+      button.type = 'button';
+      button.dataset.smith = card.id;
+      button.onclick = () => choose(card);
+      options.append(button);
+    }
+    smith.onclick = () => {
+      forge.hidden = !forge.hidden;
+      if (!forge.hidden) {
+        choose(data.smith[0]);
+        options.firstElementChild.focus();
+      }
+    };
+    finishRoomStage(stage);
+    const handle = stage.onkeydownUi5;
+    stage.onkeydownUi5 = e => {
+      if (e.key === 'Escape' && !forge.hidden) {
+        forge.hidden = true;
+        smith.focus();
+        return true;
+      }
+      return handle(e);
+    };
+  }
+
+  function renderShrineAltar(container, data, handlers) {
+    const stage = mountStage(container, { autoResize: true });
+    stage.innerHTML = `
+      <img class="ui5-bg-art" src="${ART}/screens/route.png" alt="" style="filter:brightness(.25) saturate(.5) hue-rotate(260deg)">
+      <img class="ui5-shrine-lamp" src="${ART}/ui/lantern.png" alt="">
+      <div class="ui5-stone ui5-shrine-tablet"><div class="s dim lampmax"></div></div>
+      <div class="ui5-shop-row deals"></div>
+      <button type="button" class="ui5-btn abs ui5-shrine-leave">放弃交易</button>
+      <div class="ui5-hintbar s">${keys('[↑][↓] 选交易　[Enter] 献上灯油上限')}</div>`;
+    addRoomRecipients(stage, data, handlers);
+    stage.querySelector('.lampmax').textContent = data.lampMaxText;
+    const row = stage.querySelector('.ui5-shop-row.deals');
+    for (const deal of data.deals) {
+      const button = el('button', 'ui5-shop-item');
+      button.type = 'button';
+      button.dataset.action = deal.id;
+      button.disabled = deal.disabled;
+      button.innerHTML = `<img class="icon" src="${deal.artUrl}" alt="">
+        <div class="info"><div class="name">${deal.name}</div><div class="desc">${highlight(deal.text)}</div></div>
+        <div class="ui5-tag price red">${deal.costText}</div>`;
+      button.onclick = () => handlers.onPick(deal.id);
+      row.append(button);
+    }
+    const leave = stage.querySelector('.ui5-shrine-leave');
+    leave.hidden = data.deals.length === 0;
+    leave.onclick = handlers.onLeave;
+    finishRoomStage(stage);
+  }
+
+  /**
+   * 暂停弹窗，对应真实的 <dialog id="pauseOverlay">。给它加 class="ui5-on" 即可整屏接管，
+   * 只要调一次这个函数即可（不是每帧都调）；#pauseSnapshot 这个 canvas 不用重新画，本函数会把
+   * 它挪进木框里（是移动 DOM 节点不是复制，canvas 原来的内容和后续更新都还在同一节点上生效）。
+   * @param {HTMLElement} container #pauseOverlay
+   * @param {object} data { online, subText }
+   * @param {HTMLCanvasElement|null} snapshotCanvas 真实 #pauseSnapshot
+   * @param {object} handlers { onResume(), onSettings(), onReturnHarbor() }
+   */
+  function renderPauseOverlay(container, data, snapshotCanvas, handlers) {
+    handlers = handlers || {};
+    const stage = mountStage(container, { autoResize: true });
+    if (!stage.querySelector('.ui5-pause-wrap')) {
+      stage.innerHTML = `<div class="ui5-pause-wrap">
+        <div class="ui5-pause-panel">
+          <div id="pauseTitle" class="ui5-pause-title">暂停</div>
+          <div class="ui5-pause-body">
+            <div class="ui5-pause-left">
+              <button id="pauseResume" type="button" class="ui5-btn resume">继续</button>
+              <button type="button" class="ui5-btn settings">设置</button>
+              <button id="pauseQuit" type="button" class="ui5-btn harbor">回井口</button>
+              <div class="s dim sub"></div>
+            </div>
+            <div class="ui5-pause-snapframe"></div>
+          </div>
+        </div>
+      </div>`;
+      container.querySelector('.resume').onclick = () => handlers.onResume && handlers.onResume();
+      container.querySelector('.settings').onclick = () => handlers.onSettings && handlers.onSettings();
+      container.querySelector('.harbor').onclick = () => handlers.onReturnHarbor && handlers.onReturnHarbor();
+    }
+    stage.querySelector('#pauseTitle').textContent = data.title;
+    finishRoomStage(stage);
+    const sub = stage.querySelector('.sub');
+    sub.textContent = data.online ? (data.subText || '') : '';
+    sub.style.display = data.online ? '' : 'none';
+    const frame = container.querySelector('.ui5-pause-snapframe');
+    if (snapshotCanvas && snapshotCanvas.parentElement !== frame) frame.appendChild(snapshotCanvas);
+    frame.style.display = snapshotCanvas ? '' : 'none';
+  }
+
+  function wireTopbarControls(roomCodeInput, onlineCount) {
+    const wrap = el('div', 'ui5-roomcode-wrap');
+    const cells = el('div', 'ui5-roomcode-cells');
+    for (let i = 0; i < roomCodeInput.maxLength; i++) cells.appendChild(el('span', 'cell'));
+    cells.setAttribute('aria-hidden', 'true');
+    roomCodeInput.before(wrap);
+    wrap.append(cells, roomCodeInput);
+    roomCodeInput.classList.add('ui5-roomcode-input');
+    function sync() {
+      const value = roomCodeInput.value.toUpperCase();
+      [...cells.children].forEach((cell, i) => { cell.textContent = value[i] || '·'; });
+    }
+    roomCodeInput.addEventListener('input', sync);
+    sync();
+    const counts = [2, 3, 4].map(id => ({ id, label: `${id} 人` }));
+    onlineCount.after(renderPager(counts, Number(onlineCount.value), '联机人数', id => { onlineCount.value = String(id); }));
+  }
+
+  // ---------------------------------------------------------------- 统一键盘转发
+  /**
+   * 把一个 keydown 事件转给当前 mountStage() 建立的某个 stage 的 onkeydownUi5 处理器。
+   * gpt 合并时在既有的全局 keydown 监听里，为当前显示的屏幕调用一次即可：
+   *   MinerUIv5.dispatchKey(document.getElementById('routeMap'), e)
+   */
+  function dispatchKey(container, e) {
+    const stage = container && container.querySelector(':scope > .ui5-stage');
+    return !e.defaultPrevented && stage?.onkeydownUi5?.(e) === true;
+  }
+
+  global.MinerUIv5 = {
+    disableStage,
+    renderPager,
+    mountStage,
+    dispatchKey,
+    renderRouteMap,
+    renderCardChoices,
+    renderClearBoard,
+    renderOverlay,
+    renderSettingsPanel,
+    renderHudTop,
+    highlight,
+    paletteForStage,
+    PAL_STAGE_1: DEFAULT_PAL,
+    PAL_STAGE_2,
+    PAL_STAGE_3,
+    renderShopCounter,
+    renderCampfire,
+    renderShrineAltar,
+    renderPauseOverlay,
+    wireTopbarControls,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

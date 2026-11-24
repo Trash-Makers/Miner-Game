@@ -1,0 +1,436 @@
+/* Adapters from the live game and room protocol to the pixel scenes. */
+(() => {
+  'use strict';
+
+  const UI = window.MinerUIv5;
+  const kit = name => `ui-v5/kit/ico-${name}.png`;
+  const equipment = id => `miner-final-art-v1/equipment/${id}.png`;
+  const classArt = { ledger: 'ec_c1', hammer: 'dm_c2', scout: 'hw_c1', keeper: 'sv_c1' };
+  const familyArt = { blast: 'dm_c2', arc: 'dm_r1', ember: 'my_2', heavy: 'dm_c1', greed: 'ec_c1', lamp: 'sv_c1', swift: 'hw_c1' };
+  const sharedCardArt = { attack: 'dm_c1', skill: 'sk_c1', power: 'sk_r1', curse: 'my_5' };
+  const roomDescriptions = {
+    mine: '钩回指定数量的矿石。',
+    hunt: '沿出怪口清剿守卫。',
+    timed: '在倒计时内凑足矿金。',
+    elite: '迎战精英和它的守卫。',
+    camp: '补灯油或锻造一张牌。',
+    shop: '买牌、换装备或拆牌。',
+    shrine: '用灯油上限换装备。',
+    reliquary: '把专属展台钩回来。',
+    boss: '击退本章的矿井守卫。',
+  };
+  const roomRewards = {
+    growth: '卡牌 · 团队道具', elite: '卡牌 · 装备', boss: '遗物 · 稀有卡牌',
+    shrine: '可交易装备', reliquary: '专属装备或金币', camp: '灯油或牌组升级', shop: '可购买商品',
+  };
+  const cardKinds = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒' };
+  const nodeIcon = node => kit(node.type === 'boss' ? 'skull' : node.growthMode ?? node.type);
+  const miners = () => getOccupiedPlayers();
+  const isLeader = () => !online || online.canLead();
+  const el = id => document.getElementById(id);
+  const focus = element => element?.focus({ preventScroll: true });
+  const focusStage = panel => focus(panel.querySelector(':scope > .ui5-stage'));
+  const depth = (stage, row) => 40 + (stage * 8 + Math.max(0, row)) * 45;
+  const money = value => `${value >= 0 ? '+' : '−'}${Math.abs(value)}`;
+  const action = (id, local) => online ? online.send({ type: 'action', id }) : local(id);
+  const members = (players, label) => players.length > 1 ? players.map(p => ({ id: p.slot, label: `${p.id} ${label}` })) : [];
+
+  function cardView(id, upgraded = false) {
+    const card = cardData(id, upgraded);
+    return {
+      id, name: card.name, rarity: card.rarity, rarityLabel: CARD_RARITIES[card.rarity],
+      cost: card.cost, type: card.type, typeLabel: cardKinds[card.type], text: card.text,
+      artUrl: equipment(familyArt[card.tags?.[0]] ?? classArt[card.char] ?? sharedCardArt[card.type]),
+    };
+  }
+
+  function itemView(id) {
+    const item = ITEMS[id];
+    const direct = /^(my_[1-6]|cs_[1-5]|oil_tonic)$/.test(id);
+    return {
+      id, name: item.name, rarity: item.rarity, rarityLabel: RARITY_LABELS[item.rarity],
+      tags: item.tags.map(tag => FAMILIES[tag].name), text: item.text,
+      artUrl: equipment(direct ? id : familyArt[item.tags[0]] ?? 'forge'),
+    };
+  }
+
+  function renderRoute() {
+    const panel = el('routeMap');
+    const path = chapterPath();
+    const available = availableNodes();
+    const crew = miners().map(p => ({ id: p.character, name: `${p.id} ${p.role}`, oilCurrent: Math.ceil(p.oil), oilMax: p.maxOil }));
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, path, crew, isLeader(), miners().map(p => [p.oil, p.downed, p.mods.roomHeal, p.mods.teamBranchOilReduce])]);
+    if (panel.ui5Key === key) return;
+    panel.ui5Key = key;
+    const active = document.activeElement?.dataset.node;
+    UI.renderRouteMap(panel, {
+      route: chapter.route, layout: RouteV5.layout(chapter.route, { width: 220, top: 44, seed: chapter.runSeed }),
+      path, available, reachable: RouteV5.reachable(chapter.route, path),
+      pal: UI.paletteForStage(chapter.stage), bossRow: RouteV5.ROWS - 1, sel: Math.max(0, available.indexOf(active)), crew,
+      canEnter: isLeader(), depthOfRow: row => depth(chapter.stage, row),
+      chapterLabel: `<div class="s">第 ${chapter.stage + 1} 章 · 井深 ${depth(chapter.stage, 0)}~${depth(chapter.stage, RouteV5.ROWS - 1)} m</div><div>${STAGES[chapter.stage].name}</div>`,
+      legend: ['mine', 'timed', 'hunt', 'elite', 'camp', 'shop', 'shrine', 'reliquary'].map(id => ({
+        icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室' })[id],
+      })),
+      getNodeView(node) {
+        const charges = entryCharges(node);
+        const uniform = charges.length > 0 && charges.every(({ oil }) => oil === charges[0].oil);
+        const oilCost = uniform ? (charges[0].oil ? `每人扣 ${charges[0].oil} 油` : '') :
+          charges.map(({ player, oil }) => `${player.id} −${oil}`).join(' ') + ' 油';
+        const { archetypeName, modifierName } = node.preview ?? {};
+        return {
+          name: nodeName(node), desc: roomDescriptions[node.growthMode ?? node.type], icon: nodeIcon(node),
+          depthLabel: depth(chapter.stage, node.depth), oilCost,
+          lowOilNames: charges.filter(({ player, oil }) => player.oil <= oil).map(({ player }) => player.id),
+          previewHtml: [['地形', archetypeName, ''], ['词缀', modifierName, ' bad']].filter(([, value]) => value)
+            .map(([label, value, tone]) => `<div class="row s ui5-preview"><span>${label}</span><b class="${tone}">${value}</b></div>`).join(''),
+          rewardText: roomRewards[node.type],
+        };
+      },
+    }, {
+      onEnter(id) {
+        if (!isLeader() || !availableNodes().includes(id)) return;
+        window.minerAudio?.playUI('nodeDescend');
+        if (online) online.send({ type: 'node', id });
+        else enterNode(chapter.route.find(node => node.id === id));
+      },
+    });
+    if (active) focus(panel.querySelector(`[data-node="${active}"]`));
+  }
+
+  function receiptText() {
+    const receipt = chapter.rewardReceipt;
+    if (!receipt || (online && online.slot !== receipt.slot)) return '';
+    const name = slots[receipt.slot].player.id;
+    if (receipt.kind === 'card') return `${name} 将「${CARDS[receipt.id].name}」加入牌组 · ${receipt.count} 张`;
+    if (receipt.kind === 'item') return `${name} 收下「${ITEMS[receipt.id].name}」`;
+    return `${name} 跳过选牌 · +${receipt.gold} 金`;
+  }
+
+  function renderReward(reward) {
+    const panel = el('clearReward');
+    const players = miners().filter(p => online ? p.slot === online.slot : chapter.personalRewards[p.slot]);
+    const p = players.find(p => p.slot === chapter.rewardRecipient) ?? players[0];
+    if (!p) return;
+    const items = reward.items.length > 0;
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current.id, p.slot, reward, players.map(player => player.slot)]);
+    if (panel.ui5Key === key) return;
+    panel.ui5Key = key;
+    const choose = id => online ? online.send({ type: 'reward', id }) : claimReward(p, id);
+    UI.renderCardChoices(panel, {
+      displayItems: items, choices: items ? reward.items.map(itemView) : reward.cards.map(id => cardView(id)),
+      players: players.map(p => ({ slot: p.slot, avatarId: p.character, label: `${p.id} ${p.role}`, deckCount: p.deck.length })),
+      recipientSlot: p.slot,
+      teamHint: `换人 <span class="ui5-key s">Tab</span> · ${p.deck.length} 张`,
+      receipt: receiptText(),
+      titleText: items ? `${STAGES[chapter.stage].boss}的遗物` : '收获 · 挑一张放进牌组',
+      subText: items ? '[←][→] 挑一件　[Enter] 拿走　二选一 · 不可跳过'
+        : (online ? '[1][2][3] 选牌　[←][→] 切换　逾时自动领取' : '[1][2][3] 选牌　[←][→] 切换　[Enter] 确认　[S] 扔进渣堆'),
+      skipGoldText: `+${stageGold(TUNING.cardRewardSkipGold)} 金`,
+      helpLines: rewardHelpLines(p, items, players.length > 1),
+    }, {
+      onPick: choose,
+      onSkip: () => choose('skip'),
+      onRecipientChange(slot) {
+        chapter.rewardRecipient = slot;
+        renderReward(getPendingReward());
+        focusStage(panel);
+      },
+    });
+    focusStage(panel);
+  }
+
+  function reportDetails(report) {
+    return report.miners.map(miner => {
+      const extra = [
+        miner.refund && `返还 ${money(miner.refund)} 金`,
+        miner.buildGold && `流派 ${money(miner.buildGold)} 金`,
+        miner.bagGold && `问号袋 ${money(miner.bagGold)} 金`,
+        report.miners.length > 1 && `救起 ${miner.revives} 人次`,
+      ].filter(Boolean);
+      return `<div><b>${miner.name}</b>　入库 ${miner.oreGold} 金　奖励 ${money(miner.reward)} 金<br>
+        收矿 ${miner.ores}（高级 ${miner.advanced}）　伤害 ${miner.damage}　击败 ${miner.kills}　挡弹 ${miner.blocks}<br>
+        灯油 ${Math.ceil(miner.startingOil)} → ${Math.ceil(miner.endOil)}${miner.downed ? '（倒地）' : ''}${extra.length ? ' · ' + extra.join(' · ') : ''}</div>`;
+    }).join('');
+  }
+
+  function nextLabel() {
+    const node = chapter.current;
+    if (chapter.phase === 'won') return '出井';
+    if (node.training != null) return node.training < 2 ? '下一段' : '去采矿区';
+    return node.type === 'boss' ? '深入下一章' : '返回矿井图';
+  }
+
+  function advance() {
+    if (!isLeader() || online?.pendingCount) return;
+    if (chapter.phase === 'won') action('finish-run', finishVictory);
+    else action('return-map', returnToMap);
+  }
+
+  function renderReport(report) {
+    const panel = el('clearReport');
+    const waiting = online?.pendingCount ?? 0;
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current?.id, report]);
+    const label = waiting ? `等待 ${waiting} 人` : isLeader() ? nextLabel() : '等待房主';
+    const next = panel.querySelector('.ui5-next-btn');
+    if (panel.ui5Key === key && next) {
+      next.disabled = waiting > 0 || !isLeader();
+      next.firstChild.textContent = label + ' ';
+      return;
+    }
+    panel.ui5Key = key;
+    const net = report.oreGold + report.refund + report.buildGold + report.bagGold + report.reward;
+    const objective = report.mode === 'mine'
+      ? { label: '收回矿石', to: report.gathered, fmt: n => `${n} / ${report.quota} 块` }
+      : report.mode === 'timed'
+        ? { label: '淘金达标时', to: report.qualifiedGold ?? report.oreGold + (report.refund ?? 0), fmt: n => `${n} / ${report.valueQuota} 金` }
+        : { label: '击败敌人', to: report.kills, fmt: n => `${n} / ${report.enemies} 只` };
+    const contribution = report.miners.map(m => Math.max(0, m.contribution ?? m.damage + m.oreGold));
+    const totalContribution = contribution.reduce((sum, value) => sum + value, 0);
+    const best = totalContribution ? contribution.indexOf(Math.max(...contribution)) : -1;
+    const crew = report.miners.map((m, i) => ({
+      id: slots[m.slot].player.character, label: `${slots[m.slot].player.id} · 击败 ${m.kills} · 矿 ${m.oreGold}`,
+      share: totalContribution ? Math.round(100 * contribution[i] / totalContribution) : 0, best: i === best,
+    }));
+    const oil = report.miners.reduce((sum, m) => sum + Math.ceil(m.endOil), 0);
+    UI.renderClearBoard(panel, {
+      titleText: `收工 · ${nodeName(chapter.current)}`,
+      lines: [
+        { label: '用时', to: Math.round(report.duration * 10), fmt: n => `${(n / 10).toFixed(1)} 秒` },
+        objective,
+        { label: '矿石入库', to: report.oreGold, fmt: n => `${n} 金` },
+        { label: '通关奖励', to: report.reward, fmt: n => `${money(n)} 金` },
+        { label: '剩余灯油', to: oil, fmt: n => `${n} 油` },
+      ],
+      totalTo: net, totalFmt: n => `${money(n)} 金`, goldTotal: net, goldFmt: money,
+      stampText: ({ mine: '挖完', timed: '收工' })[report.mode] ?? '清场',
+      crew, receipt: receiptText(), detailsHtml: reportDetails(report), nextLabel: label, nextDisabled: waiting > 0 || !isLeader(),
+    }, { onNext: advance });
+    focusStage(panel);
+  }
+
+  function shop(panel) {
+    const offer = online ? chapter.shop : chapter.shop[chapter.shopRecipient];
+    if (!offer) return roomSign(panel, '等待货架', '正在核对你的货架。');
+    const p = slots[offer.recipientSlot].player;
+    const gold = getTeamGold();
+    const cards = offer.cards.map((entry, index) => {
+      const view = cardView(entry.id);
+      return { ...view, id: `buy-card-${index}`, energy: view.cost, cost: entry.price, sold: entry.sold, sale: entry.sale, afford: gold >= entry.price };
+    });
+    const items = offer.items.map((entry, index) => ({
+      ...itemView(entry.id), id: `buy-item-${index}`, cost: entry.price, sold: entry.sold, afford: gold >= entry.price,
+    }));
+    const options = p.deck.flatMap((entry, index) => canRemoveCard(p, entry)
+      ? [{ id: `remove-${index}`, label: `${index + 1}. ${deckCardName(entry)}` }] : []);
+    const buy = id => action(id, id => shopAction(p, id));
+    UI.renderShopCounter(panel, {
+      recipientLabel: `${p.id} ${p.role} · 金库 ${gold}`, recipients: online ? [] : members(miners(), '的货架'),
+      recipientSlot: p.slot, cards, items, notice: chapter.notice,
+      remove: offer.removeUsed ? null : { options, price: offer.remove, disabled: gold < offer.remove }, removeUsed: offer.removeUsed,
+      leaveDisabled: !isLeader(),
+    }, {
+      onBuyCard: buy, onBuyItem: buy, onRemoveConfirm: buy, onLeave: () => action('leave-shop', roomAction),
+      onRecipientChange(slot) { chapter.shopRecipient = slot; renderChapter(false); },
+    });
+  }
+
+  function camp(panel) {
+    const smith = isLeader() ? miners().flatMap(p => p.deck.flatMap((entry, index) => {
+      const card = CARDS[entry.id];
+      if (entry.up || !card.up) return [];
+      return [{ id: `smith-${p.slot}-${index}`, name: card.name, label: `${p.id} ${card.name}`,
+        beforeText: `${card.cost} 矿能 · ${card.text}`, afterText: `${cardData(entry.id, true).cost} 矿能 · ${cardData(entry.id, true).text}` }];
+    })) : [];
+    UI.renderCampfire(panel, {
+      restLabel: `存活者各补 ${CAMP_OIL} 油 · 最多补到上限少 1`, restDisabled: !isLeader(), smith,
+      notice: isLeader() ? '全队选择一次' : '等待房主选择',
+    }, { onRest: () => action('rest', campAction), onSmithConfirm: id => action(id, campAction) });
+  }
+
+  function shrine(panel) {
+    const open = miners().filter(p => chapter.deals[p.slot] && !chapter.deals[p.slot].done);
+    const p = online ? open.find(p => p.slot === online.slot) : open.find(p => p.slot === chapter.shrineRecipient) ?? open[0];
+    const deal = id => { if (p) action(id, id => shrineAction(p, id)); };
+    UI.renderShrineAltar(panel, {
+      lampMaxText: p ? `${p.id} ${p.role} · 灯油上限 ${p.maxOil}` : '等待队友确认',
+      recipients: online ? [] : members(open, '的交易'), recipientSlot: p?.slot,
+      deals: p ? chapter.deals[p.slot].choices.map(id => ({
+        ...itemView(id), costText: `−${ITEMS[id].dealCost} 灯油上限`, disabled: p.downed || p.maxOil <= ITEMS[id].dealCost,
+      })) : [],
+    }, {
+      onPick: deal, onLeave: () => deal('leave-shrine'),
+      onRecipientChange(slot) { chapter.shrineRecipient = slot; renderChapter(false); },
+    });
+  }
+
+  // 房间木牌：两根铁链吊着一张纸告示，抬头是房间图标和房名，下面是地形/词缀和规则。
+  function roomSign(panel, title, notice, buttonLabel, id, handler, disabled = false, extra = {}) {
+    const stage = UI.mountStage(panel, { autoResize: true });
+    const tags = (extra.tags ?? []).filter(([, value]) => value);
+    stage.innerHTML = `<img class="ui5-bg-art" src="miner-final-art-v1/screens/route.png" alt=""><div class="ui5-shade"></div>
+      <div class="ui5-chain" style="left:120px;top:0;height:40px"></div><div class="ui5-chain" style="left:305px;top:0;height:40px"></div>
+      <div class="ui5-paper ui5-room-sign">
+        <div class="ui5-plank ui5-room-head"><img class="ui5-room-icon" alt="" hidden><h2 class="t"></h2></div>
+        <div class="ui5-room-tags s"></div><p></p>
+        <button type="button" class="ui5-btn"><span class="label"></span> <span class="ui5-key s">Enter</span></button>
+      </div>`;
+    stage.querySelector('h2').textContent = title;
+    const icon = stage.querySelector('.ui5-room-icon');
+    if (extra.icon) { icon.src = extra.icon; icon.hidden = false; }
+    stage.querySelector('.ui5-room-tags').innerHTML = tags.map(([label, value, tone]) =>
+      `<span class="ui5-chip">${label}</span><b class="${tone ?? ''}">${value}</b>`).join('');
+    stage.querySelector('.ui5-room-tags').hidden = !tags.length;
+    stage.querySelector('p').textContent = notice;
+    const button = stage.querySelector('button');
+    button.querySelector('.label').textContent = buttonLabel;
+    button.hidden = !buttonLabel;
+    button.dataset.action = id ?? '';
+    button.disabled = disabled;
+    button.onclick = handler;
+    stage.onkeydownUi5 = e => {
+      if (e.key !== 'Enter' || e.target.closest('button') || button.disabled || button.hidden) return false;
+      button.click();
+      return true;
+    };
+  }
+
+  function renderRoom() {
+    const panel = el('roomScene');
+    const active = document.activeElement;
+    const activeAction = panel.contains(active) && active.dataset.action;
+    if (chapter.phase === 'room') {
+      const { type, growthMode, preview } = chapter.current;
+      if (type === 'shop') shop(panel);
+      else if (type === 'camp') camp(panel);
+      else if (type === 'shrine') shrine(panel);
+      else {
+        const rules = growthRules(growthMode);
+        const notice = {
+          mine: `拉回 ${rules.quota} 块矿石。金圈标记高级矿，猎脉可以先挑小矿。`,
+          hunt: '击退从固定出怪口来袭的守卫。灰渣值 0 金，会持续补充。',
+          timed: `${TIMED_GROWTH_SECONDS[chapter.stage] + chapter.nextTimeBonus} 秒内带回 ${rules.valueQuota} 金。钩回灰渣能把手里的矿金存下，再用灰渣打怪。达标后可立即收工。`,
+        }[growthMode];
+        const id = 'growth-' + growthMode;
+        roomSign(panel, nodeName(chapter.current), notice,
+          isLeader() ? '开始挑战' : '等待房主', id, () => action(id, roomAction), !isLeader(),
+          { icon: nodeIcon(chapter.current), tags: [['地形', preview.archetypeName], ['词缀', preview.modifierName, 'bad']] });
+      }
+    } else {
+      const waiting = online?.pendingCount ?? 0;
+      roomSign(panel, `${nodeName(chapter.current)} · 已完成`, chapter.notice,
+        waiting ? `等待 ${waiting} 人领完` : isLeader() ? nextLabel() : '等待房主',
+        chapter.phase === 'won' ? 'finish-run' : 'return-map', advance, Boolean(waiting) || !isLeader(),
+        { icon: nodeIcon(chapter.current) });
+    }
+    if (activeAction) focus([...panel.querySelectorAll('[data-action]')].find(button => button.dataset.action === activeAction && !button.disabled));
+    if (!panel.contains(document.activeElement)) focusStage(panel);
+  }
+
+  function showOverlay(title, sub) {
+    const panel = el('overlay');
+    const won = chapter.phase === 'won';
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current?.id, title, sub]);
+    if (panel.ui5Key === key) {
+      panel.querySelector('#overlayRestart').disabled = !isLeader();
+      return;
+    }
+    panel.ui5Key = key;
+    panel.hidden = false;
+    const current = chapter.current;
+    const progress = chapter.history.filter(entry => !entry.id.startsWith('training-')).length;
+    const max = RouteV5.ROWS * STAGES.length;
+    UI.renderOverlay(panel, {
+      victory: won, chapterLine: `第 ${chapter.stage + 1} 章 · ${STAGES[chapter.stage].name} · 井深 ${depth(chapter.stage, current?.depth ?? 0)} m`,
+      deathLine: current ? `倒在「${[nodeName(current), current.preview?.archetypeName].filter(Boolean).join(' · ')}」` : '',
+      deathReason: title.split(' · ')[0], epitaph: won ? sub : '封井名册上又添了一行字。',
+      stats: [{ label: '走过的岔口', value: progress }, { label: '金库剩余', value: getTeamGold() },
+        { label: '打出的牌', value: miners().reduce((count, p) => count + (p.cardsPlayed ?? 0), 0) },
+        { label: '击败的守卫', value: (chapter.runKills ?? 0) }],
+      crew: miners().map(p => ({ id: p.character })),
+      unlockPct: Math.round(100 * progress / max), unlockLabel: '全程进度',
+      restartDisabled: !isLeader(), showCountButtons: !online,
+    }, { onRestart: (count = currentPlayerCount) => action('restart', () => initGame(count)), onBack: returnToTitle });
+    focusStage(panel);
+  }
+
+  function hideOverlay() {
+    const panel = el('overlay');
+    if (panel.hidden) return;
+    panel.hidden = true;
+    panel.ui5Key = null;
+    UI.disableStage(panel);
+  }
+
+  function fitViewport() {
+    const px = Math.max(1, Math.floor(Math.min(window.innerWidth / 426, window.innerHeight / 240)));
+    document.documentElement.style.setProperty('--hud-unit', px + 'px');
+    document.documentElement.style.setProperty('--hud-fs', 12 * Math.max(1, Math.floor(px * 2 / 3)) + 'px');
+  }
+
+  const prefs = { motion: false, tooltips: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem('deep-claw-ui-settings') ?? 'null');
+    if (saved) Object.assign(prefs, { motion: saved.motion === true, tooltips: saved.tooltips !== false });
+  } catch { /* Browser storage may be unavailable. */ }
+  function applyPrefs() {
+    document.documentElement.classList.toggle('ui5-reduce-motion', prefs.motion);
+    document.documentElement.classList.toggle('ui5-hide-hints', !prefs.tooltips);
+  }
+  applyPrefs();
+
+  const settings = { currentTab: '声音', focusRow: 0, tabs: null };
+  function renderSettings(moveFocus = false) {
+    const panel = el('shaftSettings');
+    const audio = window.minerAudio?.settings() ?? { master: 100, music: 100, effects: 100, muted: true };
+    settings.tabs = {
+      声音: [['总音量', 'slider', audio.master], ['音乐', 'slider', audio.music], ['音效', 'slider', audio.effects], ['静音', 'lever', audio.muted]],
+      画面: [['减弱震动和闪光', 'lever', prefs.motion]],
+      操作: [['出钩 / 甩矿', 'keys', ['W', 'S', '空格']], ['转向 / 救援', 'keys', ['A', 'D', 'E']], ['出牌 / 暂停', 'keys', ['1–4', 'Q', 'Esc']]],
+      辅助: [['教学提示文字', 'lever', prefs.tooltips]],
+    };
+    UI.renderSettingsPanel(panel, settings, {
+      onClose: closeShaftSheet,
+      onChange(tab, index, value) {
+        if (tab === '声音') {
+          window.minerAudio?.configure(['master', 'music', 'effects', 'muted'][index], value);
+        } else {
+          prefs[tab === '画面' ? 'motion' : 'tooltips'] = value;
+          try { localStorage.setItem('deep-claw-ui-settings', JSON.stringify(prefs)); } catch { /* Session settings still work. */ }
+          applyPrefs();
+        }
+        window.minerAudio?.playUI(tab === '声音' && index !== 3 ? 'uiTick' : 'uiConfirm');
+        renderSettings(true);
+      },
+    });
+    if (moveFocus) focusStage(panel);
+  }
+
+  function bindKeys(e) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (!(e.target instanceof Element) || e.target.closest('input, textarea'))) return;
+    const sheet = el('shaftSheet');
+    const pause = el('pauseOverlay');
+    let panel;
+    if (sheet.open) {
+      if (!el('shaftSettings').hidden) panel = el('shaftSettings');
+      else return;
+    } else if (pause.open) panel = pause;
+    else if (!el('overlay').hidden) panel = el('overlay');
+    else panel = [...el('chapter').querySelectorAll(':scope > .ui5-scene:not([hidden])')].find(node => !el('chapter').hidden);
+    if (panel && UI.dispatchKey(panel, e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }
+
+  window.MinerGameUI = {
+    renderRoute, renderReward, renderReport, renderRoom, showOverlay, hideOverlay, renderSettings, advance,
+    focusStage, itemView, reduceMotion: () => prefs.motion,
+    init() {
+      fitViewport();
+      window.addEventListener('resize', fitViewport);
+      window.addEventListener('keydown', bindKeys, { capture: true });
+      UI.wireTopbarControls(el('roomCode'), el('onlineCount'));
+    },
+  };
+})();
