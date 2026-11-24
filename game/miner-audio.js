@@ -14,6 +14,8 @@ const comboWindowMs = 3200;
 const mineralTier = { tnt: 'rare', crystal: 'rare', abyss: 'mythic', diamond: 'mythic', bag: 'rare' };
 const lastImpact = new Map();
 const combos = new Map();
+const debts = new Map();
+let debtRun = null;
 let muted = false;
 let mix;
 let nextTick = 0;
@@ -80,6 +82,15 @@ function play(event, ownSlot) {
     case 'soulPickup':
       sfx.soulPickup(detail);
       break;
+    case 'gearDebt': {
+      // detail = that miner's debt after the change; the sound says which way it moved.
+      const before = debts.get(slot) ?? 0;
+      const after = Number.isFinite(detail) ? detail : before;
+      debts.set(slot, after);
+      if (after === before && after === 0) break;
+      sfx.gearDebt(after <= 0 ? 'clear' : after < before ? 'repay' : 'borrow');
+      break;
+    }
     case 'bossHit':
     case 'hitMonster':
     case 'monsterDeath':
@@ -96,6 +107,9 @@ function update(state) {
   if (mix?.scene !== state.scene) {
     combos.clear();
     nextTick = 0;
+    const run = String(state.scene ?? '').split(':')[0];
+    if (run !== debtRun) debts.clear();
+    debtRun = run;
   }
   mix = state;
   syncMusic();

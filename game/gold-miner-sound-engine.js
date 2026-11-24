@@ -1253,6 +1253,9 @@ const SoundEngine = (() => {
   const bgm = new Bgm();
   const keyNow = () => (bgm.running && bgm.song ? bgm.harmony() : { tonic: 67, scale: MODES.ionian, chord: [67, 71, 74] });
   let pickCursor = 0;
+  let rollCursor = 0;
+  let raiseNext = -1;
+  let debtLast = -1;
 
   // ---- SFX ----
   const sfx = {
@@ -1496,6 +1499,83 @@ const SoundEngine = (() => {
       for (let i = 0; i < 3; i++) tone(988, 0.06, { wave: waves.p50, gain: 0.14, startAt: t0 + i * 0.12 });
     },
 
+    // ---- Build v4 (equipment rack, gamble gear, field junk and critters, 引魂, 信贷), 2026-11-24 ----
+    // gearRoll(kind): ore energy spent to reroll one rack slot. A short dice shake, then
+    // 'active' = a card flicked off and a new one snapped in (bright pulse), 'passive' = a
+    // trinket clanking onto the rack (triangle). Each roll lands on the next chord tone so
+    // rerolling three times in a row climbs instead of repeating.
+    gearRoll(kind = 'passive') {
+      const t0 = now();
+      const k = keyNow();
+      const top = fold(k.chord[rollCursor++ % k.chord.length], 72);
+      rattle(t0, 4, { gap: 0.03, freq: 3000, gain: 0.07, accel: 1.15 });
+      if (kind === 'active') {
+        noiseBurst(0.07, { filterFreq: 5200, type: 'highpass', gain: 0.09, hold: 1, attack: 0.02, startAt: t0 + 0.13 });
+        tone(mtof(top - 5), 0.05, { wave: waves.p25, gain: 0.12, startAt: t0 + 0.16 });
+        tone(mtof(top), 0.1, { wave: waves.p25, gain: 0.13, decay: 0.12, startAt: t0 + 0.21 });
+      } else {
+        clank(t0 + 0.14, 1250, 0.08, 0.25);
+        tone(mtof(top - 12), 0.06, { wave: waves.tri, gain: 0.2, startAt: t0 + 0.15 });
+        tone(mtof(top), 0.09, { wave: waves.tri, gain: 0.16, decay: 0.14, startAt: t0 + 0.2 });
+      }
+    },
+    // gearGamble('roll' | 'best'): a die rattling across a plank and slowing to a stop. The
+    // plain roll lands on a neutral tonic (it may be good or bad); 'best' (the top face of the
+    // gamble table) adds a jackpot run and a coin sparkle over a short music duck.
+    gearGamble(kind = 'roll') {
+      const t0 = now();
+      const k = keyNow();
+      const land = rattle(t0, 7, { gap: 0.035, freq: 1900, gain: 0.11, accel: 1.22 });
+      tomHit(land, sfxGain, 210, 0.07);
+      if (kind === 'best') {
+        const base = fold(k.tonic, 72);
+        [0, 4, 7, 12, 16, 19, 24].forEach((iv, i) => tone(mtof(base + iv), 0.06, { wave: waves.p25, gain: 0.16, startAt: land + 0.05 + i * 0.045 }));
+        [0, 7, 4, 12, 7, 16].forEach((iv, i) => tone(mtof(base + 24 + iv), 0.03, { wave: waves.p125, gain: 0.09, decay: 0.12, startAt: land + 0.4 + i * 0.05 }));
+        bgm.duck(land, 0.7, 0.5);
+      } else {
+        tone(mtof(fold(k.tonic, 67)), 0.08, { wave: waves.tri, gain: 0.16, startAt: land + 0.03 });
+      }
+    },
+    // catchFieldItem(id): the hook grabbed junk or a critter instead of ore. Each has its own
+    // material and all of them sit under catchMineral on purpose: they are worth 1-6 gold.
+    catchFieldItem(id) { (Object.hasOwn(FIELD_SFX, id) ? FIELD_SFX[id] : FIELD_SFX.rock)(now()); },
+    // soulRaise(kind): 炉心 引魂 lifts a servant out of junk or a critter: a rising ghost
+    // glide into the soul scale, then the servant's own body sound. Raises in the same frame
+    // (an 引魂潮 card) are staggered 70ms apart and capped at five, never one loud chord.
+    soulRaise(kind = 'skeleton') {
+      const t0 = now();
+      const t = Math.max(t0, raiseNext);
+      if (t - t0 > 0.29) return;
+      raiseNext = t + 0.07;
+      sweep(SOUL_SCALE[0] / 2, SOUL_SCALE[4], 0.26, { type: 'triangle', gain: 0.12, startAt: t });
+      noiseBurst(0.22, { filterFreq: 900, type: 'bandpass', q: 1.4, gain: 0.06, hold: 1, attack: 0.12, startAt: t });
+      (Object.hasOwn(RAISE_SFX, kind) ? RAISE_SFX[kind] : RAISE_SFX.skeleton)(t + 0.18);
+    },
+    // gearDebt('borrow' | 'repay' | 'clear'): a quill scratch and the ledger stamp. Borrowing
+    // (shop credit, interest, debt gear) sinks a fifth to a tritone; repaying drops coins and
+    // steps up; paying it off to 0 resolves to the major third. 120ms throttle: interest and a
+    // debt card can land in the same frame.
+    gearDebt(kind = 'borrow') {
+      const t0 = now();
+      if (t0 >= debtLast && t0 - debtLast < 0.12) return;
+      debtLast = t0;
+      const base = fold(keyNow().tonic, 60);
+      if (kind === 'borrow') {
+        noiseBurst(0.05, { filterFreq: 3800, type: 'bandpass', q: 2.5, gain: 0.09, hold: 1, attack: 0.015, startAt: t0 });
+        noiseBurst(0.07, { filterFreq: 3200, type: 'bandpass', q: 2.5, gain: 0.08, hold: 1, attack: 0.02, startAt: t0 + 0.07 });
+        tomHit(t0 + 0.16, sfxGain, 150, 0.085);
+        noiseBurst(0.05, { filterFreq: 700, gain: 0.14, hold: 2, startAt: t0 + 0.16 });
+        tone(mtof(base + 7), 0.08, { wave: waves.p50, gain: 0.1, startAt: t0 + 0.2 });
+        tone(mtof(base + 6), 0.16, { wave: waves.p50, gain: 0.1, decay: 0.16, startAt: t0 + 0.3 });
+      } else {
+        [31, 28, 24].forEach((iv, i) => tone(mtof(base + iv), 0.03, { wave: waves.p25, gain: 0.1, decay: 0.08, startAt: t0 + i * 0.05 }));
+        tomHit(t0 + 0.17, sfxGain, 190, 0.07);
+        noiseBurst(0.04, { filterFreq: 1100, gain: 0.12, hold: 2, startAt: t0 + 0.17 });
+        const steps = kind === 'clear' ? [0, 4, 7, 12] : [0, 4];
+        steps.forEach((iv, i) => tone(mtof(base + 12 + iv), 0.07, { wave: waves.tri, gain: 0.16, decay: i === steps.length - 1 ? 0.22 : 0.06, startAt: t0 + 0.22 + i * 0.07 }));
+      }
+    },
+
     // ---- World v4 (spawn mouths / map mechanisms / monster attacks / bosses), 2026-11-23 ----
     // One entry point so the game wires one line per event loop:
     //   playSound('world', player|null, spec)
@@ -1577,6 +1657,77 @@ const SoundEngine = (() => {
     sweep(110, 30, 0.42 * size, { wave: waves.tri, gain: 0.22 * size, startAt: t });
     kick(t, sfxGain, 0.3 * size);
   }
+
+  // Build v4 field junk and critters (MinerBuildV4.CRITTERS ids), for sfx.catchFieldItem.
+  const FIELD_SFX = {
+    skull(t) { // hollow knock, then the jaw clacks twice
+      tone(520, 0.03, { type: 'sine', gain: 0.2, decay: 0.09, startAt: t });
+      noiseBurst(0.04, { filterFreq: 900, type: 'bandpass', q: 6, gain: 0.24, hold: 1, short: true, startAt: t });
+      rattle(t + 0.09, 2, { gap: 0.05, freq: 2600, gain: 0.12 });
+    },
+    bones(t) {
+      tone(300, 0.03, { type: 'sine', gain: 0.14, decay: 0.06, startAt: t });
+      rattle(t, 6, { gap: 0.028, freq: 2200, gain: 0.12, accel: 1.18 });
+    },
+    rock(t) {
+      thud(t, 120, 0.12, 0.6);
+      rattle(t + 0.04, 3, { gap: 0.04, freq: 1500, gain: 0.07 });
+    },
+    pick(t) { // rusty: lower and shorter than a clean clank
+      clank(t, 980, 0.1, 0.22);
+      tone(140, 0.04, { type: 'square', gain: 0.07, decay: 0.05, startAt: t });
+    },
+    lantern(t) { // tin rattle and a glass tink in key
+      rattle(t, 2, { gap: 0.04, freq: 3600, gain: 0.08 });
+      const f = mtof(keyAt(88));
+      tone(f, 0.02, { type: 'sine', gain: 0.12, decay: 0.35, startAt: t + 0.05 });
+      tone(f * 2.76, 0.02, { type: 'sine', gain: 0.04, decay: 0.2, startAt: t + 0.05 });
+    },
+    mole(t) { // dirt puff and an indignant double squeak
+      noiseBurst(0.08, { filterFreq: 500, gain: 0.1, hold: 3, startAt: t });
+      sweep(780, 1250, 0.06, { wave: waves.p25, gain: 0.1, startAt: t });
+      sweep(900, 1500, 0.07, { wave: waves.p25, gain: 0.1, startAt: t + 0.09 });
+    },
+    gemMole(t) { // the same mole, then the diamond in its mouth glints
+      FIELD_SFX.mole(t);
+      const top = keyAt(84);
+      tone(mtof(top), 0.05, { wave: waves.tri, gain: 0.12, startAt: t + 0.19 });
+      tone(mtof(top + 7), 0.08, { wave: waves.tri, gain: 0.1, decay: 0.18, startAt: t + 0.23 });
+    },
+    crab(t) { // two claw snaps, then a sideways scuttle
+      for (const dt of [0, 0.07]) {
+        noiseBurst(0.012, { filterFreq: 5200, type: 'highpass', gain: 0.2, hold: 1, short: true, startAt: t + dt });
+        tone(1900, 0.012, { wave: waves.p125, gain: 0.08, decay: 0.03, startAt: t + dt });
+      }
+      rattle(t + 0.16, 4, { gap: 0.025, freq: 3200, gain: 0.05 });
+    },
+    glowbug(t) { wobble(mtof(keyAt(84)), t, 0.22, { rate: 22, depth: 0.04, gain: 0.1, rise: 1.05 }); },
+    beetle(t) { // shell click and a short wing buzz
+      noiseBurst(0.015, { filterFreq: 2400, type: 'bandpass', q: 4, gain: 0.14, hold: 1, short: true, startAt: t });
+      wobble(220, t + 0.02, 0.14, { rate: 60, depth: 0.08, gain: 0.1, wave: waves.p25, rise: 0.9 });
+    },
+  };
+  // Build v4 soul servants (MinerBuildV4.SUMMONS kinds), the tail of sfx.soulRaise.
+  const RAISE_SFX = {
+    skeleton(t) { // bones snapping together faster and faster, then a hollow low ghost
+      rattle(t, 5, { gap: 0.05, freq: 2300, gain: 0.1, accel: 0.75 });
+      ghostTone(SOUL_SCALE[0], 0.22, { gain: 0.16, decay: 0.3, startAt: t + 0.15 });
+    },
+    wisp(t) { // airy fifth that floats up
+      noiseBurst(0.18, { filterFreq: 5000, type: 'highpass', gain: 0.04, hold: 1, attack: 0.06, startAt: t });
+      ghostTone(SOUL_SCALE[4] * 2, 0.18, { gain: 0.14, decay: 0.35, startAt: t });
+      ghostTone(SOUL_SCALE[6] * 2 * 1.5, 0.16, { gain: 0.1, decay: 0.35, startAt: t + 0.08 });
+    },
+    digger(t) { // dirt crunch and a low ghost squeak
+      noiseBurst(0.12, { filterFreq: 450, gain: 0.14, hold: 4, startAt: t });
+      sweep(SOUL_SCALE[2] * 2, SOUL_SCALE[4] * 2, 0.08, { wave: waves.p25, gain: 0.08, startAt: t + 0.08 });
+      ghostTone(SOUL_SCALE[2], 0.16, { gain: 0.12, decay: 0.25, startAt: t + 0.1 });
+    },
+    crab(t) { // armored: a claw clack on the downbeat, then a low guard tone
+      clank(t, 1500, 0.08, 0.18);
+      ghostTone(SOUL_SCALE[0] / 2, 0.26, { gain: 0.2, detuneCents: 5, decay: 0.35, startAt: t + 0.04 });
+    },
+  };
 
   // Monster attack resolve sounds (the wind-up keeps the existing enemyWindup cue).
   const ATTACK_SFX = {

@@ -193,7 +193,7 @@ function applyDeckEvents(p, events) {
         showBuildEffect(p, value.label ?? (value.best ? '转出大奖！' : `掷出 ${value.index + 1}/${value.of}`));
         break;
       case 'debt':
-        playSound('gearDebt', p);
+        playSound('gearDebt', p, value);
         showBuildEffect(p, `债 ${value}`, '#a6edc5');
         break;
       case 'addCurse':
@@ -1065,7 +1065,7 @@ function shopAction(p, id) {
     if (!payment) return;
     p.gold -= payment;
     p.rack.debt -= payment;
-    playSound('gearDebt', p);
+    playSound('gearDebt', p, p.rack.debt);
     chapter.notice = `${p.id} 偿还 ${payment} 金 · 余债 ${p.rack.debt}。`;
   } else if (id.startsWith('remove-')) {
     const card = p.deck[index];
@@ -1085,7 +1085,7 @@ function shopAction(p, id) {
     const debt = offer.price - cash;
     if (debt > shopCredit(p) || !spendTeamOre(cash)) return;
     p.rack.debt += debt;
-    if (debt) playSound('gearDebt', p);
+    if (debt) playSound('gearDebt', p, p.rack.debt);
     offer.sold = true;
     const change = giveItem(p, offer.id);
     shop.remove = removeCardPrice(p.removedCards, V4.equipped(p.rack));
