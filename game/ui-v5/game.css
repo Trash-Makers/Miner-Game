@@ -224,7 +224,8 @@ body.ui5-game {
 
 .ui5-game .ui5-board { padding-top: 6px; }
 .ui5-game .ui5-board h2 { margin: 0 0 7px; font-size: 12px; text-shadow: none; }
-.ui5-game .ui5-stamp { left: 104px; top: 150px; }
+.ui5-game .ui5-stamp { left: 87px; top: 131px; } /* 印章在黑板里：黑板 10,12 + 7px 边 → 舞台上的 104,150 */
+.ui5-game .ui5-cline .bar { width: calc(var(--fill, 0) * 108px); }
 .ui5-game #clearReport .ui5-next-btn { width: 116px; }
 .ui5-game .ui5-report-details { position: absolute; z-index: 3; left: 12px; bottom: 44px; width: 230px; max-height: 158px; overflow: auto; }
 .ui5-game .ui5-report-details > div { padding: 3px 0; border-bottom: 1px solid #aa875c; }
@@ -658,7 +659,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 }
 /* 竖屏手机：菜单类画面按 426 宽排版会被裁掉右边，提示横过来 */
 @media (orientation: portrait) and (max-width: 425px) and (hover: none) and (pointer: coarse) {
-  .ui5-game:not([data-phase="combat"])::after {
+  .ui5-game:is([data-phase="room"], [data-phase="won"], [data-phase="lost"])::after {
     content: "横过来玩，界面更完整";
     position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000;
     padding: 4px 8px; font: 12px/1 var(--pixel-font); color: #ffe9b8; background: #271b24e6; border: 1px solid #815234;
@@ -852,4 +853,119 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 /* 矮屏（手机横屏）：路线图图例 9 项排成 3 列，不再压到右下角的 声音/回井口/矿工/手册 */
 @media (max-height: 560px) {
   .ui5-game .ui5-legend { grid-template-columns: repeat(3, auto); column-gap: 4px; }
+}
+
+/* ---- 竖屏手机：路线图 / 结算 / 选牌改成竖排（claude 2026-11-25 二轮）----
+   舞台在竖屏窄屏下不再是 426×240 缩放，而是铺满容器、1 倍、加 .ui5-tall（见 miner-ui-v5.js mountStage）。
+   原来绝对定位的块在这里改成网格/竖排里的普通元素；行内写死的 left/top 用 !important 盖掉。 */
+.ui5-stage.ui5-tall { box-sizing: border-box; transform: none; }
+.ui5-tall .ui5-bg-art { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* 路线图：章名一行、队员一行，下面左深度尺、中矿井、右信息卡/下井/图例/拉票，最底下一行工具按钮 */
+#routeMap > .ui5-stage.ui5-tall {
+  display: grid;
+  grid-template-columns: 34px 220px minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) 34px auto;
+  grid-template-areas: "chap chap chap" "crew crew crew" "depth view info" "depth view go" "depth view legend" "depth view vote" "tools tools tools" "hint hint hint";
+  gap: 6px 4px;
+  padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+}
+#routeMap > .ui5-tall :is(.ui5-map-left, .ui5-crew-list, .ui5-depth, .ui5-map-view, .ui5-node-info, .ui5-go-btn, .ui5-legend, .ui5-vote-hud, .ui5-hintbar) {
+  position: relative !important; left: auto !important; top: auto !important; right: auto; bottom: auto; width: auto !important; min-width: 0;
+}
+#routeMap > .ui5-tall .ui5-map-left { grid-area: chap; }
+#routeMap > .ui5-tall .ui5-chap-plate { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 8px; height: 30px; padding: 0 8px; white-space: nowrap; }
+#routeMap > .ui5-tall .ui5-chap-plate > div { overflow: hidden; text-overflow: ellipsis; }
+#routeMap > .ui5-tall .ui5-chap-plate > div:last-child { flex: 0 1 auto; min-width: 0; }
+#routeMap > .ui5-tall .ui5-crew-list { grid-area: crew; display: flex; gap: 8px; }
+#routeMap > .ui5-tall .ui5-crew-row { flex: 1 1 0; min-width: 0; max-width: 50%; height: 36px; margin: 0; }
+#routeMap > .ui5-tall .ui5-crew-row .nm { right: 0; overflow: hidden; }
+#routeMap > .ui5-tall .ui5-crew-row .nm > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#routeMap > .ui5-tall .ui5-crew-row .ui5-oilbar { top: 30px; width: 100%; }
+#routeMap > .ui5-tall .ui5-depth { grid-area: 3 / 1 / 7 / 2; align-self: start; height: 176px; }
+#routeMap > .ui5-tall .ui5-map-view { grid-area: 3 / 2 / 7 / 3; height: auto; }
+#routeMap > .ui5-tall :is(.ui5-mfade-top, .ui5-mfade-bot) { grid-area: 3 / 2 / 7 / 3; left: 0; width: 100%; }
+#routeMap > .ui5-tall .ui5-node-info { grid-area: info; height: auto; max-height: 230px; padding: 2px 4px; }
+#routeMap > .ui5-tall .ui5-go-btn { grid-area: go; height: 32px; }
+#routeMap > .ui5-tall .ui5-legend { grid-area: legend; grid-template-columns: 1fr; gap: 0; }
+#routeMap > .ui5-tall .ui5-legend span { overflow: hidden; text-overflow: ellipsis; }
+#routeMap > .ui5-tall .ui5-vote-hud { grid-area: vote; align-self: end; inset: auto; transform: none; }
+#routeMap > .ui5-tall .ui5-vote-hud button { height: 40px; }
+#routeMap > .ui5-tall .ui5-vote-title { white-space: normal; flex-wrap: wrap; }
+#routeMap > .ui5-tall .ui5-hintbar { grid-area: hint; height: auto; min-height: 16px; padding: 1px 4px; background: none; white-space: normal; flex-wrap: wrap; }
+#routeMap > .ui5-tall .ui5-node::before { content: ""; position: absolute; inset: -5px; }
+/* 路线图上的 声音/回井口/矿工/手册 和背包吊牌落在底部那一行，不再压在矿井上 */
+@media (orientation: portrait) and (max-width: 560px) {
+  .ui5-game[data-phase="map"] #topbar { bottom: calc(max(4px, env(safe-area-inset-bottom)) + 22px); right: max(6px, env(safe-area-inset-right)); max-width: calc(100vw - 96px); }
+  .ui5-game[data-phase="map"] #teamSuppliesToggle { left: max(6px, env(safe-area-inset-left)); bottom: calc(max(4px, env(safe-area-inset-bottom)) + 22px); height: 32px; }
+  .ui5-game:is([data-phase="map"], [data-phase="report"]) #teamSupplies { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 64px); max-height: 60svh; overflow: auto; }
+  .ui5-game[data-phase="report"] #teamSuppliesToggle { left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 14px); height: 32px; }
+}
+
+/* 结算：黑板、谁出的力、入账金额从上往下排；底部左「矿工明细」、右「下一段」 */
+#clearReport > .ui5-stage.ui5-tall {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) 8px calc(60px + env(safe-area-inset-bottom));
+}
+#clearReport > .ui5-tall .ui5-bg-art { filter: brightness(.4); }
+#clearReport > .ui5-tall :is(.ui5-board, .ui5-crewpaper, .ui5-goldline) {
+  position: relative !important; left: auto !important; top: auto !important; width: auto !important; height: auto; flex: none;
+}
+#clearReport > .ui5-tall .ui5-board { margin-top: auto; padding: 8px 10px 38px; }
+#clearReport > .ui5-tall .ui5-stamp { left: auto; top: auto; right: 10px; bottom: 6px; }
+#clearReport > .ui5-tall .ui5-crewpaper { padding: 4px 8px; }
+#clearReport > .ui5-tall .ui5-cline .nm { right: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clearReport > .ui5-tall .ui5-cline .bar { width: calc(var(--fill, 0) * (100% - 30px)); }
+#clearReport > .ui5-tall .ui5-goldline { justify-content: center; margin-bottom: auto; }
+#clearReport > .ui5-tall .ui5-goldline img { width: 20px; height: 20px; }
+#clearReport > .ui5-tall .ui5-gold-num { font-size: 24px; line-height: 26px; }
+#clearReport > .ui5-tall .ui5-next-btn { left: auto !important; top: auto !important; right: 8px; bottom: calc(14px + env(safe-area-inset-bottom)); width: 132px !important; height: 34px; }
+#clearReport > .ui5-tall .ui5-detail-tag { left: 8px; top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; height: 32px; padding: 0 8px; display: flex; align-items: center; }
+#clearReport > .ui5-tall .ui5-report-details { left: 8px; right: 8px; width: auto; bottom: calc(56px + env(safe-area-inset-bottom)); max-height: 60%; }
+#clearReport > .ui5-tall .ui5-receipt { bottom: calc(56px + env(safe-area-inset-bottom)); max-width: calc(100% - 16px); }
+
+/* 选牌 / 选装备：牌和装备改成一张张横条，从上往下排；说明和跳过按钮在底部 */
+#clearReward > .ui5-stage.ui5-tall {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 8px calc(60px + env(safe-area-inset-bottom));
+}
+#clearReward > .ui5-tall :is(.ui5-beam, .ui5-chain, .ui5-hook, .ui5-floorline) { display: none !important; }
+#clearReward > .ui5-tall :is(.ui5-title-plate, .ui5-who, #rewardChoices) {
+  position: relative; left: auto; top: auto; right: auto; bottom: auto; flex: none;
+}
+#clearReward > .ui5-tall .ui5-title-plate { align-self: center; width: auto; max-width: 100%; height: 30px; padding: 0 14px; white-space: nowrap; }
+#clearReward > .ui5-tall .ui5-who { align-self: flex-start; width: auto; max-width: 100%; }
+#clearReward > .ui5-tall #rewardChoices {
+  flex: 1 1 auto; min-height: 0; width: auto; height: auto; padding: 8px 6px;
+  display: flex; flex-direction: column; gap: 12px; overflow: hidden auto;
+}
+#clearReward > .ui5-tall #rewardChoices > button:first-of-type { margin-top: auto; }
+#clearReward > .ui5-tall #rewardChoices > button:last-of-type { margin-bottom: auto; }
+#clearReward > .ui5-tall .ui5-card {
+  position: relative; left: auto !important; top: auto !important; flex: none; width: 100%; height: auto;
+  display: grid; grid-template-columns: 52px auto minmax(0, 1fr); grid-template-areas: "art name name" "art type rar" "desc desc desc";
+  gap: 4px 8px; padding: 2px 4px 4px; text-align: left;
+}
+#clearReward > .ui5-tall .ui5-card.sel, #clearReward > .ui5-tall .ui5-card:hover { transform: none; animation: none; }
+#clearReward > .ui5-tall .ui5-card .art { grid-area: art; margin: 0; align-self: center; }
+#clearReward > .ui5-tall .ui5-card .name { grid-area: name; margin: 0; text-align: left; align-self: end; }
+#clearReward > .ui5-tall .ui5-card .type { grid-area: type; margin: 0; text-align: left; }
+#clearReward > .ui5-tall .ui5-card .rar { grid-area: rar; position: static; text-align: right; white-space: nowrap; }
+#clearReward > .ui5-tall .ui5-card .desc { grid-area: desc; height: auto; overflow: visible; padding: 2px 4px; }
+#clearReward > .ui5-tall .ui5-ped { position: relative; left: auto !important; top: auto !important; flex: none; width: 100%; height: auto; min-height: 104px; }
+#clearReward > .ui5-tall .ui5-ped .glow { left: 4px; top: 6px; }
+#clearReward > .ui5-tall .ui5-ped .item { left: 16px; top: 18px; }
+#clearReward > .ui5-tall .ui5-ped .base { left: 6px; top: 60px; }
+#clearReward > .ui5-tall .ui5-ped .info { position: relative; left: auto; top: auto; width: auto; height: auto !important; min-height: 104px; margin-left: 84px; padding: 2px 4px; overflow: visible; }
+#clearReward > .ui5-tall .ui5-helpbtn { left: 8px; bottom: calc(16px + env(safe-area-inset-bottom)); height: 32px; }
+#clearReward > .ui5-tall #skipReward { right: 8px; bottom: calc(14px + env(safe-area-inset-bottom)); height: 34px; padding: 0 8px; display: flex; align-items: center; }
+#clearReward > .ui5-tall .ui5-helpnote { left: 8px; right: 8px; width: auto; bottom: calc(56px + env(safe-area-inset-bottom)); max-height: 50%; }
+#clearReward > .ui5-tall .ui5-receipt { bottom: calc(56px + env(safe-area-inset-bottom)); max-width: calc(100% - 16px); }
+.ui5-tall .ui5-hintbar { height: auto; min-height: 16px; }
+
+/* 竖屏多人：救援键在 甩出/出钩 上面横成一整条，◀ ▶ 那一侧完全空出来 */
+@media (orientation: portrait) and (max-width: 560px) {
+  .touch-pad > .touch-act { display: grid; grid-template-columns: 76px 84px; align-items: end; }
+  .ui5-game .touch-act .touch-btn.touch-rescue { grid-column: 1 / -1; width: auto; height: 44px; }
+  .ui5-game.touch-play[data-phase="combat"]:has(.touch-rescue:not([hidden])) { --keys-h: 136px; }
 }

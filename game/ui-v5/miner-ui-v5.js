@@ -60,6 +60,9 @@
    * 每个 container 只会挂一次)。
    */
   const coarsePointer = window.matchMedia ? window.matchMedia('(hover: none) and (pointer: coarse)') : { matches: false };
+  // 竖屏手机（和战斗画面的竖屏排版同一个条件）：支持竖排的画面（路线图、结算、选牌）不再塞进 426×240 的横版舞台，
+  // 舞台改成跟屏幕一样大、每格 1 个 CSS 像素，按 .ui5-tall 的竖排样式重新摆放；其它画面照旧。
+  const tallQuery = window.matchMedia ? window.matchMedia('(orientation: portrait) and (max-width: 560px)') : { matches: false };
   function mountStage(container, opts) {
     opts = opts || {};
     let stage = container.querySelector(':scope > .ui5-stage');
@@ -69,9 +72,23 @@
       container.innerHTML = '';
       container.appendChild(stage);
     }
+    stage.ui5Tall = Boolean(opts.tall);
+    // 每次都从容器里重新取舞台和竖排开关：resize 监听只挂一次，之后换画面也能按新画面的设置排
     const fit = () => {
+      const stage = container.querySelector(':scope > .ui5-stage');
+      if (!stage) return;
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
+      const tall = Boolean(stage.ui5Tall) && tallQuery.matches;
+      stage.classList.toggle('ui5-tall', tall);
+      if (tall) {
+        for (const [name, value] of [['--px', 1], ['--kb', 1], ['--ks', 1], ['--portrait-inset', '0px']]) stage.style.setProperty(name, value);
+        stage.style.width = `${w}px`;
+        stage.style.height = `${h}px`;
+        stage.style.left = stage.style.top = '0px';
+        return;
+      }
+      stage.style.width = stage.style.height = '';
       const fitScale = Math.min(w / 426, h / 240);
       // 一律按屏幕真实像素取整：每个美术像素是整数个屏幕像素，字号是 12 屏幕像素的整数倍，
       // 手机、125%/150% 缩放的电脑上都不糊。最小一格按 1 个 CSS 像素算，字最小约 12 个 CSS 像素。
@@ -199,7 +216,7 @@
   function renderRouteMap(container, data, handlers) {
     handlers = handlers || {};
     disableStage(container);
-    const stage = mountStage(container, { autoResize: true });
+    const stage = mountStage(container, { autoResize: true, tall: true });
     stage.classList.add('ui5-map-root');
     if (!stage.querySelector('.ui5-map-view')) {
       stage.innerHTML = `
@@ -302,8 +319,11 @@
     const row = byId.get(lastId)?.depth ?? 0;
     const bossRow = data.bossRow || 7;
     const rowNode = data.route.find(n => n.depth === row);
-    const y = data.preservePan && world.dataset.anchor === (lastId ?? '') ? Number(world.dataset.y) :
-      Math.max(0, Math.min(data.layout.height - 240, (rowNode ? data.layout.pos[rowNode.id].y : 0) - 70));
+    // 竖屏的矿井视窗比 240 高：能往下拖的距离按视窗实际高度算
+    const mapView = stage.querySelector('.ui5-map-view');
+    const panMax = () => Math.max(0, data.layout.height - (mapView.clientHeight || 240));
+    const y = data.preservePan && world.dataset.anchor === (lastId ?? '') ? Math.min(Number(world.dataset.y), panMax()) :
+      Math.max(0, Math.min(panMax(), (rowNode ? data.layout.pos[rowNode.id].y : 0) - 70));
     world.dataset.anchor = lastId ?? '';
     world.style.transform = `translateY(${-y}px)`;
 
@@ -353,7 +373,7 @@
     }
     function pan(delta) {
       const at = Number(world.dataset.y ?? y);
-      const next = Math.max(0, Math.min(data.layout.height - 240, at + delta));
+      const next = Math.max(0, Math.min(panMax(), at + delta));
       world.dataset.y = next;
       world.style.transform = `translateY(${-next}px)`;
     }
@@ -367,7 +387,6 @@
       : data.canEnter === false
       ? '等待房主选路　[↑][↓] / [滚轮] 往深处看'
       : '[←][→] 选岔口　[Enter] 下井　[↑][↓] / [滚轮] 往深处看');
-    const mapView = stage.querySelector('.ui5-map-view');
     mapView.onwheel = e => { e.preventDefault(); pan(Math.sign(e.deltaY) * 34); };
     // 手指上下拖动看深处；拖过的那一下不算点岔口
     let drag = null;
@@ -515,7 +534,7 @@
   const RARITY_FRAME = { common: 'common', uncommon: 'uncommon', rare: 'rare', curse: 'curse', boss: 'boss', mythic: 'boss' };
   function renderCardChoices(container, data, handlers) {
     disableStage(container);
-    const stage = mountStage(container, { autoResize: true });
+    const stage = mountStage(container, { autoResize: true, tall: true });
     const items = data.displayItems;
     stage.innerHTML = `
       <img class="ui5-bg-art" src="${ART}/screens/${items ? 'route' : 'report'}.png" alt="">
@@ -576,7 +595,7 @@
         button.innerHTML = `<div class="cost">${choice.cost}</div><div class="name">${choice.name}</div>
           <div class="type s ${choice.type}">${choice.typeLabel}</div><div class="art"><img src="${choice.artUrl}" alt=""></div>
           <div class="ui5-paper desc">${highlight(choice.text)}</div>
-          <div class="rar s dim">${choice.rarityLabel} · <span class="ui5-key s">${index + 1}</span></div>`;
+          <div class="rar s dim">${choice.rarityLabel}<span class="kbd-only"> · <span class="ui5-key s">${index + 1}</span></span></div>`;
       }
       button.onmouseenter = button.onfocus = () => mark(index);
       button.onclick = () => pick(index);
@@ -672,7 +691,7 @@
    */
   function renderClearBoard(container, data, handlers) {
     handlers = handlers || {};
-    const stage = mountStage(container, { autoResize: true });
+    const stage = mountStage(container, { autoResize: true, tall: true });
     disableStage(container);
     stage.innerHTML = `
       <img class="ui5-bg-art" src="${ART}/screens/report.png" alt="">
@@ -688,6 +707,8 @@
     stage.querySelector('.ui5-goldline').style.cssText += ';position:absolute;left:254px;top:170px;width:162px;display:flex;align-items:center;gap:4px';
     const board = stage.querySelector('.ui5-board');
     board.innerHTML = `<h2 id="clearReportTitle">${data.titleText || ''}</h2><div class="ui5-board-lines"></div>`;
+    // 印章盖在黑板上：放进黑板里，竖屏黑板换了位置印章也跟着走
+    board.append(stage.querySelector('.ui5-stamp'));
     const lines = board.querySelector('.ui5-board-lines');
     const timers = [];
     (data.lines || []).forEach((ln, i) => {
@@ -719,7 +740,7 @@
       const l = el('div', 'ui5-cline' + (c.best ? ' best' : ''));
       l.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><img class="mvp" src="${KIT}/ico-coin.png" alt=""><div class="nm s">${c.label}</div><div class="pct s">${c.share}%</div><div class="bar"></div>`;
       clines.appendChild(l);
-      timers.push(setTimeout(() => { l.querySelector('.bar').style.width = `${Math.round((c.share || 0) / maxShare * 108)}px`; }, 600 + i * 200));
+      timers.push(setTimeout(() => { l.querySelector('.bar').style.setProperty('--fill', ((c.share || 0) / maxShare).toFixed(3)); }, 600 + i * 200));
     });
 
     function rain(stageEl) {
@@ -744,7 +765,7 @@
       vs[vs.length - 1].textContent = data.totalFmt(data.totalTo);
       stage.querySelector('.ui5-gold-num').textContent = (data.goldFmt || data.totalFmt)(data.goldTotal);
       stage.querySelector('.ui5-stamp').classList.add('on');
-      clines.querySelectorAll('.cline, .ui5-cline').forEach((l, i) => { const c = (data.crew || [])[i]; if (c) l.querySelector('.bar').style.width = `${Math.round((c.share || 0) / maxShare * 108)}px`; });
+      clines.querySelectorAll('.cline, .ui5-cline').forEach((l, i) => { const c = (data.crew || [])[i]; if (c) l.querySelector('.bar').style.setProperty('--fill', ((c.share || 0) / maxShare).toFixed(3)); });
     }
     const next = stage.querySelector('.ui5-next-btn');
     next.firstChild.textContent = data.nextLabel + ' ';

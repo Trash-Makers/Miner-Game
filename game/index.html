@@ -598,6 +598,8 @@ if (ctx) {
   try { resize.observe(canvas, { box: 'device-pixel-content-box' }); } catch { resize.observe(canvas); }
 }
 // 把离屏层到目前为止画的东西铺到屏幕，再画这期间记下的字；离屏层清空，后面画的叠在上面。
+// 各基线下字形顶边在基线上方多少（按字号算）
+const TEXT_TOP_RATIO = { alphabetic: 0.8, ideographic: 1, bottom: 1, middle: 0.5, top: 0, hanging: 0 };
 function flushCanvasLayer() {
   const out = screenCtx, { sx, sy } = canvasView;
   out.setTransform(1, 0, 0, 1, 0, 0);
@@ -622,14 +624,23 @@ function flushCanvasLayer() {
     }
     // 落在整设备像素上：居中/右对齐先量宽再取整
     out.setTransform(1, 0, 0, 1, 0, 0);
-    out.font = `${(parseFloat(t.font) || 12) * a}px "DeepClaw Pixel", monospace`;
+    const fontDev = (parseFloat(t.font) || 12) * a;
+    out.font = `${fontDev}px "DeepClaw Pixel", monospace`;
     out.textAlign = 'left';
-    let dx = a * x + e;
-    if (t.align === 'center' || t.align === 'right' || t.align === 'end') {
-      const width = out.measureText(t.text).width;
-      dx -= t.align === 'center' ? width / 2 : width;
+    const maxDev = t.maxWidth == null ? undefined : t.maxWidth * a;
+    const width = Math.min(out.measureText(t.text).width, maxDev ?? Infinity);
+    let dx = a * x + e, dy = d * y + f;
+    if (t.align === 'center') dx -= width / 2;
+    else if (t.align === 'right' || t.align === 'end') dx -= width;
+    // 手机上字画得比世界坐标大：锚点在画面里时，把整行字推回画面内（比如矿工头顶的油量数字不被顶边裁掉）
+    if (dy >= 0 && dy <= out.canvas.height) {
+      const top = dy - fontDev * (TEXT_TOP_RATIO[t.baseline] ?? 0.8);
+      if (top < 0) dy -= top;
+      else if (top + fontDev > out.canvas.height) dy -= top + fontDev - out.canvas.height;
+      if (dx < 0) dx = 0;
+      else if (dx + width > out.canvas.width) dx = Math.max(0, out.canvas.width - width);
     }
-    out.fillText(t.text, Math.round(dx), Math.round(d * y + f), t.maxWidth == null ? undefined : t.maxWidth * a);
+    out.fillText(t.text, Math.round(dx), Math.round(dy), maxDev);
   }
   pendingCanvasText.length = 0;
   out.globalAlpha = 1;
@@ -3004,10 +3015,11 @@ if (!headless) {
     if (!dialQuery.matches || touchPad.hidden) return;
     const arena = document.getElementById('mineArena').getBoundingClientRect();
     const dock = document.getElementById('buildDock');
-    const keys = touchPad.querySelector('.touch-aim').getBoundingClientRect();
+    // 按键顶边取 ◀▶ 和右边按键组（多人时上面多一条救援）里更高的那个
+    const keysTop = Math.min(touchPad.querySelector('.touch-aim').getBoundingClientRect().top, touchPad.querySelector('.touch-act').getBoundingClientRect().top);
     const dockBox = dock.getBoundingClientRect();
-    const below = dockBox.height > 0 && getComputedStyle(dock).display !== 'none' ? dockBox.top : keys.top;
-    const top = Math.round(arena.bottom + 52), h = Math.round(Math.min(below, keys.top) - 10 - top);
+    const below = dockBox.height > 0 && getComputedStyle(dock).display !== 'none' ? dockBox.top : keysTop;
+    const top = Math.round(arena.bottom + 52), h = Math.round(Math.min(below, keysTop) - 10 - top);
     touchDial.style.top = top + 'px';
     touchDial.style.height = Math.max(0, h) + 'px';
     touchDial.classList.toggle('is-small', h < 120);
@@ -3017,6 +3029,7 @@ if (!headless) {
     const dialRO = new ResizeObserver(layoutTouchDial);
     dialRO.observe(document.getElementById('buildDock'));
     dialRO.observe(document.getElementById('mineArena'));
+    dialRO.observe(touchPad.querySelector('.touch-act'));
   }
   window.addEventListener('resize', layoutTouchDial);
   dialQuery.addEventListener?.('change', layoutTouchDial);
@@ -3053,7 +3066,8 @@ if (!headless) {
     touchPadKey = key;
     touchPad.querySelector('.touch-cast').classList.toggle('is-ready', castReady);
     touchPad.querySelector('.touch-fling').classList.toggle('is-ready', throwReady);
-    touchPad.querySelector('.touch-rescue').hidden = !crew;
+    const rescue = touchPad.querySelector('.touch-rescue');
+    if (rescue.hidden === crew) { rescue.hidden = !crew; layoutTouchDial(); }
     touchPad.classList.toggle('is-downed', !live);
   }
   touchPadTick = updateTouchPad;
