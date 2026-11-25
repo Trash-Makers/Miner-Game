@@ -6,7 +6,8 @@ import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-const sources = ['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-v4-field.js', 'miner-route-v5.js'];
+const sources = ['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-v4-field.js',
+  'miner-route-v5.js', 'miner-route-vote.js', 'miner-events-v1.js'];
 const main = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 const results = runInNewContext([...sources.map(read), main, String.raw`
   const miner = () => slots[0].player;

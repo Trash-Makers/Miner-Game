@@ -82,6 +82,9 @@ function play(event, ownSlot) {
     case 'soulPickup':
       sfx.soulPickup(detail);
       break;
+    case 'routeVote':
+      sfx.routeVote(detail[0], detail[1]);
+      break;
     case 'gearDebt': {
       // detail = that miner's debt after the change; the sound says which way it moved.
       const before = debts.get(slot) ?? 0;

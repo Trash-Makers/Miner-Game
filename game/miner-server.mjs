@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import MinerBuildV3 from './miner-build-v3.js';
 import MinerBuildV4 from './miner-build-v4.js';
+import MinerEvents from './miner-events-v1.js';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const client = readFileSync(new URL('./miner-online.js', import.meta.url), 'utf8');
@@ -14,10 +15,14 @@ const worldSource = readFileSync(new URL('./miner-world-v4.js', import.meta.url)
 const worldGameSource = readFileSync(new URL('./miner-world-game.js', import.meta.url), 'utf8');
 const fieldSource = readFileSync(new URL('./miner-v4-field.js', import.meta.url), 'utf8');
 const routeSource = readFileSync(new URL('./miner-route-v5.js', import.meta.url), 'utf8');
+const routeVoteSource = readFileSync(new URL('./miner-route-vote.js', import.meta.url), 'utf8');
+const eventsSource = readFileSync(new URL('./miner-events-v1.js', import.meta.url), 'utf8');
 const gameSource = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Run the same simulation as offline play, with browser rendering disabled.
-const gameScript = new Script([worldSource, buildSource, worldGameSource, fieldSource, routeSource, gameSource].join('\n') + `
+const gameScript = new Script([worldSource, buildSource, worldGameSource, fieldSource, routeSource, routeVoteSource,
+  eventsSource, gameSource].join('\n') + `
+connectedSeats = new Set();
 const bindings = {
   KeyA: p => p.keys.left[0],
   KeyD: p => p.keys.right[0],
@@ -32,12 +37,37 @@ function releaseKeys(p) {
   for (const key of Object.values(bindings)) keysHeld.delete(key(p));
 }
 
+function routeVoteSounds(vote) {
+  for (const event of vote.events.splice(0)) {
+    const p = slots[event.slot]?.player;
+    const kind = event.type === 'done' ? 'win' : event.type;
+    const detail = kind === 'heave' ? vote.ropes.find(r => r.slot === event.slot).heaves :
+      kind === 'win' ? vote.result.reason : undefined;
+    playSound('routeVote', p, [kind, detail]);
+  }
+}
+
+function voteCommand(p, action, id) {
+  const vote = chapter.vote;
+  if (chapter.phase !== 'map' || !vote) return;
+  if (action === 'cast') {
+    if (!RouteVote.cast(vote, p.slot, id).ok) return;
+  } else if (action === 'heave') {
+    const result = RouteVote.heave(vote, p.slot, p.oil);
+    if (!result.ok) return;
+    p.oil -= result.oilCost;
+  } else return;
+  routeVoteSounds(vote);
+  stateRevision++;
+}
+
 function command(slot, lead, full, message) {
   const p = slots[slot]?.player;
   if (!p) return;
   if (message.type === 'release') return releaseKeys(p);
   if (message.scope !== scene()) return;
   if (ridingLift()) return;
+  if (message.type === 'vote') return voteCommand(p, message.action, message.id);
   if (message.type === 'key' && chapter.phase === 'combat' && typeof message.code === 'string' && Object.hasOwn(bindings, message.code)) {
     const code = bindings[message.code](p);
     if (message.down === false) keysHeld.delete(code);
@@ -77,9 +107,11 @@ function command(slot, lead, full, message) {
   if (message.type === 'supply') return useSupply(id, p);
   if (message.type === 'action' && isPersonalShopAction(id)) return shopAction(p, id);
   if (message.type === 'action' && isShrineAction(id)) return shrineAction(p, id);
+  if (message.type === 'action' && isEventAction(id)) return eventAction(p, id);
   if (message.type === 'action' && id === 'skip-pedestal') return finishReliquaryChoice(p);
   if (!lead) return;
   if (message.type === 'node' && chapter.phase === 'map') {
+    if (chapter.vote) return voteCommand(p, 'cast', id);
     const node = chapter.route.find(node => node.id === id);
     if (node) enterNode(node);
   } else if (message.type === 'action') {
@@ -104,6 +136,39 @@ const startGame = (count, seed) => {
   initGame(count, false, seed);
 };
 
+// Tenths of a second keep both the clock and each class's pull exact at the
+// precision used by the vote rules, while combat continues at 60 Hz.
+const voteStep = 0.1;
+let tickedVote;
+let voteTime = 0;
+let winnerHold = 0;
+function tickRouteVote(vote, dt) {
+  if (vote !== tickedVote) {
+    tickedVote = vote;
+    voteTime = 0;
+  }
+  voteTime += dt;
+  while (voteTime >= voteStep - 1e-9) {
+    voteTime -= voteStep;
+    if (vote.result) {
+      winnerHold -= voteStep;
+      if (winnerHold <= 1e-9) {
+        const node = chapter.route.find(node => node.id === vote.result.winner);
+        enterNode(node);
+        return;
+      }
+    } else {
+      const result = RouteVote.tick(vote, voteStep);
+      routeVoteSounds(vote);
+      if (result) {
+        chapter.voteLosers = result.losers;
+        winnerHold = 0.6;
+      }
+      stateRevision++;
+    }
+  }
+}
+
 ({
   initGame: startGame, command,
   scene,
@@ -112,6 +177,18 @@ const startGame = (count, seed) => {
   release(slot) {
     const p = slots[slot]?.player;
     if (p) releaseKeys(p);
+  },
+  setConnected(slot, connected) {
+    if (connected === connectedSeats.has(slot)) return;
+    if (connected) {
+      connectedSeats.add(slot);
+      if (chapter.vote) RouteVote.join(chapter.vote, routeVoter(slots[slot].player));
+      else startRouteVote();
+    } else {
+      connectedSeats.delete(slot);
+      if (chapter.vote) RouteVote.drop(chapter.vote, slot);
+      eventPlayerDisconnected(slot);
+    }
   },
   pending: () => Object.keys(chapter.personalRewards ?? {}).length,
   grantPending() {
@@ -123,6 +200,7 @@ const startGame = (count, seed) => {
     }
   },
   tick(dt) {
+    if (chapter.phase === 'map' && chapter.vote) return tickRouteVote(chapter.vote, dt);
     if (chapter.phase !== 'combat') return;
     shakeTime = Math.max(0, shakeTime - dt);
     const pause = Math.min(dt, hitStop);
@@ -178,6 +256,8 @@ const assets = new Map([
   ['/miner-world-v4.js', ['text/javascript; charset=utf-8', worldSource]],
   ['/miner-world-game.js', ['text/javascript; charset=utf-8', worldGameSource]],
   ['/miner-route-v5.js', ['text/javascript; charset=utf-8', routeSource]],
+  ['/miner-route-vote.js', ['text/javascript; charset=utf-8', routeVoteSource]],
+  ['/miner-events-v1.js', ['text/javascript; charset=utf-8', eventsSource]],
   ['/miner-ui-theme.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-ui-theme.css', import.meta.url), 'utf8')]],
   ['/miner-transitions.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-transitions.css', import.meta.url), 'utf8')]],
   ['/miner-shaft-skin.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-shaft-skin.css', import.meta.url), 'utf8')]],
@@ -216,11 +296,16 @@ const assets = new Map([
     'card-boss-9.png', 'card-common-9.png', 'card-curse-9.png', 'card-rare-9.png', 'card-uncommon-9.png',
     'chalk-9.png', 'gem-cost.png',
     'ico-camp.png', 'ico-card.png', 'ico-coin.png', 'ico-elite.png', 'ico-gem.png', 'ico-hunt.png', 'ico-mine.png',
-    'ico-oil.png', 'ico-reliquary.png', 'ico-shop.png', 'ico-shrine.png', 'ico-skull.png', 'ico-timed.png',
+    'ico-mystery.png', 'ico-oil.png', 'ico-reliquary.png', 'ico-shop.png', 'ico-shrine.png', 'ico-skull.png', 'ico-timed.png',
     'knob-lamp.png', 'lever-off.png', 'lever-on.png',
     'node-boss.png', 'node-dim.png', 'node-done.png', 'node-hover.png', 'node-next.png',
     'paper-9.png', 'plank-9.png', 'rail-9.png', 'rail-fill-9.png', 'stone-9.png', 'tag-9.png', 'tag-on-9.png',
   ].map(file => ['/ui-v5/kit/' + file, ['image/png', readFileSync(new URL('./ui-v5/kit/' + file, import.meta.url))]]),
+  ...['default', ...new Set(MinerEvents.EVENTS.map(event => event.art))].flatMap(name => {
+    const path = '/ui-v5/kit/events/' + name + '.png';
+    const file = new URL('.' + path, import.meta.url);
+    return name === 'default' || existsSync(file) ? [[path, ['image/png', readFileSync(file)]]] : [];
+  }),
 ]);
 
 const MAX_ROOMS = 64;
@@ -282,6 +367,7 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
       seat.ws.close(4001, 'reconnected');
     }
     seat.ws = ws;
+    room.game.setConnected(slot, true);
     seat.disconnectedAt = null;
     ws.room = room;
     ws.slot = slot;
@@ -297,6 +383,7 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
     if (!seat || seat.ws !== ws) return;
     room.game.release(slot);
     seat.ws = null;
+    room.game.setConnected(slot, false);
     seat.disconnectedAt = Date.now();
     ws.room = null;
     room.touched = Date.now();

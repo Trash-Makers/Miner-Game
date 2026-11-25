@@ -235,6 +235,13 @@
   ],
   "note": "图标"
  },
+ "ico-mystery.png": {
+  "size": [
+   12,
+   12
+  ],
+  "note": "未知房图标"
+ },
  "ico-coin.png": {
   "size": [
    8,

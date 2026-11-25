@@ -151,6 +151,38 @@ body.ui5-game {
 }
 .ui5-game .ui5-crew-marker .ui5-marker-face:first-child { margin-left: 0; }
 .ui5-game .ui5-marker-face > div { width: 48px; height: 48px; margin: -12px 0 0 -17px; }
+.ui5-vote-ropes {
+  position: absolute; left: 0; top: 0; width: 220px; pointer-events: none;
+  background: transparent; border: 0; image-rendering: pixelated;
+}
+.ui5-map-vote .ui5-crew-marker .ui5-marker-face { box-shadow: 0 0 0 1px var(--rope-ink); }
+.ui5-vote-meter {
+  position: absolute; bottom: -4px; left: 0; right: 0; height: 4px;
+  background: #262034; border: 1px solid #9a795a; box-shadow: 0 1px #110e19;
+  pointer-events: none;
+}
+.ui5-vote-meter i { display: block; height: 100%; background: #abbae3; }
+.vote-leading .ui5-vote-meter i { background: #ffcf7b; }
+.ui5-node.vote-leading, .ui5-node.vote-winner { filter: drop-shadow(0 0 2px #efaf5e); }
+.ui5-node.vote-winner { outline: 1px solid #ffe9ad; outline-offset: 2px; }
+.ui5-revealed-mark {
+  position: absolute; top: -2px; right: -2px; padding: 0 1px; color: #ffdb8a;
+  background: #292034; font-size: var(--fs-s); line-height: 1;
+}
+.ui5-vote-hud {
+  position: absolute; left: 30px; top: 131px; width: 68px;
+  display: grid; gap: 3px; color: #fae8c5;
+}
+.ui5-vote-title { display: flex; align-items: baseline; justify-content: space-between; white-space: nowrap; }
+.ui5-vote-title b { color: #ffda91; font-variant-numeric: tabular-nums; }
+.ui5-vote-clock { height: 4px; background: #241a26; border: 1px solid #81614b; }
+.ui5-vote-clock i { display: block; height: 100%; background: #e9aa61; }
+.ui5-vote-hud.is-overtime .ui5-vote-clock i { background: #ccabf3; }
+.ui5-vote-hud button { flex-direction: column; height: 28px; line-height: 1; gap: 2px; padding: 0; }
+.ui5-vote-status { min-height: 1em; color: #edc9a3; }
+@media (max-width: 430px) {
+  .ui5-vote-hud { inset: auto auto 20px 50%; width: 148px; transform: translateX(-50%); }
+}
 .ui5-game .ui5-receipt {
   position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
   max-width: 205px; color: #ffe5af; text-align: center; padding: 2px 4px; background: #1a1626;
@@ -230,6 +262,57 @@ body.ui5-game {
 .ui5-game .ui5-room-sign { position: absolute; left: 60px; top: 40px; width: 306px; padding: 4px 8px 8px; text-align: center; color: #3a2a1c; }
 .ui5-game #chapter .ui5-room-sign p { margin: 4px 0 8px; color: #3a2a1c; white-space: pre-line; }
 .ui5-game .ui5-room-sign button { margin-bottom: 1px; }
+.ui5-event-card {
+  position: absolute; top: 16px; bottom: 16px;
+  left: max(28px, calc(var(--portrait-inset, 0px) + 8px));
+  right: max(28px, calc(var(--portrait-inset, 0px) + 8px));
+  display: flex; flex-direction: column; gap: 8px; padding: 5px;
+  overflow-y: auto; color: #f9e8c9;
+}
+.ui5-event-intro { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 8px; }
+.ui5-event-intro .ui5-event-art {
+  width: 100%; height: 68px; object-fit: cover; border: 1px solid #a37b5d;
+  box-shadow: 0 1px #0d0b14;
+}
+.ui5-event-intro h2 { margin: 0 0 5px; color: #ffe3aa; font-weight: normal; }
+.ui5-game #chapter .ui5-event-intro p { margin: 0 0 4px; color: #f2e4ca; }
+.ui5-event-turn { color: #dabeaf; }
+.ui5-event-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.ui5-event-choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  min-height: 58px; padding: 2px; text-align: left;
+}
+.ui5-event-choice:not(:disabled):hover, .ui5-event-choice.is-picked {
+  outline: 1px solid #ffd189; outline-offset: 1px;
+}
+.ui5-event-choice:disabled { cursor: default; }
+.ui5-event-choice:disabled:not(.is-picked) { filter: brightness(.85); }
+.ui5-event-option-title { color: #3a2319; }
+.ui5-event-cost, .ui5-event-reason { color: #842e26; }
+.ui5-event-badges { display: flex; flex-wrap: wrap; gap: 2px; }
+.ui5-event-badges:empty { display: none; }
+.ui5-event-badges span { padding: 0 2px; background: #e2c999; color: #3e3219; }
+.ui5-event-badges .gamble { background: #f3cd8a; }
+.ui5-event-badges .gamble::before {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 2px;
+  background: radial-gradient(circle at 1px 1px, #654121 0 0.75px, transparent 1px),
+    radial-gradient(circle at 4px 4px, #654121 0 0.75px, #f9e4b8 1px);
+  box-shadow: 0 0 0 1px #986f37;
+}
+.ui5-event-badges .soul { background: #d8bfe6; color: #422756; }
+.ui5-event-crew { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui5-event-seat {
+  display: flex; align-items: center; gap: 3px; min-width: 68px;
+  padding: 2px 4px; background: #130f1d; border-top: 1px solid var(--seat-accent);
+}
+.ui5-event-seat span { display: block; color: #ecdac7; }
+.ui5-event-seat span + span { color: #ffd48d; }
+.ui5-event-avatar { width: 14px; height: 14px; overflow: hidden; image-rendering: pixelated; }
+.ui5-event-avatar > div { width: 48px; height: 48px; margin: -12px 0 0 -17px; background-size: cover; }
+@media (max-width: 430px) {
+  .ui5-event-intro { grid-template-columns: 84px minmax(0, 1fr); }
+  .ui5-event-card { gap: 5px; }
+}
 .ui5-game .ui5-room-head { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 0 -2px 6px; padding: 0 4px; color: #fff3d0; }
 .ui5-game .ui5-stage .ui5-room-head h2 { margin: 0; font-size: 12px; line-height: 14px; text-shadow: 1px 1px 0 #0d0b14; }
 .ui5-game .ui5-room-icon { width: 12px; height: 12px; image-rendering: pixelated; }

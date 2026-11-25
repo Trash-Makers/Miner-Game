@@ -2,7 +2,7 @@
  * 联机时地图页不再由房主一个人选：每人把钩子甩到一个岔口上往回拉，拉得最多的岔口胜出。
  *   - 出钩 0.6 秒才挂上，挂上后每秒给这个岔口加「拉力」。拉过去的距离不会退回，换岔口只是以后的力换地方。
  *   - 拉力 = 1 + 0.5 ×（角色拉力 − 1）：重锤 1.2、猎脉 0.9、其余 1。倒地的人也能拉，只有一半力。
- *   - 咬牙拉：花 3 灯油，当前岔口立刻 +4。每次冷却 1.5 秒，一次选路最多 3 次，灯油低于 10 不能用。
+ *   - 咬牙拉：花 3 灯油，当前岔口立刻 +4。每次冷却 1.5 秒，一次选路最多 3 次，拉完至少剩 10 灯油。
  *   - 15 秒结算。前两名差距在 20% 以内就加 5 秒，最多到 30 秒；到 30 秒谁领先谁赢，
  *     几乎打平（差不到 1）才按保底顺序：发育 > 未知 > 商店 > 营火 > 神殿 > 灯室 > 精英 > Boss。
  *   - 全员挂在同一个岔口 1 秒后直接出发。只有一个岔口时，全员挂上或 4 秒后出发。
@@ -56,20 +56,17 @@
       extended: 0,
       candidates: candidates.map(({ id, type, lane }) => ({ id, type: type ?? 'growth', lane: lane ?? SHAFT })),
       scores: Object.fromEntries(candidates.map(c => [c.id, 0])),
-      ropes: voters.map(v => ({
-        slot: v.slot,
-        pull: pullOf(v),
-        target: null,
-        castLeft: 0,
-        latched: false,
-        heaves: 0,
-        heaveCd: 0,
-        headStart: Boolean(v.headStart),
-        gone: false,
-      })),
+      ropes: voters.map(newRope),
       unanimousFor: 0,
       result: null,
       events: [],   // 本帧发生的事，给音效 / 动画用：{ type: 'cast'|'latch'|'heave'|'extend'|'done', slot?, id? }
+    };
+  }
+
+  function newRope(voter) {
+    return {
+      slot: voter.slot, pull: pullOf(voter), target: null, castLeft: 0, latched: false,
+      heaves: 0, heaveCd: 0, headStart: Boolean(voter.headStart), gone: false,
     };
   }
 
@@ -110,7 +107,21 @@
   /** 有人断线 / 离开：不再等他，他已经拉过去的力保留。 */
   function drop(vote, slot) {
     const r = rope(vote, slot);
-    if (r) { r.gone = true; r.latched = false; }
+    if (r) {
+      r.gone = true;
+      r.target = null;
+      r.latched = false;
+      r.castLeft = 0;
+    }
+  }
+
+  function join(vote, voter) {
+    if (vote.result) return;
+    const r = vote.ropes.find(r => r.slot === voter.slot);
+    if (r) {
+      r.gone = false;
+      r.pull = pullOf(voter);
+    } else vote.ropes.push(newRope(voter));
   }
 
   function standings(vote) {
@@ -118,7 +129,9 @@
       .map(c => ({
         id: c.id, type: c.type, lane: c.lane,
         score: vote.scores[c.id],
-        ropes: vote.ropes.filter(r => !r.gone && r.target === c.id).map(r => ({ slot: r.slot, latched: r.latched })),
+        ropes: vote.ropes.filter(r => !r.gone && r.target === c.id).map(r => ({
+          slot: r.slot, latched: r.latched, reach: 1 - r.castLeft / TUNING.castTime,
+        })),
       }))
       .sort((a, b) => b.score - a.score || priority(a) - priority(b));
   }
@@ -159,6 +172,7 @@
   function advance(vote, d) {
     vote.t = r3(vote.t + d);
     const active = vote.ropes.filter(r => !r.gone);
+    let latchedThisStep = false;
     for (const r of active) {
       r.heaveCd = Math.max(0, r3(r.heaveCd - d));
       if (!r.target) continue;
@@ -166,6 +180,7 @@
         r.castLeft = r3(r.castLeft - d);
         if (r.castLeft > 1e-9) continue;
         r.latched = true;
+        latchedThisStep = true;
         r.castLeft = 0;
         vote.events.push({ type: 'latch', slot: r.slot, id: r.target });
         if (r.headStart) {
@@ -180,7 +195,7 @@
     // 全员挂在同一个岔口
     const targets = new Set(active.map(r => r.latched ? r.target : null));
     if (active.length && targets.size === 1 && !targets.has(null)) {
-      vote.unanimousFor = r3(vote.unanimousFor + d);
+      if (!latchedThisStep) vote.unanimousFor = r3(vote.unanimousFor + d);
       if (vote.unanimousFor >= TUNING.unanimousGrace) return finish(vote, [...targets][0], 'unanimous');
     } else vote.unanimousFor = 0;
 
@@ -212,9 +227,10 @@
     const rows = standings(vote);
     const total = rows.reduce((s, r) => s + r.score, 0);
     const mine = rope(vote, slot);
+    const window = vote.candidates.length === 1 ? TUNING.singleWait : vote.window;
     return {
-      timeLeft: Math.max(0, r3(vote.window - vote.t)),
-      window: vote.window,
+      timeLeft: Math.max(0, r3(window - vote.t)),
+      window,
       extended: vote.extended,
       nodes: vote.candidates.map(c => {
         const row = rows.find(r => r.id === c.id);
@@ -278,7 +294,7 @@
 
   return {
     TUNING, FALLBACK, READY,
-    pullOf, create, cast, heave, drop, tick, standings, view, priority,
+    pullOf, create, cast, heave, drop, join, tick, standings, view, priority,
     createReady, pressReady, dropReady, tickReady, readyView, waitingOn,
   };
 });

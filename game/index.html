@@ -517,6 +517,8 @@
 <script src="miner-world-game.js"></script>
 <script src="miner-v4-field.js"></script>
 <script src="miner-route-v5.js"></script>
+<script src="miner-route-vote.js"></script>
+<script src="miner-events-v1.js"></script>
 <script src="miner-world-draw.js"></script>
 <script src="miner-art-renderer.js"></script>
 <script src="miner-transitions.js"></script>
@@ -525,7 +527,11 @@
 <script>
 const headless = globalThis.MINER_SERVER === true;
 const RouteV5 = globalThis.MinerRouteV5;
+const RouteVote = globalThis.MinerRouteVote;
+const MineEvents = globalThis.MinerEvents;
 let online = null;
+// The room server owns connection state. Local play uses all occupied seats.
+let connectedSeats = null;
 let stateRevision = 0;
 let overlayMessage = null;
 let gamePaused = false;
@@ -710,14 +716,15 @@ function makeOreType(size, rarity) {
 
 const ROOM_NAMES = {
   growth: '发育关', shop: '商店', camp: '营火补给', elite: '精英歼灭',
-  shrine: '矿灯神殿', reliquary: '长明灯室', boss: 'Boss',
+  shrine: '矿灯神殿', reliquary: '长明灯室', boss: 'Boss', mystery: '未知', event: '事件',
 };
-const ROOM_MUSIC = { elite: 'elite', camp: 'campfire', shop: 'shop', shrine: 'mystery', reliquary: 'treasure' };
+const ROOM_MUSIC = { elite: 'elite', camp: 'campfire', shop: 'shop', shrine: 'mystery',
+  reliquary: 'treasure', mystery: 'mystery', event: 'mystery' };
 const PHASE_MUSIC = { setup: 'title', map: 'map', report: 'report', won: 'victory', lost: 'lost' };
 // The three-chapter playtest skips the crystal rift from the four-floor story.
 const LEGACY_MUSIC_FLOORS = [1, 3, 4];
 function generateRoute(seed, stage = 0) {
-  return World.decorateRoute(RouteV5.generate(seed, stage), seed, stage);
+  return World.decorateRoute(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage);
 }
 
 const STAGES = [
@@ -1158,6 +1165,12 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
     runKills: 0,
     nextTimeBonus: 0,
     nextExtraTnt: 0,
+    nextRoomOilFree: false,
+    nextSummons: {},
+    seenEvents: [],
+    event: null,
+    vote: null,
+    voteLosers: [],
     notice: '',
   };
   crewSetupSlot = 0;
@@ -1318,6 +1331,12 @@ function startEncounter(type, growthMode = 'mine', liftRemaining = 0) {
   if (!reliquary) for (const p of getAliveOccupiedPlayers()) {
     beginCombatDeck(p, training ? tutorialDeck(p.character, chapter.current.training) : p.deck);
   }
+  if (encounter.world && encounter.total > 0) {
+    for (const p of getOccupiedPlayers()) {
+      for (const kind of chapter.nextSummons[p.slot] ?? []) summonHelpers(p, kind);
+    }
+    chapter.nextSummons = {};
+  }
   if (type === 'elite') playSound('stinger', null, 'elite');
   if (type === 'boss' && encounter.world) playSound('stinger', null, 'boss');
   renderChapter();
@@ -1357,10 +1376,32 @@ function nodeWasCleared(id) {
   return chapter.history.some(entry => entry.stage === chapter.stage && entry.id === id);
 }
 
+function routeVoter(p) {
+  return {
+    slot: p.slot, hookPull: p.hookProfile.pull, downed: p.downed,
+    headStart: chapter.voteLosers.includes(p.slot),
+  };
+}
+
+function startRouteVote() {
+  if (chapter.phase !== 'map' || chapter.vote || !(connectedSeats?.size >= 2)) return;
+  const available = availableNodes();
+  const candidates = chapter.route.filter(node => available.includes(node.id)).sort((a, b) => a.lane - b.lane);
+  if (!candidates.length) return;
+  const voters = getOccupiedPlayers().filter(p => connectedSeats.has(p.slot)).map(routeVoter);
+  chapter.vote = RouteVote.create(candidates, voters);
+}
+
+function openRouteMap() {
+  chapter.phase = 'map';
+  startRouteVote();
+  renderChapter();
+}
+
 function entryCharges(node) {
   const players = getAliveOccupiedPlayers();
   const teamDiscount = node.branch ? Math.max(0, ...players.map(p => p.mods.teamBranchOilReduce ?? 0)) : 0;
-  const roomOil = node.oil ? Math.max(1, node.oil - teamDiscount) : 0;
+  const roomOil = node.oil && !chapter.nextRoomOilFree ? Math.max(1, node.oil - teamDiscount) : 0;
   return players.map(player => ({
     player,
     oil: roomOil + Math.max(0, -(player.mods.roomHeal ?? 0)),
@@ -1371,13 +1412,16 @@ function nodeName(node, bossTitle = true) {
   const viewer = slots[online?.slot ?? 0]?.player;
   const training = trainingSpec(viewer, node.training);
   if (node.training != null && training) return training.name;
+  if (node.type === 'event') return MineEvents.get(node.eventId)?.name ?? ROOM_NAMES.event;
   if (node.growthMode) return GROWTH_MODES[node.growthMode];
   return node.type === 'boss' && bossTitle ? STAGES[chapter.stage].boss : ROOM_NAMES[node.type];
 }
 
 function enterNode(node) {
   if (chapter.phase !== 'map' || !availableNodes().includes(node.id)) return;
+  chapter.vote = null;
   const charges = entryCharges(node);
+  chapter.nextRoomOilFree = false;
   chapter.current = node;
   chapter.notice = '';
   chapter.combatReport = null;
@@ -1391,12 +1435,23 @@ function enterNode(node) {
     failChapter('进房灯油耗尽');
     return;
   }
+  if (node.type === 'mystery') {
+    const reveal = MineEvents.reveal(node, chapter);
+    node = { ...node, ...reveal, mystery: true };
+    if (node.type === 'growth' || node.type === 'elite') {
+      [node] = World.decorateRoute([node], chapter.runSeed, chapter.stage);
+    }
+    if (node.eventId) chapter.seenEvents.push(node.eventId);
+    chapter.current = node;
+    playSound('eventRoom', null, 'reveal:' + node.type);
+  }
   if (node.type === 'shop') openShop();
   if (node.type === 'shrine') openShrine();
   if (node.type === 'elite' || node.type === 'boss' || node.type === 'reliquary') {
     startEncounter(node.type);
   } else {
     chapter.phase = 'room';
+    if (node.type === 'event') openEventRoom();
     renderChapter();
   }
 }
@@ -1416,6 +1471,10 @@ function completeNode(notice) {
   chapter.runKills += report?.kills ?? 0;
   for (const [index, p] of players.entries()) p.gold += rewards[index];
   const entry = { id, type, stage: chapter.stage };
+  if (chapter.current.mystery) {
+    entry.mystery = true;
+    if (chapter.current.eventId) entry.eventId = chapter.current.eventId;
+  }
   if (type === 'growth') entry.growthMode = encounter.growthMode;
   chapter.history.push(entry);
   chapter.notice = notice +
@@ -1462,7 +1521,8 @@ function addChapterAction(label, handler, disabled, id, target) {
   const button = document.createElement('button');
   button.className = 'ui5-btn chapter-action';
   button.textContent = label;
-  button.disabled = disabled || Boolean(online && !online.canLead() && !isPersonalShopAction(id) && !isShrineAction(id));
+  button.disabled = disabled || Boolean(online && !online.canLead() &&
+    !isPersonalShopAction(id) && !isShrineAction(id) && !isEventAction(id));
   if (id) button.dataset.action = id;
   button.addEventListener('click', () => online ? online.send({ type: 'action', id: id || 'restart' }) : handler());
   target.append(button);
@@ -1761,8 +1821,7 @@ function returnToMap() {
     encounter = null;
     resetArena();
     chapter.notice = '升降台抵达采矿区。';
-    chapter.phase = 'map';
-    renderChapter();
+    openRouteMap();
     return;
   }
   const nextStage = chapter.current.type === 'boss';
@@ -1781,8 +1840,7 @@ function returnToMap() {
     }
     chapter.notice = '全队灯油已回满。';
   }
-  chapter.phase = 'map';
-  renderChapter();
+  openRouteMap();
 }
 
 function finishVictory() {
@@ -1878,7 +1936,7 @@ function paintChapter(moveFocus) {
     if (moveFocus) chapterTitle.focus();
   } else if (!routeMap.hidden) {
     MinerGameUI.renderRoute();
-    if (moveFocus || !routeMap.contains(document.activeElement)) MinerGameUI.focusStage(routeMap);
+    if (moveFocus) MinerGameUI.focusStage(routeMap);
   } else if (!clearRewardPanel.hidden) {
     MinerGameUI.renderReward(reward);
   } else if (!clearReportPanel.hidden) {

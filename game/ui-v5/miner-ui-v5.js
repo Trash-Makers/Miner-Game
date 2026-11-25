@@ -194,17 +194,24 @@
     stage.classList.add('ui5-map-root');
     if (!stage.querySelector('.ui5-map-view')) {
       stage.innerHTML = `
-        <div class="ui5-map-view"><div class="ui5-map-world"><canvas id="routeLines" class="ui5-map-canvas" aria-hidden="true"></canvas></div></div>
+        <div class="ui5-map-view"><div class="ui5-map-world"><canvas id="routeLines" class="ui5-map-canvas" aria-hidden="true"></canvas><canvas class="ui5-vote-ropes" aria-hidden="true" hidden></canvas></div></div>
         <div class="ui5-mfade-top"></div><div class="ui5-mfade-bot"></div>
         <div class="ui5-map-left"><div class="ui5-plank ui5-chap-plate"></div></div>
         <div class="ui5-depth"><div class="bar"></div></div>
         <div class="ui5-crew-list"></div>
+        <div class="ui5-vote-hud ui5-plank" hidden>
+          <div class="ui5-vote-title"><span>全队选路</span><b></b></div>
+          <div class="ui5-vote-clock" aria-hidden="true"><i></i></div>
+          <button type="button" class="ui5-btn"><span>咬牙拉 <span class="ui5-key s">空格</span></span><small class="s"></small></button>
+          <div class="ui5-vote-status s"></div>
+        </div>
         <div class="ui5-paper ui5-node-info"></div>
         <button type="button" class="ui5-btn abs ui5-go-btn" style="left:326px;top:140px;width:96px"></button>
         <div class="ui5-legend s"></div>
         <div class="ui5-hintbar s"></div>`;
     }
     const canvas = stage.querySelector('.ui5-map-canvas');
+    const ropeCanvas = stage.querySelector('.ui5-vote-ropes');
     const world = stage.querySelector('.ui5-map-world');
     canvas.width = 220; canvas.height = data.layout.height;
     world.style.width = '220px';
@@ -213,6 +220,7 @@
 
     world.querySelectorAll('.ui5-node,.ui5-crew-marker').forEach(n => n.remove());
     const byId = new Map(data.route.map(n => [n.id, n]));
+    const voteButtons = new Map();
     for (const n of data.route) {
       const p = data.layout.pos[n.id];
       const size = n.type === 'boss' ? 30 : 22;
@@ -231,6 +239,14 @@
       b.setAttribute('aria-disabled', String(!(isNext && data.canEnter !== false)));
       const view = data.getNodeView ? data.getNodeView(n) : { icon: '' };
       if (view.icon) { const img = el('img'); img.src = view.icon; img.alt = ''; b.appendChild(img); }
+      if (view.revealed) b.append(el('span', 'ui5-revealed-mark', '?'));
+      if (isNext && data.voting) {
+        const meter = el('span', 'ui5-vote-meter');
+        meter.setAttribute('aria-hidden', 'true');
+        meter.append(el('i'));
+        b.append(meter);
+        voteButtons.set(n.id, { button: b, bar: meter.firstChild, name: view.name });
+      }
       b.setAttribute('aria-label', view.name || n.id);
       b.onmouseenter = b.onfocus = () => select(n.id);
       b.onclick = () => { if (isNext && data.canEnter !== false) descend(n.id); };
@@ -243,16 +259,26 @@
     const firstRow = data.route.find(n => n.depth === 0);
     marker.style.top = `${at ? at.y - 26 : Math.max(12, (firstRow ? data.layout.pos[firstRow.id].y : 28) - 30)}px`;
     marker.classList.toggle('at-head', !at);
+    const faces = new Map();
     data.crew.forEach(crew => {
       const face = el('div', 'ui5-marker-face');
       face.append(el('div'));
       face.firstChild.setAttribute('style', avatarStyle(crew.id));
+      if (data.voting) {
+        face.style.setProperty('--rope-ink', crew.color);
+        faces.set(crew.slot, { face, color: crew.color });
+      }
       marker.append(face);
     });
     world.appendChild(marker);
     let moving = false;
     let trip;
+    let vote;
     function descend(id) {
+      if (data.voting) {
+        if (!vote?.result) handlers.onEnter?.(id);
+        return;
+      }
       if (moving) return;
       moving = true;
       const point = data.layout.pos[id];
@@ -267,7 +293,9 @@
     const row = byId.get(lastId)?.depth ?? 0;
     const bossRow = data.bossRow || 7;
     const rowNode = data.route.find(n => n.depth === row);
-    const y = Math.max(0, Math.min(data.layout.height - 240, (rowNode ? data.layout.pos[rowNode.id].y : 0) - 70));
+    const y = data.preservePan && world.dataset.anchor === (lastId ?? '') ? Number(world.dataset.y) :
+      Math.max(0, Math.min(data.layout.height - 240, (rowNode ? data.layout.pos[rowNode.id].y : 0) - 70));
+    world.dataset.anchor = lastId ?? '';
     world.style.transform = `translateY(${-y}px)`;
 
     const dep = stage.querySelector('.ui5-depth');
@@ -299,7 +327,7 @@
     (data.legend || []).forEach(it => legend.appendChild(el('span', '', `<img src="${it.icon}" alt="">${it.label}`)));
 
     const go = stage.querySelector('.ui5-go-btn');
-    go.innerHTML = `下井 <span class="ui5-key s">Enter</span>`;
+    go.innerHTML = `${data.voting ? '甩钩' : '下井'} <span class="ui5-key s">Enter</span>`;
     let selected = data.available[data.sel] ?? data.available[0];
     const choose = () => { if (!go.disabled) descend(selected); };
     go.onclick = choose;
@@ -311,7 +339,7 @@
         selected = id;
         world.querySelectorAll('[data-node]').forEach(button => button.classList.toggle('sel', button.dataset.node === id));
       }
-      go.disabled = moving || !data.available.includes(id) || data.canEnter === false;
+      go.disabled = moving || Boolean(vote?.result) || !data.available.includes(id) || data.canEnter === false;
       renderNodeInfo(stage, node, data);
     }
     function pan(delta) {
@@ -321,11 +349,23 @@
       world.style.transform = `translateY(${-next}px)`;
     }
     world.dataset.y = y;
-    stage.querySelector('.ui5-hintbar').innerHTML = keys(data.canEnter === false
+    stage.querySelector('.ui5-hintbar').innerHTML = keys(data.voting
+      ? '点岔口或按数字键甩钩　拉力高的岔口胜出　挂同一处可提前出发'
+      : data.canEnter === false
       ? '等待房主选路　[↑][↓] / [滚轮] 往深处看'
       : '[←][→] 选岔口　[Enter] 下井　[↑][↓] / [滚轮] 往深处看');
     stage.querySelector('.ui5-map-view').onwheel = e => { e.preventDefault(); pan(Math.sign(e.deltaY) * 34); };
     stage.onkeydownUi5 = e => {
+      if (vote && /^Digit[1-4]$/.test(e.code)) {
+        const fork = vote.nodes[Number(e.code.at(-1)) - 1];
+        if (fork && !e.repeat && !vote.result) { select(fork.id); descend(fork.id); }
+        return Boolean(fork);
+      }
+      const button = e.target.closest('button');
+      if (vote && e.code === 'Space' && (!button || stage.contains(button))) {
+        if (!e.repeat && !heave.disabled) heave.click();
+        return true;
+      }
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         pan(e.key === 'ArrowUp' ? -28 : 28);
         return true;
@@ -341,6 +381,86 @@
       return false;
     };
     select(selected ?? lastId, true);
+
+    const hud = stage.querySelector('.ui5-vote-hud');
+    const heave = hud.querySelector('button');
+    const heaveCost = heave.querySelector('small');
+    const clock = hud.querySelector('.ui5-vote-title b');
+    const clockBar = hud.querySelector('.ui5-vote-clock i');
+    const status = hud.querySelector('.ui5-vote-status');
+    const ctx = ropeCanvas.getContext('2d');
+    ropeCanvas.width = canvas.width;
+    ropeCanvas.height = canvas.height;
+    ropeCanvas.hidden = hud.hidden = !data.voting;
+    stage.classList.toggle('ui5-map-vote', data.voting);
+    heave.onclick = () => handlers.onHeave?.();
+
+    return next => {
+      vote = next;
+      if (!vote) return;
+      const { me, result } = vote;
+      const label = result ? '出发' : `${Math.ceil(vote.timeLeft)} 秒`;
+      if (clock.textContent !== label) clock.textContent = label;
+      clockBar.style.width = result ? '100%' : `${100 * vote.timeLeft / vote.window}%`;
+      hud.classList.toggle('is-overtime', vote.extended > 0);
+      heave.disabled = Boolean(result || !me?.latched || !me.heavesLeft || me.heaveCd > 0 || !me.canPay);
+      heaveCost.textContent = `−3 灯油 · 剩 ${me?.heavesLeft ?? 0} 次`;
+      const hint = result ? '岔口已选定' :
+        [vote.extended > 0 && '加时 +5 秒', me?.headStart && '先手 +3 秒',
+          me?.heavesLeft && me.heaveCd > 0 ? `冷却 ${Math.ceil(me.heaveCd)} 秒` :
+            me?.latched && !me.canPay ? '灯油不够' : !me?.target ? '点岔口甩钩' : ''].filter(Boolean).join(' · ');
+      if (status.textContent !== hint) status.textContent = hint;
+      if (result) {
+        go.disabled = true;
+        select(result.winner, true);
+      }
+
+      ctx.clearRect(0, 0, ropeCanvas.width, ropeCanvas.height);
+      for (const [index, fork] of vote.nodes.entries()) {
+        const { button, bar, name } = voteButtons.get(fork.id);
+        const share = Math.round(100 * fork.share);
+        const title = `${index + 1} · ${name} · 拉力 ${share}%`;
+        bar.style.width = `${share}%`;
+        button.classList.toggle('vote-leading', fork.leading);
+        button.classList.toggle('vote-winner', result?.winner === fork.id);
+        button.setAttribute('aria-pressed', String(me?.target === fork.id));
+        if (button.getAttribute('aria-label') !== title) button.setAttribute('aria-label', title);
+        if (result) button.setAttribute('aria-disabled', 'true');
+        const point = data.layout.pos[fork.id];
+        fork.ropes.forEach((rope, i) => {
+          const { face, color } = faces.get(rope.slot);
+          const x = marker.offsetLeft + face.offsetLeft + face.offsetWidth / 2;
+          const y = marker.offsetTop + face.offsetTop + face.offsetHeight;
+          const endX = point.x + (i - (fork.ropes.length - 1) / 2) * 5;
+          const endY = point.y - (button.classList.contains('boss') ? 16 : 12);
+          drawVoteRope(ctx, x, y, endX, endY, color, rope);
+        });
+      }
+    };
+  }
+
+  function drawVoteRope(g, x, y, endX, endY, color, rope) {
+    const dx = (endX - x) * rope.reach;
+    const dy = (endY - y) * rope.reach;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
+    for (let i = 0; i <= steps; i++) {
+      if (!rope.latched && i % 5 >= 3) continue;
+      const a = Math.round(x + dx * i / steps);
+      const b = Math.round(y + dy * i / steps);
+      g.fillStyle = '#110e19';
+      g.fillRect(a - 1, b - 1, 3, 3);
+    }
+    g.fillStyle = color;
+    for (let i = 0; i <= steps; i++) {
+      if (rope.latched || i % 5 < 3) g.fillRect(Math.round(x + dx * i / steps), Math.round(y + dy * i / steps), 1, 1);
+    }
+    const tipX = Math.round(x + dx);
+    const tipY = Math.round(y + dy);
+    g.fillRect(tipX - 2, tipY, 5, 1);
+    g.fillRect(tipX - 2, tipY - 2, 1, 2);
+    g.fillRect(tipX + 2, tipY - 2, 1, 2);
+    g.fillStyle = '#fff0cc';
+    g.fillRect(tipX, tipY - 2, 1, 2);
   }
   function renderNodeInfo(stage, node, data) {
     const box = stage.querySelector('.ui5-node-info');

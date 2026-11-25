@@ -12,6 +12,8 @@ const world = readFileSync(root + '/miner-world-v4.js', 'utf8');
 const worldGame = readFileSync(root + '/miner-world-game.js', 'utf8');
 const field = readFileSync(root + '/miner-v4-field.js', 'utf8');
 const route = readFileSync(root + '/miner-route-v5.js', 'utf8');
+const routeVote = readFileSync(root + '/miner-route-vote.js', 'utf8');
+const events = readFileSync(root + '/miner-events-v1.js', 'utf8');
 const scene = String.raw`
 const out = {};
 const deg = a => +(a * 180 / Math.PI).toFixed(2);
@@ -186,7 +188,7 @@ for (const kind of ['bumper', 'portal']) {
 }
 JSON.stringify(out);
 `;
-const res = new Script([world, integrated, worldGame, field, route, main, scene].join('\n'))
+const res = new Script([world, integrated, worldGame, field, route, routeVote, events, main, scene].join('\n'))
   .runInContext(createContext({ MinerBuildV3, MinerBuildV4, MINER_SERVER: true, performance, console }));
 const out = JSON.parse(res);
 console.log(JSON.stringify(out, null, 1));

@@ -18,13 +18,16 @@
     shrine: '用灯油上限换装备。',
     reliquary: '把专属展台钩回来。',
     boss: '击退本章的矿井守卫。',
+    mystery: '下井才揭晓，可能遇到事件或别的房间。',
+    event: '队员各选一项，一起结算。',
   };
   const roomRewards = {
     growth: '装备 · 团队道具', elite: '较高阶装备', boss: '守卫遗物二选一',
     shrine: '可交易装备', reliquary: '专属装备或金币', camp: '灯油或牌组升级', shop: '可购买商品',
+    mystery: '揭晓后可见', event: '由事件选择决定',
   };
   const cardKinds = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒' };
-  const nodeIcon = node => kit(node.type === 'boss' ? 'skull' : node.growthMode ?? node.type);
+  const nodeIcon = node => kit(({ boss: 'skull', event: 'card' })[node.type] ?? node.growthMode ?? node.type);
   const miners = () => getOccupiedPlayers();
   const isLeader = () => !online || online.canLead();
   const el = id => document.getElementById(id);
@@ -68,21 +71,39 @@
     const panel = el('routeMap');
     const path = chapterPath();
     const available = availableNodes();
-    const crew = miners().map(p => ({ id: p.character, name: `${p.id} ${p.role}`, oilCurrent: Math.ceil(p.oil), oilMax: p.maxOil }));
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, path, crew, isLeader(), miners().map(p => [p.oil, p.downed, p.mods.roomHeal, p.mods.teamBranchOilReduce])]);
-    if (panel.ui5Key === key) return;
+    const crew = miners().map(p => ({
+      slot: p.slot, color: p.color, id: p.character, name: `${p.id} ${p.role}`,
+      oilCurrent: Math.ceil(p.oil), oilMax: p.maxOil,
+    }));
+    const player = slots[online?.slot ?? 0].player;
+    const vote = chapter.vote ? RouteVote.view(chapter.vote, player.slot) : null;
+    if (vote?.me) {
+      const { oil, minOil } = RouteVote.TUNING.heave;
+      vote.me.canPay = player.oil >= oil + minOil;
+    }
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, path, crew, isLeader(), Boolean(vote),
+      chapter.nextRoomOilFree, miners().map(p => [p.oil, p.downed, p.mods.roomHeal, p.mods.teamBranchOilReduce])]);
+    if (panel.ui5Key === key) {
+      panel.updateRouteVote?.(vote);
+      return;
+    }
+    const preservePan = Boolean(panel.ui5Key);
     panel.ui5Key = key;
     const active = document.activeElement?.dataset.node;
-    UI.renderRouteMap(panel, {
+    const revealed = new Map(chapter.history.filter(entry => entry.stage === chapter.stage && entry.mystery)
+      .map(entry => [entry.id, entry]));
+    panel.updateRouteVote = UI.renderRouteMap(panel, {
       route: chapter.route, layout: RouteV5.layout(chapter.route, { width: 220, top: 44, seed: chapter.runSeed }),
       path, available, reachable: RouteV5.reachable(chapter.route, path),
       pal: UI.paletteForStage(chapter.stage), bossRow: RouteV5.ROWS - 1, sel: Math.max(0, available.indexOf(active)), crew,
-      canEnter: isLeader(), depthOfRow: row => depth(chapter.stage, row),
+      voting: Boolean(vote), preservePan, canEnter: Boolean(vote) || isLeader(), depthOfRow: row => depth(chapter.stage, row),
       chapterLabel: `<div class="s">第 ${chapter.stage + 1} 章 · 井深 ${depth(chapter.stage, 0)}~${depth(chapter.stage, RouteV5.ROWS - 1)} m</div><div>${STAGES[chapter.stage].name}</div>`,
-      legend: ['mine', 'timed', 'hunt', 'elite', 'camp', 'shop', 'shrine', 'reliquary'].map(id => ({
-        icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室' })[id],
+      legend: ['mine', 'timed', 'hunt', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'].map(id => ({
+        icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室', mystery: '未知' })[id],
       })),
       getNodeView(node) {
+        const past = revealed.get(node.id);
+        if (past) node = { ...node, ...past };
         const charges = entryCharges(node);
         const uniform = charges.length > 0 && charges.every(({ oil }) => oil === charges[0].oil);
         const oilCost = uniform ? (charges[0].oil ? `每人扣 ${charges[0].oil} 油` : '') :
@@ -90,6 +111,7 @@
         const { archetypeName, modifierName } = node.preview ?? {};
         return {
           name: nodeName(node), desc: roomDescriptions[node.growthMode ?? node.type], icon: nodeIcon(node),
+          revealed: Boolean(past),
           depthLabel: depth(chapter.stage, node.depth), oilCost,
           lowOilNames: charges.filter(({ player, oil }) => player.oil <= oil).map(({ player }) => player.id),
           previewHtml: [['地形', archetypeName, ''], ['词缀', modifierName, ' bad']].filter(([, value]) => value)
@@ -99,12 +121,19 @@
       },
     }, {
       onEnter(id) {
-        if (!isLeader() || !availableNodes().includes(id)) return;
+        if (chapter.phase !== 'map' || !availableNodes().includes(id)) return;
+        if (chapter.vote) {
+          if (!chapter.vote.result) online.send({ type: 'vote', action: 'cast', id });
+          return;
+        }
+        if (!isLeader()) return;
         window.minerAudio?.playUI('nodeDescend');
         if (online) online.send({ type: 'node', id });
         else enterNode(chapter.route.find(node => node.id === id));
       },
+      onHeave: () => online.send({ type: 'vote', action: 'heave' }),
     });
+    panel.updateRouteVote(vote);
     if (active) focus(panel.querySelector(`[data-node="${active}"]`));
   }
 
@@ -274,6 +303,69 @@
     });
   }
 
+  function renderEvent(panel) {
+    const event = chapter.event;
+    const story = MineEvents.get(event.id);
+    const players = miners();
+    const pending = players.filter(p => event.picks[p.slot] === null);
+    const p = online ? slots[online.slot].player : pending[0];
+    const mine = event.picks[p.slot];
+    const options = MineEvents.options(event.id, eventPlayerContext(p), chapter.stage);
+    const votes = Object.values(event.picks);
+    const needed = MineEvents.coopNeed(players.length);
+    const art = 'ui-v5/kit/events/';
+    const stage = UI.mountStage(panel, { autoResize: true });
+    stage.innerHTML = `
+      <img class="ui5-bg-art" src="miner-final-art-v1/screens/route.png" alt="">
+      <div class="ui5-shade"></div>
+      <section class="ui5-event-card ui5-plank" aria-labelledby="mineEventTitle">
+        <header class="ui5-event-intro">
+          <img class="ui5-event-art" src="${art + story.art}.png" alt="">
+          <div>
+            <h2 class="t" id="mineEventTitle">${story.name}</h2>
+            <p>${story.text}</p>
+            <div class="s ui5-event-turn">${mine ? '已锁定 · 等待队友' : `${p.id} ${p.role} 请选择一项`}</div>
+          </div>
+        </header>
+        <div class="ui5-event-options">
+          ${options.map(({ id, label, costText, hint, coop, gamble, soulBonus, enabled, reason }, index) => `
+            <button type="button" class="ui5-event-choice ui5-paper${mine === id ? ' is-picked' : ''}"
+              data-action="event-${id}" ${mine || !enabled ? 'disabled' : ''}>
+              <span class="ui5-event-option-title"><span class="ui5-key s">${index + 1}</span> ${label}</span>
+              ${costText ? `<span class="ui5-event-cost s">−${costText}</span>` : ''}
+              <span class="s">${hint}</span>
+              <span class="ui5-event-badges s">
+                ${coop ? `<span>合力 ${votes.filter(v => v === id).length}/${needed} 人</span>` : ''}
+                ${gamble ? '<span class="gamble">赌运</span>' : ''}
+                ${soulBonus ? '<span class="soul">引魂加成</span>' : ''}
+              </span>
+              ${reason ? `<span class="ui5-event-reason s">${reason}</span>` : ''}
+            </button>`).join('')}
+        </div>
+        <div class="ui5-event-crew" aria-label="队友的选择">
+          ${players.map(player => {
+            const choice = event.picks[player.slot];
+            const label = choice ? MineEvents.options(event.id, eventPlayerContext(player), chapter.stage)
+              .find(option => option.id === choice)?.label : '思考中';
+            return `<div class="ui5-event-seat" style="--seat-accent:${player.color}">
+              <div class="ui5-event-avatar" aria-hidden="true"><div style="background-image:url(miner-final-art-v1/characters/${player.character}/avatar.png)"></div></div>
+              <div class="s"><span>${player.id} ${player.role}</span><span>${label ?? '离开'}</span></div>
+            </div>`;
+          }).join('')}
+        </div>
+      </section>`;
+    const illustration = stage.querySelector('.ui5-event-art');
+    illustration.addEventListener('error', () => { illustration.src = art + 'default.png'; }, { once: true });
+    const buttons = [...stage.querySelectorAll('.ui5-event-choice')];
+    for (const button of buttons) button.onclick = () => action(button.dataset.action, id => eventAction(p, id));
+    stage.onkeydownUi5 = e => {
+      const button = /^Digit[1-3]$/.test(e.code) && buttons[Number(e.code.at(-1)) - 1];
+      if (!button || button.disabled) return false;
+      if (!e.repeat) button.click();
+      return true;
+    };
+  }
+
   // 房间木牌：两根铁链吊着一张纸告示，抬头是房间图标和房名，下面是地形/词缀和规则。
   function roomSign(panel, title, notice, buttonLabel, id, handler, disabled = false, extra = {}) {
     const stage = UI.mountStage(panel, { autoResize: true });
@@ -314,6 +406,7 @@
       if (type === 'shop') shop(panel);
       else if (type === 'camp') camp(panel);
       else if (type === 'shrine') shrine(panel);
+      else if (type === 'event') renderEvent(panel);
       else {
         const rules = growthRules(growthMode);
         const notice = {

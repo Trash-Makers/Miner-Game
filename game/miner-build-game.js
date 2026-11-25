@@ -1142,6 +1142,120 @@ function shrineAction(p, id) {
   else renderChapter(false);
 }
 
+function eventPlayerContext(p) {
+  return {
+    slot: p.slot, name: p.id, oil: p.oil, maxOil: p.maxOil, gold: p.gold, downed: p.downed,
+    debt: p.rack.debt, soul: helperCap(p) > 0,
+    curses: p.deck.filter(card => CARDS[card.id].type === 'curse').length,
+    upgradable: p.deck.filter(card => !card.up && CARDS[card.id].up).length,
+    passives: [...new Set(p.rack.owned)].map(id => V4.GEAR[id]).filter(gear => gear?.kind === 'P')
+      .map(({ id, tier, name }) => ({ id, tier, name })),
+  };
+}
+
+function openEventRoom() {
+  chapter.event = {
+    id: chapter.current.eventId,
+    picks: Object.fromEntries(getOccupiedPlayers().map(p => [p.slot,
+      connectedSeats && !connectedSeats.has(p.slot) ? 'leave' : null])),
+  };
+}
+
+function isEventAction(id) {
+  return chapter.phase === 'room' && chapter.event && typeof id === 'string' && id.startsWith('event-');
+}
+
+function eventAction(p, id) {
+  if (!isEventAction(id) || chapter.event.picks[p.slot] !== null) return;
+  const option = MineEvents.options(chapter.event.id, eventPlayerContext(p), chapter.stage)
+    .find(option => id === 'event-' + option.id);
+  if (!option?.enabled) return;
+  chapter.event.picks[p.slot] = option.id;
+  playSound('eventRoom', p, 'pick');
+  settleEventIfReady();
+}
+
+function eventPlayerDisconnected(slot) {
+  if (chapter.event?.picks[slot] !== null) return;
+  chapter.event.picks[slot] = 'leave';
+  settleEventIfReady();
+}
+
+function eventRng(p, purpose) {
+  return V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, purpose));
+}
+
+function removeEventPassive(p, id) {
+  p.equipment = p.equipment.filter(gear => gear !== id);
+  p.rack.owned = p.rack.owned.filter(gear => gear !== id);
+  p.rack.pile = p.rack.pile.filter(gear => gear !== id);
+  p.rack.banished = p.rack.banished.filter(gear => gear !== id);
+  p.rack.slots = p.rack.slots.map(gear => gear === id ? null : gear);
+  refreshGear(p);
+}
+
+const eventAdapter = {
+  oilOf: p => p.oil,
+  gold(p, { n }) { p.gold += n; },
+  oil(p, { n }) {
+    if (!p.downed) p.oil = Math.max(1, Math.min(p.maxOil, p.oil + n));
+  },
+  maxOil(p, { n }) {
+    p.permanentOil += n;
+    refreshStats(p);
+    p.oil = Math.min(p.oil, p.maxOil);
+  },
+  debt(p, { n }) {
+    p.rack.debt += n;
+    playSound('gearDebt', p, p.rack.debt);
+  },
+  gear(p, { kind }) {
+    const items = gearReward(p, kind, 3, eventRng(p, 'event-gear'));
+    if (!items.length) return;
+    const offer = chapter.personalRewards[p.slot];
+    if (offer) offer.nextItems = [...(offer.nextItems ?? []), ...items];
+    else chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true };
+  },
+  upgrade(p, { n }) {
+    const choices = p.deck.flatMap((card, index) => !card.up && CARDS[card.id].up ? [index] : []);
+    const rng = eventRng(p, 'event-upgrade');
+    while (n-- > 0 && choices.length) {
+      const [index] = choices.splice(Math.floor(rng() * choices.length), 1);
+      upgradeCard(p.deck, index);
+    }
+  },
+  curse(p, { id }) { addCurse(p.deck, id); },
+  cleanse(p) {
+    const index = p.deck.findIndex(card => CARDS[card.id].type === 'curse');
+    if (index !== -1) p.deck.splice(index, 1);
+  },
+  removeGear(p, { id }) { removeEventPassive(p, id); },
+  supply(p, { id }) { chapter.supplies[id] = (chapter.supplies[id] ?? 0) + 1; },
+  timeBonus(p, { n }) { chapter.nextTimeBonus += n; },
+  extraTnt(p, { n }) { chapter.nextExtraTnt += n; },
+  freeOil() { chapter.nextRoomOilFree = true; },
+  summon(p, { kind }) { (chapter.nextSummons[p.slot] ??= []).push(kind); },
+};
+
+function settleEventIfReady() {
+  const event = chapter.event;
+  if (Object.values(event.picks).some(pick => pick === null)) {
+    renderChapter(false);
+    return;
+  }
+  const players = getOccupiedPlayers();
+  const result = MineEvents.settle(event.id, event.picks, {
+    runSeed: chapter.runSeed, stage: chapter.stage, nodeId: chapter.current.id,
+    players: players.map(eventPlayerContext),
+  });
+  chapter.event = null;
+  if (result.coop?.count) playSound('eventRoom', null, result.coop.success ? 'coopWin' : 'coopFail');
+  completeNode(result.notice);
+  const shared = {};
+  for (const p of players) MineEvents.applyOps(result.players[p.slot].ops, eventAdapter, p, shared);
+  renderChapter(false);
+}
+
 function setupReliquary() {
   const rng = V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, 'pedestals'));
   encounter.pedestals = {};

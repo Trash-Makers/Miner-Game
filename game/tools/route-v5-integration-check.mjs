@@ -10,7 +10,8 @@ const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'
 const inlineGame = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 const runSeed = 0x4501e2ff;
 const script = new Script([
-  ...['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-v4-field.js', 'miner-route-v5.js'].map(read),
+  ...['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-v4-field.js',
+    'miner-route-v5.js', 'miner-route-vote.js', 'miner-events-v1.js'].map(read),
   inlineGame,
   String.raw`
     function claimAllRewards() {
@@ -63,6 +64,15 @@ const script = new Script([
         case 'reliquary':
           for (const player of getOccupiedPlayers()) finishReliquaryChoice(player);
           return;
+        case 'event':
+          for (const player of getOccupiedPlayers()) {
+            const choices = MineEvents.options(node.eventId, eventPlayerContext(player), chapter.stage);
+            const option = choices.find(option => option.id === 'leave') ?? choices.find(option => option.enabled);
+            eventAction(player, 'event-' + option.id);
+          }
+          assert.equal(chapter.event, null);
+          assert.equal(chapter.phase, 'report');
+          return;
       }
       assert.equal(chapter.phase, 'combat');
       completeNode('测试：完成战斗目标');
@@ -93,11 +103,26 @@ const script = new Script([
           ?? nodes.find(n => eligible.includes(n.id));
         const charges = entryCharges(node).map(({ player, oil }) => [player, player.oil, oil]);
         assert.ok(charges.every(([, , oil]) => oil === (node.branch && node.oil ? node.oil - 3 : node.oil)));
+        const reveal = node.type === 'mystery' ? MineEvents.reveal(node, chapter) : null;
         enterNode(node);
-        assert.equal(chapter.current, node);
+        if (reveal) {
+          assert.equal(node.preview, undefined);
+          assert.equal(chapter.current.id, node.id);
+          assert.equal(chapter.current.mystery, true);
+          assert.equal(chapter.current.type, reveal.type);
+          assert.equal(chapter.current.eventId, reveal.eventId);
+          if (reveal.type === 'growth' || reveal.type === 'elite') {
+            assert.equal(chapter.current.roomSeed, World.roomSeedFor(chapter.runSeed, chapter.stage, node.id));
+            assert.ok(chapter.current.preview.archetypeName);
+          }
+        } else assert.equal(chapter.current, node);
         for (const [player, priorOil, cost] of charges) assert.equal(player.oil, priorOil - cost);
-        covered.add(node.growthMode ?? node.type);
-        finishRoom(node);
+        covered.add(chapter.current.growthMode ?? chapter.current.type);
+        finishRoom(chapter.current);
+        if (reveal) {
+          assert.equal(chapter.history.at(-1).mystery, true);
+          assert.equal(chapter.history.at(-1).type, reveal.type);
+        }
         path.push(node.id);
         assert.deepEqual(chapterPath(), path);
         claimAllRewards();
@@ -120,7 +145,79 @@ const script = new Script([
     enterNode(opening);
     assert.equal(chapter.phase, 'lost');
     assert.ok(first.downed && second.downed);
-    ({ initialRoute, allPaths, covered: [...covered] });
+
+    const testedOps = new Set();
+    const applyOps = MineEvents.applyOps;
+    MineEvents.applyOps = (ops, ...args) => {
+      const result = applyOps(ops, ...args);
+      assert.deepEqual(result.skipped, []);
+      for (const op of ops) testedOps.add(op.op);
+      return result;
+    };
+    function chooseEvent(eventId, option, seed = 66) {
+      initGame(1, false, seed);
+      const p = slots[0].player;
+      configureMiner(p, 'character', 'keeper');
+      giveItem(p, 'so_lamp');
+      addCurse(p.deck, 'x_rust');
+      p.gold = 100;
+      p.oil = 30;
+      const opening = chapter.route.find(node => node.id === 'r0l1');
+      chapter.current = { ...opening, type: 'event', mystery: true, eventId };
+      chapter.phase = 'room';
+      prepareBuildRoom(p);
+      openEventRoom();
+      eventAction(p, 'event-' + option);
+      assert.equal(chapter.phase, 'report');
+      assert.equal(chapter.event, null);
+      return p;
+    }
+    let player = chooseEvent('lost_miner', 'share');
+    assert.equal(player.oil, 20);
+    assert.equal(player.deck.filter(card => card.up).length, 1);
+    assert.equal(chapter.nextRoomOilFree, true);
+    returnToMap();
+    const free = chapter.route.find(node => node.id === availableNodes()[0]);
+    assert.ok(free.oil > 0);
+    assert.equal(entryCharges(free)[0].oil, 0);
+    enterNode(free);
+    assert.equal(chapter.nextRoomOilFree, false);
+    assert.equal(player.oil, 20);
+    player = chooseEvent('lost_miner', 'map');
+    assert.equal(player.gold, 75);
+    assert.equal(chapter.nextTimeBonus, 20);
+    player = chooseEvent('night_lamp', 'take');
+    assert.equal(player.maxOil, 95);
+    assert.equal(player.oil, 95);
+    player = chooseEvent('lender', 'borrow');
+    assert.equal(player.gold, 160);
+    assert.equal(player.rack.debt, 60);
+    player = chooseEvent('lamp_altar', 'offer_gear');
+    assert.ok(!player.equipment.includes('so_lamp') && !player.rack.owned.includes('so_lamp') &&
+      !player.rack.slots.includes('so_lamp') && !player.rack.pile.includes('so_lamp'));
+    assert.equal(chapter.personalRewards[player.slot].items.length, 3);
+    player = chooseEvent('mole_market', 'sell_curse');
+    assert.ok(!player.deck.some(card => CARDS[card.id].type === 'curse'));
+    assert.equal(player.gold, 110);
+    player = chooseEvent('soul_crystal', 'haul');
+    assert.ok(player.deck.some(card => card.id === 'x_leak'));
+    chooseEvent('spring', 'bottle');
+    assert.equal(chapter.supplies.cs_1, 1);
+    chooseEvent('powder_store', 'carry');
+    assert.equal(chapter.nextExtraTnt, 2);
+    player = chooseEvent('bone_cards', 'recruit');
+    assert.deepEqual(chapter.nextSummons[player.slot], ['skeleton', 'skeleton']);
+    returnToMap();
+    const hunt = chapter.route.find(node => availableNodes().includes(node.id) && node.growthMode === 'hunt');
+    assert.ok(hunt, 'Seed 66 exposes a hunt room after r0l1');
+    enterNode(hunt);
+    roomAction('growth-hunt');
+    assert.equal(chapter.nextSummons[player.slot], undefined);
+    assert.ok(player.summons.some(summon => summon.kind === 'skeleton'));
+    const declared = ['gold', 'oil', 'maxOil', 'debt', 'gear', 'upgrade', 'curse', 'cleanse',
+      'removeGear', 'supply', 'timeBonus', 'extraTnt', 'freeOil', 'summon'];
+    assert.deepEqual([...testedOps].sort(), declared.sort());
+    ({ initialRoute, allPaths, covered: [...covered], eventOps: testedOps.size });
   `,
 ].join('\n'), { filename: 'route-v5-integration-game.js' });
 
@@ -129,4 +226,5 @@ const room = createMinerGame(2, runSeed);
 assert.equal(JSON.stringify(room.snapshot().chapter.route), result.initialRoute);
 for (const [stage, path] of result.allPaths.entries()) console.log(`Chapter ${stage + 1}: ${path}`);
 console.log('Room types checked:', result.covered.join(', '));
+console.log(`Event effects applied: ${result.eventOps}, skipped: 0`);
 console.log('ROUTE V5 INTEGRATION CHECK ALL OK');

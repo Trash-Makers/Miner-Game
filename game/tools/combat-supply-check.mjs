@@ -8,7 +8,8 @@ import MinerBuildV4 from '../miner-build-v4.js';
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const main = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 const game = new Script([
-  read('miner-world-v4.js'), read('miner-build-game.js'), read('miner-world-game.js'), read('miner-v4-field.js'), read('miner-route-v5.js'), main,
+  read('miner-world-v4.js'), read('miner-build-game.js'), read('miner-world-game.js'), read('miner-v4-field.js'),
+  read('miner-route-v5.js'), read('miner-route-vote.js'), read('miner-events-v1.js'), main,
   String.raw`
     function ticks(count) {
       for (let i = 0; i < count; i++) update(1 / 60);
