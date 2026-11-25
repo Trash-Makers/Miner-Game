@@ -442,6 +442,17 @@
 </div>
 
 <button class="ui5-btn" id="pauseBtn" type="button" aria-pressed="false" aria-label="暂停">Ⅱ 暂停</button>
+<div id="touchPad" class="touch-pad" role="group" aria-label="触屏操作" hidden>
+  <div class="touch-aim">
+    <button type="button" class="touch-btn" data-touch-key="KeyA" tabindex="-1" aria-label="向左转">◀</button>
+    <button type="button" class="touch-btn" data-touch-key="KeyD" tabindex="-1" aria-label="向右转">▶</button>
+  </div>
+  <div class="touch-act">
+    <button type="button" class="touch-btn touch-rescue" data-touch-key="KeyE" tabindex="-1" hidden>救援</button>
+    <button type="button" class="touch-btn touch-fling" data-touch-key="KeyS" tabindex="-1">甩出</button>
+    <button type="button" class="touch-btn touch-cast" data-touch-key="KeyW" tabindex="-1">出钩</button>
+  </div>
+</div>
 <button class="ui5-btn" id="growthExit" type="button" hidden>立即收工</button>
 <div id="growthLoot" role="status" hidden></div>
 
@@ -481,6 +492,7 @@
       <li><b>甩矿</b> · 矿石拉到手后，按 S、空格或右键把它砸向敌人。空钩能打断蓄力。</li>
       <li><b>主动牌</b> · 收矿攒矿能，按 1 / 2 或点格出牌。教学有 3 张牌。同屏多人仍可用各自的牌键，短按打首牌，长按轮转。</li>
       <li><b>装备与重掷</b> · 被动装备每间房发进装备架，只有上架才生效。按 R（同屏 ⇧R），再按 1 / 2 掷主动牌，3–8 掷被动，手机也可长按格子。费用从 0.5 矿能起，本房间掷掉的不会再出现。</li>
+      <li><b>手机</b> · 左下 ◀ ▶ 转向，右下「出钩」「甩出」，多人时按住「救援」。也可以直接点矿场出钩；手指在矿场上拖动只瞄准，不出钩，松手后按「甩出」就往那边甩。</li>
       <li><b>共鸣与救援</b> · 同流派被动上架凑够 3 / 5 点触发共鸣，终阶算 2 点。多人时长按救援键，靠近队友传油。</li>
     </ul>
 <div id="tip">
@@ -928,6 +940,7 @@ function syncAudio() {
 }
 
 const keysHeld = new Set();
+let touchPadTick = null; // set by the touch controls in the browser
 const mouse = { x: W / 2, y: H / 2, active: false };
 
 // ---------- Helpers ----------
@@ -2702,6 +2715,7 @@ if (!headless) {
   });
   for (const type of ['pointerup', 'pointercancel', 'pointermove']) window.addEventListener(type, cancelRackHold);
   canvas.addEventListener('mousemove', e => {
+    if (performance.now() - lastCanvasTouch < 800) return; // emulated after a touch
     if (gamePaused || ridingLift() || mineTransitions?.covering()) return;
     const p = aimWithPointer(e);
     if (online && p) online.aim(mouse.x, mouse.y);
@@ -2709,6 +2723,7 @@ if (!headless) {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   canvas.addEventListener('mousedown', e => {
+    if (performance.now() - lastCanvasTouch < 800) return; // emulated after a touch
     if (gamePaused || ridingLift() || mineTransitions?.covering()) return;
     const p = aimWithPointer(e);
     if (!p) return;
@@ -2737,37 +2752,156 @@ if (!headless) {
     if (gamePaused || document.getElementById('shaftSheet').open) return;
     if (PREVENT_KEYS.has(e.code)) e.preventDefault();
     if (ridingLift() || mineTransitions?.covering()) return;
-    if (online) {
-      if (e.repeat) return;
-      const index = CARD_KEYS.indexOf(e.code);
-      if (index >= 0) online.send({ type: 'card', index });
-      else online.send({ type: 'key', code: e.code, down: true });
-      return;
-    }
-    const wasHeld = keysHeld.has(e.code);
-    keysHeld.add(e.code);
-    if (wasHeld) return; // trigger each action once per key press
-
-    for (const p of getOccupiedPlayers()) pressMiner(p, e.code);
+    pressGameKey(e.code, e.repeat);
   });
 
-  window.addEventListener('keyup', e => {
+  // Shared by the keyboard and the on-screen touch buttons.
+  function pressGameKey(code, repeat = false) {
     if (online) {
-      if (!CARD_KEYS.includes(e.code)) online.send({ type: 'key', code: e.code, down: false });
+      if (repeat) return;
+      const index = CARD_KEYS.indexOf(code);
+      if (index >= 0) online.send({ type: 'card', index });
+      else online.send({ type: 'key', code, down: true });
+      return;
+    }
+    const wasHeld = keysHeld.has(code);
+    keysHeld.add(code);
+    if (wasHeld) return; // trigger each action once per key press
+
+    for (const p of getOccupiedPlayers()) pressMiner(p, code);
+  }
+
+  function releaseGameKey(code) {
+    if (online) {
+      if (!CARD_KEYS.includes(code)) online.send({ type: 'key', code, down: false });
     } else {
-      const held = keysHeld.delete(e.code);
-      const slot = BUILD_KEYS.indexOf(e.code);
+      const held = keysHeld.delete(code);
+      const slot = BUILD_KEYS.indexOf(code);
       if (held && slot >= 0 && !gamePaused && currentPlayerCount > 1 && slots[slot]?.player) {
         releaseCardKey(slots[slot].player);
       }
     }
-  });
+  }
+
+  window.addEventListener('keyup', e => releaseGameKey(e.code));
 
   window.addEventListener('blur', () => {
     cancelRackHold();
+    releaseTouchButtons();
     if (online) online.send({ type: 'release' });
     else cancelLocalKeys();
   });
+
+  // ---------- Touch controls (phones / tablets) ----------
+  // The pad sends P1's keyboard codes (A/D turn, W cast, S fling, E rescue); the server maps
+  // these to the sender's own seat online, so a phone plays exactly like a keyboard miner.
+  const touchPad = document.getElementById('touchPad');
+  const touchHeld = new Map();
+  const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)');
+  let touchMode = touchQuery.matches;
+  let lastCanvasTouch = -Infinity;
+  let touchPadKey = '';
+
+  function enableTouchMode() {
+    if (touchMode) return;
+    touchMode = true;
+    updateTouchPad();
+  }
+  window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') enableTouchMode(); }, { capture: true, passive: true });
+  touchQuery.addEventListener?.('change', () => { if (touchQuery.matches) enableTouchMode(); });
+
+  function canTouchAct() {
+    return chapter.phase === 'combat' && !gamePaused && !document.getElementById('shaftSheet').open &&
+      !ridingLift() && !mineTransitions?.covering();
+  }
+
+  function releaseTouchButtons() {
+    for (const [, button] of touchHeld) button.classList.remove('is-down');
+    touchHeld.clear();
+  }
+
+  function liftTouchButton(e) {
+    const button = touchHeld.get(e.pointerId);
+    if (!button) return;
+    touchHeld.delete(e.pointerId);
+    if ([...touchHeld.values()].includes(button)) return;
+    button.classList.remove('is-down');
+    releaseGameKey(button.dataset.touchKey);
+  }
+
+  touchPad.addEventListener('pointerdown', e => {
+    const button = e.target.closest('[data-touch-key]');
+    if (!button || button.hidden) return;
+    e.preventDefault();
+    try { button.setPointerCapture(e.pointerId); } catch { /* Synthetic pointers cannot be captured. */ }
+    touchHeld.set(e.pointerId, button);
+    button.classList.add('is-down');
+    if (canTouchAct()) pressGameKey(button.dataset.touchKey);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) touchPad.addEventListener(type, liftTouchButton);
+  touchPad.addEventListener('contextmenu', e => e.preventDefault());
+
+  // A finger on the mine: a tap casts, a drag only aims (the fling direction follows it).
+  let canvasTouch = null;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    e.preventDefault(); // no emulated mouse events after the touch
+    lastCanvasTouch = performance.now();
+    canvasTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    if (gamePaused || ridingLift() || mineTransitions?.covering()) return;
+    const p = aimWithPointer(e);
+    if (online && p) online.aim(mouse.x, mouse.y);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch') return;
+    lastCanvasTouch = performance.now();
+    if (canvasTouch?.id === e.pointerId && Math.hypot(e.clientX - canvasTouch.x, e.clientY - canvasTouch.y) > 12) canvasTouch.moved = true;
+    if (gamePaused || ridingLift() || mineTransitions?.covering()) return;
+    const p = aimWithPointer(e);
+    if (online && p) online.aim(mouse.x, mouse.y);
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'touch' || canvasTouch?.id !== e.pointerId) return;
+    const tap = !canvasTouch.moved;
+    canvasTouch = null;
+    lastCanvasTouch = performance.now();
+    if (!tap || !canTouchAct()) return;
+    const p = aimWithPointer(e);
+    if (!p) return;
+    if (online) online.send({ type: 'pointer', button: 0, x: mouse.x, y: mouse.y });
+    else castHook(p);
+  });
+  canvas.addEventListener('pointercancel', e => { if (canvasTouch?.id === e.pointerId) canvasTouch = null; });
+
+  function touchMiner() {
+    return slots[online?.slot ?? 0]?.player ?? null;
+  }
+
+  function updateTouchPad() {
+    const fighting = chapter.phase === 'combat';
+    const show = touchMode && fighting && !gamePaused && !ridingLift() && !mineTransitions?.covering();
+    document.body.classList.toggle('touch-play', touchMode && fighting);
+    if (touchPad.hidden === show) touchPad.hidden = !show;
+    if (!show) {
+      if (touchHeld.size) releaseTouchButtons();
+      return;
+    }
+    const p = touchMiner();
+    const h = p?.hook;
+    const live = Boolean(p && !p.downed);
+    const castReady = live && !h && !whiffLocked(p);
+    const throwReady = live && combatTime >= (p.flingReadyAt ?? 0) &&
+      (h ? h.state === 'reel' && h.carrying?.kind === 'ore' && canFlingReelingOre(p, h) : Boolean(p.holding || p.returnedOres?.length));
+    const crew = currentPlayerCount > 1;
+    const key = `${castReady}|${throwReady}|${crew}|${live}`;
+    if (key === touchPadKey) return;
+    touchPadKey = key;
+    touchPad.querySelector('.touch-cast').classList.toggle('is-ready', castReady);
+    touchPad.querySelector('.touch-fling').classList.toggle('is-ready', throwReady);
+    touchPad.querySelector('.touch-rescue').hidden = !crew;
+    touchPad.classList.toggle('is-downed', !live);
+  }
+  touchPadTick = updateTouchPad;
 
   document.getElementById('growthExit').addEventListener('click', () => online ? online.send({ type: 'action', id: 'finish-timed' }) : finishTimedGrowth());
   const suppliesToggle = document.getElementById('teamSuppliesToggle');
@@ -4254,6 +4388,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - lastTick) / 1000);
   lastTick = now;
   if (!online || online.hasState) syncAudio();
+  touchPadTick?.();
   if (online) {
     if (online.hasState && chapter.phase === 'combat') draw(now);
     updateLift();

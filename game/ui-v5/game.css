@@ -1,7 +1,8 @@
 :root {
   --hud-unit: 1px;
-  --hud-top: calc(20 * var(--hud-unit));
-  --hud-bottom: calc(38 * var(--hud-unit));
+  /* 1 倍时两行 12px 字放不进 20px 顶栏、底栏最矮 49px，取下限免得压住矿场 */
+  --hud-top: max(35px, 20 * var(--hud-unit));
+  --hud-bottom: max(49px, 38 * var(--hud-unit));
   --pixel-ink: #f3e6c8;
   --pixel-outline: #ffd98a;
   --font-display: "DeepClaw Pixel", monospace;
@@ -618,3 +619,48 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .ui5-readout { line-height: 14px; }
 .ui5-game .ui5-srow .ctl > .s { font-size: var(--fs-b); }
 .ui5-game .crew-portrait img { height: clamp(96px, min(18vw, 100svh - 610px), 180px); }
+
+/* ---- 手机触屏操作（claude 2026-11-25）：左下转向，右下出钩/甩出/救援 ---- */
+.touch-pad { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+.touch-pad[hidden] { display: none; }
+.touch-pad > div { position: absolute; bottom: max(8px, env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: flex-end; }
+.touch-aim { left: max(8px, env(safe-area-inset-left)); }
+.touch-act { right: max(8px, env(safe-area-inset-right)); }
+.ui5-game .touch-btn {
+  pointer-events: auto; display: grid; place-items: center; width: 60px; height: 60px; padding: 0;
+  font: 24px/1 var(--pixel-font); color: #ffe9b8; cursor: pointer;
+  background: #271b24cc; border: 6px solid transparent; white-space: nowrap;
+  border-image: url("../miner-final-art-v1/ui/button-9slice.png") 4 fill / 6px stretch;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.ui5-game .touch-btn[hidden] { display: none; }
+.ui5-game .touch-act .touch-btn { width: 72px; }
+.ui5-game .touch-btn.touch-cast { height: 72px; }
+.ui5-game .touch-btn.is-down { border-image-source: url("../miner-final-art-v1/ui/pressed-9slice.png"); transform: translateY(2px); color: #fff6dc; }
+.ui5-game .touch-btn:is(.touch-cast, .touch-fling):not(.is-ready) { filter: brightness(.6); }
+.ui5-game .touch-btn.touch-fling.is-ready { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); color: #fff6dc; }
+.ui5-game .touch-pad.is-downed .touch-btn:not(.touch-rescue) { filter: brightness(.45); }
+.ui5-game.touch-play #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ui5-game.touch-play #buildDock { touch-action: manipulation; }
+#routeMap.ui5-on .ui5-map-view { touch-action: pan-x; }
+/* 竖屏：矿场贴顶，按键放在矿场和底部牌栏之间 */
+@media (orientation: portrait) {
+  .ui5-game.touch-play[data-phase="combat"] { justify-content: flex-start; }
+  .touch-pad > div { bottom: calc(var(--hud-bottom) + 12px); }
+}
+/* 横屏：动作键竖着叠在右边；窄屏两侧放不下时整体抬到底栏上面，不压手牌 */
+@media (orientation: landscape) {
+  .touch-act { flex-direction: column; align-items: flex-end; }
+}
+@media (orientation: landscape) and (max-width: 719px) {
+  .touch-pad > div { bottom: calc(var(--hud-bottom) + 8px); }
+}
+/* 竖屏手机：菜单类画面按 426 宽排版会被裁掉右边，提示横过来 */
+@media (orientation: portrait) and (max-width: 425px) and (hover: none) and (pointer: coarse) {
+  .ui5-game:not([data-phase="combat"])::after {
+    content: "横过来玩，界面更完整";
+    position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000;
+    padding: 4px 8px; font: 12px/1 var(--pixel-font); color: #ffe9b8; background: #271b24e6; border: 1px solid #815234;
+    pointer-events: none; white-space: nowrap;
+  }
+}

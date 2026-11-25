@@ -59,6 +59,7 @@
    * resize 时由调用方自己再次调用（或传 { autoResize:true } 让本函数自己挂 resize 监听，
    * 每个 container 只会挂一次)。
    */
+  const coarsePointer = window.matchMedia ? window.matchMedia('(hover: none) and (pointer: coarse)') : { matches: false };
   function mountStage(container, opts) {
     opts = opts || {};
     let stage = container.querySelector(':scope > .ui5-stage');
@@ -72,7 +73,11 @@
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       stage.style.setProperty('--portrait-inset', Math.max(0, Math.floor((426 - w) / 2)) + 'px');
-      const px = Math.max(1, Math.floor(Math.min(w / 426, h / 240)));
+      const fitScale = Math.min(w / 426, h / 240);
+      let px = Math.max(1, Math.floor(fitScale));
+      // 手机：按物理像素取整（每个美术像素仍是整数个屏幕像素），横屏能放大到 1.33～1.5 倍，按钮更好点
+      const dpr = window.devicePixelRatio || 1;
+      if (coarsePointer.matches && dpr > 1) px = Math.max(px, Math.floor(fitScale * dpr) / dpr);
       const kb = Math.max(1, Math.floor(px * 2 / 3));
       const ks = Math.max(1, Math.floor(px / 3));
       stage.style.setProperty('--px', px);
@@ -349,12 +354,36 @@
       world.style.transform = `translateY(${-next}px)`;
     }
     world.dataset.y = y;
-    stage.querySelector('.ui5-hintbar').innerHTML = keys(data.voting
+    stage.querySelector('.ui5-hintbar').innerHTML = coarsePointer.matches ? (data.voting
+      ? '点岔口甩钩　拉力高的岔口胜出　挂同一处可提前出发'
+      : data.canEnter === false
+      ? '等待房主选路　上下拖动往深处看'
+      : '点岔口选路　点「下井」出发　上下拖动往深处看') : keys(data.voting
       ? '点岔口或按数字键甩钩　拉力高的岔口胜出　挂同一处可提前出发'
       : data.canEnter === false
       ? '等待房主选路　[↑][↓] / [滚轮] 往深处看'
       : '[←][→] 选岔口　[Enter] 下井　[↑][↓] / [滚轮] 往深处看');
-    stage.querySelector('.ui5-map-view').onwheel = e => { e.preventDefault(); pan(Math.sign(e.deltaY) * 34); };
+    const mapView = stage.querySelector('.ui5-map-view');
+    mapView.onwheel = e => { e.preventDefault(); pan(Math.sign(e.deltaY) * 34); };
+    // 手指上下拖动看深处；拖过的那一下不算点岔口
+    let drag = null;
+    mapView.onpointerdown = e => { if (e.pointerType !== 'mouse') drag = { id: e.pointerId, y: e.clientY, moved: 0 }; };
+    mapView.onpointermove = e => {
+      if (drag?.id !== e.pointerId) return;
+      const dy = (drag.y - e.clientY) / (parseFloat(stage.style.getPropertyValue('--px')) || 1);
+      drag.y = e.clientY;
+      drag.moved += Math.abs(dy);
+      if (drag.moved > 6) pan(dy);
+    };
+    mapView.onpointerup = mapView.onpointercancel = e => {
+      if (drag?.id !== e.pointerId) return;
+      if (drag.moved > 6) {
+        const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+        mapView.addEventListener('click', eat, { capture: true, once: true });
+        setTimeout(() => mapView.removeEventListener('click', eat, { capture: true }), 400);
+      }
+      drag = null;
+    };
     stage.onkeydownUi5 = e => {
       if (vote && /^Digit[1-4]$/.test(e.code)) {
         const fork = vote.nodes[Number(e.code.at(-1)) - 1];
