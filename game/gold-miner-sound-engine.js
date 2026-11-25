@@ -1256,6 +1256,8 @@ const SoundEngine = (() => {
   let rollCursor = 0;
   let raiseNext = -1;
   let debtLast = -1;
+  let voteLast = -1;
+  let latchCursor = 0;
 
   // ---- SFX ----
   const sfx = {
@@ -1573,6 +1575,85 @@ const SoundEngine = (() => {
         noiseBurst(0.04, { filterFreq: 1100, gain: 0.12, hold: 2, startAt: t0 + 0.17 });
         const steps = kind === 'clear' ? [0, 4, 7, 12] : [0, 4];
         steps.forEach((iv, i) => tone(mtof(base + 12 + iv), 0.07, { wave: waves.tri, gain: 0.16, decay: i === steps.length - 1 ? 0.22 : 0.06, startAt: t0 + 0.22 + i * 0.07 }));
+      }
+    },
+
+    // ---- Team route vote + "?" rooms (miner-route-vote.js / miner-events-v1.js), 2026-11-25 ----
+    // routeVote(kind, n): the map-screen tug-of-war.
+    //   'cast'   hook thrown at a fork (light whoosh)        'latch' hook bites the fork (clink in key)
+    //   'heave'  咬牙拉, n = 1..3 (rope creak + grunt thud, each heave a step higher)
+    //   'extend' close call, +5 s (two bell strikes + ratchet)
+    //   'win'    the crew sets off (mine cart rolling into the tonic); n = 'unanimous' adds a cheer chord
+    // cast/latch are frequent (4 players switching forks) and rate-limited to one per 60 ms.
+    routeVote(kind = 'latch', n = 1) {
+      const t0 = now();
+      const k = keyNow();
+      const base = fold(k.tonic, 60);
+      if (kind === 'cast' || kind === 'latch') {
+        if (t0 >= voteLast && t0 - voteLast < 0.06) return;
+        voteLast = t0;
+      }
+      if (kind === 'cast') {
+        sweep(320, 1100, 0.12, { type: 'triangle', gain: 0.1, startAt: t0 });
+        noiseBurst(0.1, { filterFreq: 2400, type: 'bandpass', q: 1.2, gain: 0.05, hold: 1, attack: 0.03, startAt: t0 });
+      } else if (kind === 'latch') {
+        const top = fold(k.chord[latchCursor++ % k.chord.length], 72);
+        clank(t0, 1900, 0.07, 0.16);
+        tone(mtof(top), 0.06, { wave: waves.p25, gain: 0.11, decay: 0.1, startAt: t0 + 0.02 });
+      } else if (kind === 'heave') {
+        const step = Math.max(1, Math.min(3, Number(n) || 1));
+        noiseBurst(0.22, { filterFreq: 500 + step * 160, type: 'bandpass', q: 5, gain: 0.08, hold: 1, attack: 0.08, startAt: t0 });
+        thud(t0 + 0.12, 80 + step * 10, 0.13, 0.3);
+        const from = base + [0, 2, 4][step - 1];
+        tone(mtof(from), 0.06, { wave: waves.p50, gain: 0.11, startAt: t0 + 0.14 });
+        tone(mtof(from + 7), 0.1, { wave: waves.p50, gain: 0.12, decay: 0.14, startAt: t0 + 0.21 });
+      } else if (kind === 'extend') {
+        bell(mtof(base + 24), t0, { gain: 0.11, tail: 0.6 });
+        bell(mtof(base + 31), t0 + 0.16, { gain: 0.1, tail: 0.7 });
+        rattle(t0 + 0.4, 5, { gap: 0.05, freq: 3000, gain: 0.06, accel: 0.9 });
+      } else if (kind === 'win') {
+        const land = rattle(t0, 9, { gap: 0.07, freq: 1500, gain: 0.08, accel: 0.86 });
+        tomHit(t0, sfxGain, 70, 0.12);
+        const steps = n === 'unanimous' ? [0, 4, 7, 12, 16] : [0, 4, 7, 12];
+        steps.forEach((iv, i) => tone(mtof(base + 12 + iv), 0.07, { wave: waves.p25, gain: 0.13,
+          decay: i === steps.length - 1 ? 0.3 : 0.06, startAt: land + i * 0.06 }));
+        bgm.duck(land, 0.5, 0.4);
+      }
+    },
+    // eventRoom(kind): the "?" node and text events.
+    //   'reveal:<type>'  a "?" flips over: whole-tone shimmer, then the answer
+    //                    (event = suspended question, growth/shop/reliquary = bright, elite = low warning)
+    //   'pick'           someone locked an option (wood-and-chalk tick)
+    //   'coopWin' / 'coopFail'  合力 option succeeded / not enough hands
+    eventRoom(kind = 'pick') {
+      const t0 = now();
+      const k = keyNow();
+      const base = fold(k.tonic, 64);
+      const [what, detail] = String(kind).split(':');
+      if (what === 'reveal') {
+        [0, 2, 4, 6, 8].forEach((iv, i) => tone(mtof(base + 12 + iv), 0.04, { wave: waves.p125, gain: 0.07, decay: 0.1, startAt: t0 + i * 0.045 }));
+        noiseBurst(0.25, { filterFreq: 6500, type: 'highpass', gain: 0.03, hold: 1, attack: 0.15, startAt: t0 });
+        const at = t0 + 0.3;
+        if (detail === 'elite') {
+          tone(mtof(base - 12), 0.18, { wave: waves.tri, gain: 0.22, decay: 0.3, startAt: at });
+          tone(mtof(base - 6), 0.2, { wave: waves.p50, gain: 0.09, decay: 0.3, startAt: at + 0.08 });
+        } else if (detail === 'event' || !detail) {
+          tone(mtof(base + 7), 0.08, { wave: waves.tri, gain: 0.16, startAt: at });
+          tone(mtof(base + 5), 0.08, { wave: waves.tri, gain: 0.14, startAt: at + 0.11 });
+          tone(mtof(base + 14), 0.22, { wave: waves.tri, gain: 0.15, decay: 0.35, startAt: at + 0.22 });
+        } else {
+          [0, 4, 7, 12].forEach((iv, i) => tone(mtof(base + iv), 0.06, { wave: waves.p25, gain: 0.13, decay: i === 3 ? 0.25 : 0.05, startAt: at + i * 0.055 }));
+        }
+      } else if (what === 'pick') {
+        tone(880, 0.015, { type: 'sine', gain: 0.12, decay: 0.05, startAt: t0 });
+        noiseBurst(0.04, { filterFreq: 1800, type: 'bandpass', q: 4, gain: 0.1, hold: 1, short: true, startAt: t0 });
+      } else if (what === 'coopWin') {
+        thud(t0, 85, 0.14, 0.3);
+        [0, 4, 7].forEach(iv => tone(mtof(base + iv), 0.2, { wave: waves.p25, gain: 0.09, decay: 0.35, startAt: t0 + 0.12 }));
+        tone(mtof(base + 12), 0.25, { wave: waves.tri, gain: 0.14, decay: 0.4, startAt: t0 + 0.24 });
+      } else if (what === 'coopFail') {
+        sweep(mtof(base + 7), mtof(base - 2), 0.35, { type: 'triangle', gain: 0.13, startAt: t0 });
+        tone(mtof(base - 9), 0.12, { wave: waves.p50, gain: 0.08, decay: 0.2, startAt: t0 + 0.3 });
       }
     },
 
