@@ -100,13 +100,37 @@ try {
   const opening = await until(host, 'first vote', packet => chapter(packet).phase === 'map' && vote(packet));
   assert.deepEqual(vote(opening).candidates.map(node => node.id), ['r0l0', 'r0l1', 'r0l3']);
 
+  // 刷新页面：5 秒宽限内回来，绳子原样挂着，房主也不会因只剩自己而被判全员同意。
+  await until(guest, 'guest sees first vote', packet => chapter(packet).phase === 'map' && vote(packet));
+  guest.send({ type: 'vote', action: 'cast', id: 'r0l1' });
+  await until(host, 'guest latched before reload', packet => rope(packet, 1)?.latched);
+  host.send({ type: 'vote', action: 'cast', id: 'r0l3' });
+  await until(host, 'host latched before reload', packet => rope(packet, 0)?.latched);
   guest.close();
-  await until(host, 'guest removed from active vote', packet => !packet.shared.players[1] && rope(packet, 1)?.gone);
+  const away = await until(host, 'guest shown offline', packet => !packet.shared.players[1]);
+  assert.equal(rope(away, 1).gone, false);
+  assert.equal(rope(away, 1).target, 'r0l1');
+  guest = await connect(origin);
+  guest.send({ type: 'resume', code, token });
+  await guest.until('joined', 'resume within grace');
+  const back = await until(guest, 'guest back on the same rope', packet => packet.shared.players[1]);
+  assert.equal(rope(back, 1).gone, false);
+  assert.equal(rope(back, 1).target, 'r0l1');
+  assert.equal(rope(back, 1).latched, true);
+  assert.equal(vote(back).result, null);
+  console.log('Reload within grace keeps the rope latched: OK');
+
+  // 真走了：宽限 5 秒后才撤绳子；回来后重新挂。
+  guest.close();
+  const leftAt = performance.now();
+  await until(host, 'guest removed after grace', packet => rope(packet, 1)?.gone, 8000);
+  const grace = (performance.now() - leftAt) / 1000;
+  assert.ok(grace >= 4.8 && grace <= 6, String(grace));
   guest = await connect(origin);
   guest.send({ type: 'resume', code, token });
   await guest.until('joined', 'resume original seat');
   await until(guest, 'guest restored to active vote', packet => packet.shared.players[1] && rope(packet, 1)?.gone === false);
-  console.log('Guest disconnect and resume preserve the active vote: OK');
+  console.log(`Guest dropped after ${grace.toFixed(1)}s grace and resumed into the active vote: OK`);
 
   host.send({ type: 'node', id: 'r0l3' });
   const preCast = await until(guest, 'legacy node command casts', packet => rope(packet, 0)?.target === 'r0l3');
@@ -181,6 +205,18 @@ try {
   assert.equal(player(locked, 0).oil, player(event, 0).oil);
   assert.equal(player(locked, 0).gold, player(event, 0).gold);
   host.send({ type: 'action', id: 'event-leave' });
+  // 事件房里刷新：宽限内不替他选「离开」，房主已选也不会提前结算。
+  guest.close();
+  await until(host, 'guest offline during event', packet => !packet.shared.players[1]);
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  const waiting = await until(host, 'event still open', () => true);
+  assert.equal(chapter(waiting).event?.picks[1], null);
+  guest = await connect(origin);
+  guest.send({ type: 'resume', code, token });
+  await guest.until('joined', 'resume during event');
+  await until(guest, 'event pick still open after reload', packet =>
+    packet.shared.players[1] && chapter(packet).event?.picks[1] === null);
+  console.log('Reload during an event room keeps the pick open: OK');
   guest.send({ type: 'action', id: 'event-scrape' });
   const report = await until(host, 'event report', packet => chapter(packet).phase === 'report' && chapter(packet).current.id === 'r1l3');
   const other = await until(guest, 'same report on guest', packet => chapter(packet).phase === 'report' && chapter(packet).current.id === 'r1l3');

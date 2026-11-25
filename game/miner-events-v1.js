@@ -137,7 +137,7 @@
         { id: 'dig', label: '一起刨开', cost: { oil: 6 }, coop: {
           success: [{ op: 'gear', kind: 'normal' }, { op: 'gold', n: 10 }],
           fail: [{ op: 'gold', n: 10 }],
-        }, hint: '至少半数人一起刨：每人一件装备三选一' },
+        }, hint: '+10 金；至少半数人一起刨，再各挑一件装备' },
         { id: 'scrape', label: '在碎石里翻翻', ops: [{ op: 'gold', n: 15 }] },
         LEAVE,
       ],

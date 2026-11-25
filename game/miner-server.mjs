@@ -136,6 +136,24 @@ const startGame = (count, seed) => {
   initGame(count, false, seed);
 };
 
+// 断线先留 5 秒再算离开：刷新页面或网络抖一下就能回来，选路的绳子不撤、
+// 事件房的选择不被代填「离开」，也不会因为只剩一人在线而被判成全员同意。
+const awayGrace = 5;
+const awaySeats = new Map();
+function leaveSeat(slot) {
+  awaySeats.delete(slot);
+  connectedSeats.delete(slot);
+  if (chapter.vote) RouteVote.drop(chapter.vote, slot);
+  eventPlayerDisconnected(slot);
+  stateRevision++;
+}
+function tickAwaySeats(dt) {
+  for (const [slot, left] of awaySeats) {
+    if (left - dt > 1e-9) awaySeats.set(slot, left - dt);
+    else leaveSeat(slot);
+  }
+}
+
 // Tenths of a second keep both the clock and each class's pull exact at the
 // precision used by the vote rules, while combat continues at 60 Hz.
 const voteStep = 0.1;
@@ -178,16 +196,16 @@ function tickRouteVote(vote, dt) {
     const p = slots[slot]?.player;
     if (p) releaseKeys(p);
   },
-  setConnected(slot, connected) {
-    if (connected === connectedSeats.has(slot)) return;
+  setConnected(slot, connected, permanent = false) {
     if (connected) {
+      if (awaySeats.delete(slot)) return; // 宽限期内回来：绳子和事件选择都还在
+      if (connectedSeats.has(slot)) return;
       connectedSeats.add(slot);
       if (chapter.vote) RouteVote.join(chapter.vote, routeVoter(slots[slot].player));
       else startRouteVote();
-    } else {
-      connectedSeats.delete(slot);
-      if (chapter.vote) RouteVote.drop(chapter.vote, slot);
-      eventPlayerDisconnected(slot);
+    } else if (connectedSeats.has(slot)) {
+      if (permanent) leaveSeat(slot);
+      else awaySeats.set(slot, awayGrace);
     }
   },
   pending: () => Object.keys(chapter.personalRewards ?? {}).length,
@@ -200,6 +218,7 @@ function tickRouteVote(vote, dt) {
     }
   },
   tick(dt) {
+    tickAwaySeats(dt);
     if (chapter.phase === 'map' && chapter.vote) return tickRouteVote(chapter.vote, dt);
     if (chapter.phase !== 'combat') return;
     shakeTime = Math.max(0, shakeTime - dt);
@@ -383,7 +402,7 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
     if (!seat || seat.ws !== ws) return;
     room.game.release(slot);
     seat.ws = null;
-    room.game.setConnected(slot, false);
+    room.game.setConnected(slot, false, permanent);
     seat.disconnectedAt = Date.now();
     ws.room = null;
     room.touched = Date.now();
