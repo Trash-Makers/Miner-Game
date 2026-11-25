@@ -27,9 +27,16 @@ function worldLine(x1, y1, x2, y2, color, width = 2, dash = []) {
   ctx.setLineDash([]);
 }
 
-function worldLabel(x, y, text, color, size = 11) {
+// 字号统一走 index.html 的两档：标签字（界面小字）和图标里的单字（跟矿场等比）。
+function worldLabel(x, y, text, color) {
   ctx.fillStyle = color;
-  ctx.font = (size >= 18 ? 24 : 12) + 'px "DeepClaw Pixel", monospace'; // 像素字只在 12px 整数倍清晰
+  ctx.font = globalThis.MinerCanvasFont?.label || '12px "DeepClaw Pixel", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x, y);
+}
+function worldMark(x, y, text, color) {
+  ctx.fillStyle = color;
+  ctx.font = globalThis.MinerCanvasFont?.mark || '12px "DeepClaw Pixel", monospace';
   ctx.textAlign = 'center';
   ctx.fillText(text, x, y);
 }
@@ -87,10 +94,10 @@ function drawWorldMouth(room, m) {
     worldCircle(m.x, m.y, MOUTH_RADIUS + 6 + pulse, null, '#ef8356');
     worldLabel(m.x, m.y - 31, '出怪预警', '#ffc981');
   } else if (plugged) {
-    worldLabel(m.x, m.y + 4, '堵', '#efcf9e');
+    worldMark(m.x, m.y + 4, '堵', '#efcf9e');
     worldLabel(m.x, m.y - 29, Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e');
   } else if (sealed) {
-    worldLabel(m.x, m.y + 4, '封', '#ba9e76');
+    worldMark(m.x, m.y + 4, '封', '#ba9e76');
   }
 }
 
@@ -123,7 +130,7 @@ function drawWorldDevice(room, m) {
     for (const [x, y] of [[m.x, m.y], [m.bx, m.by]]) {
       worldCircle(x, y, m.r, '#392862', color, 3);
       worldCircle(x, y, m.r * 0.65, null, '#594a99');
-      worldLabel(x, y + 4, WORLD_DEVICE_MARKS[m.kind], color);
+      worldMark(x, y + 4, WORLD_DEVICE_MARKS[m.kind], color);
     }
     return;
   }
@@ -135,7 +142,7 @@ function drawWorldDevice(room, m) {
     worldCircle(m.x, m.y, m.r + 20, 'rgba(240,150,98,.22)', '#ffb878');
   }
   worldCircle(m.x, m.y, m.r, '#312a32', primed ? '#fff0ae' : color, primed ? 4 : 2);
-  worldLabel(m.x, m.y + 4, WORLD_DEVICE_MARKS[m.kind], color, 13);
+  worldMark(m.x, m.y + 4, WORLD_DEVICE_MARKS[m.kind], color);
   if (!m.state.used) worldLabel(m.x, m.y + m.r + 13, World.MECHANISMS[m.kind].name, color);
   ctx.restore();
 }
@@ -182,10 +189,10 @@ function drawWorldMonsterMark(m) {
   ctx.save();
   const art = World.MONSTERS[m.worldKind]?.art;
   if (art?.tint) worldCircle(m.x, m.y, m.r + 1, null, art.tint, 1.5);
-  if (art?.glyph) worldLabel(m.x, m.y + 3, art.glyph, '#fff4dd', 10);
+  if (art?.glyph) worldMark(m.x, m.y + 3, art.glyph, '#fff4dd');
   if (m.champion) {
     const champ = World.CHAMPIONS[m.champion];
-    worldLabel(m.x, m.y - m.r - 18, champ.name, champ.color, 12);
+    worldLabel(m.x, m.y - m.r - 18, champ.name, champ.color);
   }
   if (m.wardUntil > combatTime || m.championShield) worldCircle(m.x, m.y, m.r + 5, null, '#87bbff');
   if (m.worldVulnerableUntil > combatTime) worldLabel(m.x, m.y - m.r - 18, '眩晕', '#ffd987');
@@ -194,7 +201,7 @@ function drawWorldMonsterMark(m) {
     const boss = encounter.world.boss;
     if (boss.id === 'furnace' && boss.phase === 1) {
       const open = boss.spots.doors[boss.doorOpen];
-      worldLabel(open.x, open.y + 4, '弱', '#ffe5af');
+      worldMark(open.x, open.y + 4, '弱', '#ffe5af');
     }
     const target = slots[boss.tetherSlot]?.player;
     if (target) worldLine(m.x, m.y, target.x, target.y, '#9bc7f0', 3, [8, 4]);

@@ -31,8 +31,9 @@ body.ui5-game {
 .ui5-game .ui5-stage :where(h2, h3, h4, strong, b) { font-weight: normal; }
 .ui5-game .ui5-stage h2 { font: inherit; }
 .ui5-game .ui5-stage { font-synthesis: none; overflow: hidden; outline: none; }
-.ui5-game #shaftTitleScreen :where(button, p) { font-family: var(--pixel-font); font-size: 12px; }
-.ui5-game #shaftTitleScreen .shaft-branch { font-size: calc(12px * max(1, round(down, var(--px) * 2 / 3))); }
+.ui5-game #shaftTitleScreen :where(button, p) { font-family: var(--pixel-font); font-size: var(--hud-fs-s, 12px); }
+.ui5-game #shaftTitleScreen .shaft-branch { font-size: var(--title-fs, 12px); justify-content: center; }
+.shaft-tight .ui5-game #shaftTitleScreen .shaft-branch img, html.shaft-tight .shaft-tunnel .shaft-branch img { display: none; }
 
 .ui5-game #chapter.ui5-on {
   inset: 0;
@@ -663,4 +664,192 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
     padding: 4px 8px; font: 12px/1 var(--pixel-font); color: #ffe9b8; background: #271b24e6; border: 1px solid #815234;
     pointer-events: none; white-space: nowrap;
   }
+}
+
+/* ---- 字号统一 + 手机一体布局（claude 2026-11-25）----
+   全游戏两档字：小字 --hud-fs-s、正文 --hud-fs，都按屏幕真实像素取整（见 miner-game-ui.js fitViewport）。
+   手机上两档都是约 12 个 CSS 像素；大按键用 --hud-fs-x（小字的两倍）。 */
+.ui5-game :is(#pauseBtn, #growthExit, #teamSuppliesToggle, .tutorial-lane, .deck-console, .deck-readout,
+  .gear-passive b, .gear-tier, .slot-cost, .miner-hand-card small) { font-size: var(--hud-fs-s, 12px); }
+.ui5-game #teamSuppliesToggle { line-height: 1.2; }
+.ui5-game .miner-hand-card b { font-size: var(--hud-fs, 12px); }
+.ui5-game .touch-btn { font-size: var(--hud-fs-x, 24px); }
+.ui5-game.touch-play .deck-readout strong { padding-left: 5px; box-shadow: inset 2px 0 var(--miner-accent, #e9b15c); }
+.ui5-game.touch-play .tutorial-lane { padding-left: 6px; }
+/* 触屏设备不显示键盘键帽；整行都是按键说明的提示条也收起（路线图有专门的触屏提示） */
+@media (hover: none) and (pointer: coarse) {
+  .ui5-game :not(.ctl) > .ui5-key, .ui5-game .kbd-only { display: none; }
+  .ui5-game :is(.ui5-hintbar, .ui5-foot):has(.ui5-key) { visibility: hidden; }
+}
+
+/* 手机横屏：矿场占满高度居中，两侧是木板操作台。
+   左：矿能、主动牌、◀ ▶；右：背包、暂停、装备、救援/甩出/出钩。顶上一条细状态栏只盖矿场那一段。 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ui5-game.touch-play[data-phase="combat"] {
+    --bar: 30px;
+    --side: clamp(116px, (100vw - (100svh - var(--bar)) * 1080 / 660) / 2, 190px);
+    --hud-top: var(--bar);
+    --hud-bottom: 0px;
+    --pad: 8px;
+    padding: var(--bar) 0 0;
+    background: #17121c;
+  }
+  .ui5-game.touch-play[data-phase="combat"]::before,
+  .ui5-game.touch-play[data-phase="combat"]::after {
+    content: ""; position: fixed; top: 0; bottom: 0; z-index: -1; width: var(--side);
+    border: 7px solid transparent; border-image: url("kit/plank-9.png") 7 fill / 7px repeat; image-rendering: pixelated;
+    background: #2b1d1d;
+  }
+  .ui5-game.touch-play[data-phase="combat"]::before { left: 0; }
+  .ui5-game.touch-play[data-phase="combat"]::after { right: 0; }
+  .ui5-game.touch-play[data-phase="combat"] #mineArena { width: min(100vw - 2 * var(--side), (100svh - var(--bar)) * 1080 / 660); }
+  .ui5-game.touch-play #hud {
+    left: var(--side); right: var(--side); width: auto; transform: none; height: var(--bar);
+    padding: 0 6px; gap: 6px; font-size: var(--hud-fs-s, 12px);
+    box-shadow: inset 0 -2px #261a1c;
+  }
+  .ui5-game.touch-play #hud .ui5-hud-room { padding: 1px 2px; }
+  .ui5-game.touch-play #hud .ui5-hud-count { gap: 2px; }
+  .ui5-game.touch-play .ui5-lampbox img, .ui5-game.touch-play .ui5-hud-count img { width: 8px; height: 8px; }
+
+  /* 左板：矿能 + 主动牌 */
+  .ui5-game.touch-play #buildDock {
+    inset: var(--pad) auto calc(56px + 2 * var(--pad)) var(--pad); width: calc(var(--side) - 2 * var(--pad)); height: auto; min-height: 0;
+    padding: 0; background: none; border: 0; overflow: hidden auto; align-content: start;
+  }
+  .ui5-game.touch-play #buildDock > :is(.deck-rows, .tutorial-lanes) { width: 100%; grid-template-columns: 1fr; }
+  .ui5-game.touch-play .tutorial-lane { padding: 2px 4px; background: #1a1426cc; }
+  .ui5-game.touch-play .deck-console { display: flex; flex-direction: column; gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; }
+  .ui5-game.touch-play .deck-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .ui5-game.touch-play .deck-readout [data-deck-status] { display: none; }
+  .ui5-game.touch-play .deck-readout .gear-roll-toggle { width: 100%; min-height: 26px; justify-content: center; }
+  .ui5-game.touch-play .deck-slots { gap: 6px; }
+  .ui5-game.touch-play .deck-hand:not(.deck-rack) { grid-template-columns: 1fr; gap: 6px; }
+  .ui5-game.touch-play .deck-hand:not(.deck-rack) .miner-hand-card { min-height: 46px; }
+  .ui5-game.touch-play .miner-hand-card small:first-child { display: none; }
+  .ui5-game.touch-play .miner-hand-card:has(.gear-tier) b { padding-inline-start: 0; }
+  /* 牌的说明浮层往右边矿场里弹，不往上顶出屏幕 */
+  .ui5-game.touch-play .ui5-card-info { left: calc(100% + 6px); right: auto; bottom: auto; top: 0; }
+  .ui5-game.touch-play .miner-hand-card:last-child .ui5-card-info { left: calc(100% + 6px); right: auto; }
+
+  /* 右板：背包 | 暂停，下面装备架 */
+  .ui5-game.touch-play :is(#pauseBtn, #teamSuppliesToggle) {
+    top: var(--pad); bottom: auto; height: 28px; min-height: 0; width: calc((var(--side) - 2 * var(--pad) - 6px) / 2);
+    padding: 0; justify-content: center;
+  }
+  .ui5-game.touch-play #pauseBtn { right: var(--pad); }
+  .ui5-game.touch-play #teamSuppliesToggle { left: auto; right: calc(var(--pad) + (var(--side) - 2 * var(--pad) - 6px) / 2 + 6px); border-width: 5px 5px 4px; border-image-width: 5px 5px 4px; }
+  .ui5-game.touch-play #growthExit { top: calc(var(--pad) + 34px); right: var(--pad); width: calc(var(--side) - 2 * var(--pad)); height: 28px; min-height: 0; justify-content: center; }
+  .ui5-game.touch-play #growthLoot { left: calc(var(--side) + 4px); top: calc(var(--bar) + 4px); }
+  .ui5-game.touch-play #teamSupplies { left: auto; right: var(--side); top: var(--bar); bottom: auto; max-height: calc(100svh - var(--bar) - 8px); }
+  .ui5-game.touch-play .deck-rack {
+    position: fixed; right: var(--pad); top: calc(var(--pad) + 34px); width: calc(var(--side) - 2 * var(--pad));
+    max-height: calc(100svh - 34px - 3 * var(--pad) - var(--act-h, 124px)); overflow: hidden auto;
+    grid-template-columns: 1fr !important; gap: 3px; align-content: start;
+  }
+  .ui5-game.touch-play:has(#growthExit:not([hidden])) .deck-rack { top: calc(var(--pad) + 68px); max-height: calc(100svh - 68px - 3 * var(--pad) - var(--act-h, 124px)); }
+  .ui5-game.touch-play .deck-rack .gear-passive { min-height: 24px; padding: 0 4px 0 14px; }
+  .ui5-game.touch-play .deck-rack .gear-passive b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ui5-game.touch-play:has(.touch-rescue:not([hidden])) { --act-h: 170px; }
+
+  /* 按键：◀ ▶ 在左板底，救援/甩出/出钩竖排在右板底，宽度跟木板一样 */
+  .touch-pad > div { bottom: var(--pad); }
+  .touch-aim { left: var(--pad); width: calc(var(--side, 116px) - 2 * var(--pad, 8px)); gap: 6px; }
+  .touch-act { right: var(--pad); width: calc(var(--side, 116px) - 2 * var(--pad, 8px)); flex-direction: column; align-items: stretch; gap: 6px; }
+  .ui5-game .touch-aim .touch-btn { flex: 1 1 0; width: auto; height: 56px; }
+  .ui5-game .touch-act .touch-btn { width: 100%; height: 50px; }
+  .ui5-game .touch-act .touch-btn.touch-cast { height: 62px; }
+  .ui5-game .touch-act .touch-btn.touch-rescue { height: 40px; }
+}
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 719px) {
+  .touch-pad > div { bottom: var(--pad, 8px); }
+}
+
+/* 手机竖屏：矿场贴顶，下面整块木板是操作台：最上一行背包/暂停，底部依次是装备、主动牌、按键 */
+@media (orientation: portrait) and (max-width: 560px) {
+  .ui5-game.touch-play[data-phase="combat"] {
+    --arena-h: calc(100vw * 660 / 1080);
+    --pad: 8px;
+    --keys-h: 76px;
+    --hud-bottom: 0px;
+    justify-content: flex-start;
+    padding-bottom: 0;
+    background: #17121c;
+  }
+  .ui5-game.touch-play[data-phase="combat"]::before {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--hud-top) + var(--arena-h)); z-index: -1;
+    border: 7px solid transparent; border-image: url("kit/plank-9.png") 7 fill / 7px repeat; image-rendering: pixelated; background: #2b1d1d;
+  }
+  .ui5-game.touch-play[data-phase="combat"] #mineArena { width: 100vw; }
+  .ui5-game.touch-play :is(#pauseBtn, #teamSuppliesToggle) {
+    top: calc(var(--hud-top) + var(--arena-h) + 12px); bottom: auto; height: 30px; min-height: 0; padding: 0 10px; justify-content: center;
+  }
+  .ui5-game.touch-play #pauseBtn { right: 12px; }
+  .ui5-game.touch-play #teamSuppliesToggle { left: 12px; border-width: 5px 5px 4px; border-image-width: 5px 5px 4px; }
+  .ui5-game.touch-play #growthExit { top: calc(var(--hud-top) + var(--arena-h) + 12px); right: 50%; transform: translateX(50%); height: 30px; min-height: 0; }
+  .ui5-game.touch-play #teamSupplies { top: calc(var(--hud-top) + var(--arena-h) + 48px); bottom: auto; left: 12px; }
+  .ui5-game.touch-play #buildDock {
+    inset: auto 12px calc(var(--keys-h) + 2 * var(--pad) + 6px + env(safe-area-inset-bottom)) 12px; width: auto; height: auto; min-height: 0;
+    max-height: calc(100svh - var(--hud-top) - var(--arena-h) - 56px - var(--keys-h) - 2 * var(--pad) - env(safe-area-inset-bottom));
+    padding: 0; background: none; border: 0; overflow: hidden auto; align-content: end;
+  }
+  .ui5-game.touch-play #buildDock > :is(.deck-rows, .tutorial-lanes) { width: 100%; }
+  .ui5-game.touch-play .deck-console { display: flex; flex-direction: column-reverse; gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; }
+  .ui5-game.touch-play .deck-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ui5-game.touch-play .deck-readout [data-deck-status] { display: none; }
+  .ui5-game.touch-play .deck-readout .gear-roll-toggle { margin-left: auto; min-height: 28px; }
+  .ui5-game.touch-play .deck-slots { display: flex; flex-direction: column-reverse; gap: 6px; }
+  .ui5-game.touch-play .deck-hand:not(.deck-rack) .miner-hand-card { min-height: 56px; }
+  .ui5-game.touch-play .deck-rack { grid-template-columns: repeat(min(var(--hand-size), 3), minmax(0, 1fr)) !important; gap: 3px; }
+  .ui5-game.touch-play .deck-rack .gear-passive { min-height: 26px; padding: 0 4px 0 14px; }
+  .ui5-game.touch-play .deck-rack .gear-passive b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ui5-game.touch-play .miner-hand-card small:first-child { display: none; }
+  .ui5-game.touch-play .ui5-card-info { bottom: calc(100% + 4px); }
+  .touch-pad > div { bottom: calc(var(--pad, 8px) + env(safe-area-inset-bottom)); }
+  .touch-aim { left: 12px; gap: 8px; }
+  .touch-act { right: 12px; flex-direction: row; align-items: flex-end; gap: 8px; }
+  .ui5-game .touch-btn { width: 76px; height: 76px; }
+  .ui5-game .touch-act .touch-btn { width: 76px; }
+  .ui5-game .touch-btn.touch-cast { width: 84px; height: 84px; }
+  .ui5-game .touch-btn.touch-rescue { width: 64px; height: 64px; }
+}
+
+/* 竖屏瞄准板（位置和高度由 index.html 的 layoutTouchDial 量好写进来） */
+.touch-pad > .touch-dial { display: none; }
+@media (orientation: portrait) and (max-width: 560px) {
+  .ui5-game .touch-pad > .touch-dial {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    left: 12px; right: 12px; bottom: auto; box-sizing: border-box;
+    pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    border: 6px solid transparent; border-image: url("kit/stone-9.png") 6 / 6px repeat; image-rendering: pixelated;
+    background: #141019 padding-box; box-shadow: inset 0 0 0 2px #0d0b14;
+    color: #b9a58a; font: var(--hud-fs-s, 12px)/1 var(--pixel-font); white-space: nowrap;
+  }
+  .ui5-game .touch-dial.is-down { filter: brightness(1.18); }
+  .ui5-game .touch-dial.is-gone { display: none; }
+  .ui5-game .touch-dial.is-small { flex-direction: row; gap: 12px; }
+  /* 半圆刻度盘：下半圆 = 钩子能甩的范围，指针 = 当前甩出方向 */
+  .touch-dial-arc {
+    position: relative; flex: none; width: 112px; height: 56px; box-sizing: border-box;
+    border: 4px solid #815234; border-top: 0; border-radius: 0 0 56px 56px; background: #1a1426;
+    box-shadow: inset 0 -4px #0d0b14, 0 4px #0d0b1499;
+  }
+  .touch-dial.is-small .touch-dial-arc { width: 64px; height: 32px; border-width: 3px; border-radius: 0 0 32px 32px; }
+  .touch-dial-arc::before { /* 中线刻度 */
+    content: ""; position: absolute; left: calc(50% - 1px); bottom: 4px; width: 2px; height: 8px; background: #5a3e33;
+  }
+  .touch-dial-arc i {
+    position: absolute; left: 50%; top: 0; width: calc(50% - 6px); height: 4px; margin-top: -2px;
+    background: #ffd98a; box-shadow: 0 0 0 1px #0d0b14;
+    transform-origin: 0 50%; transform: rotate(var(--aim, 1.5708rad));
+  }
+  .touch-dial-arc i::after { /* 钩头 */
+    content: ""; position: absolute; right: -4px; top: -2px; width: 8px; height: 8px; background: #ffe9b8; box-shadow: 0 0 0 1px #0d0b14;
+  }
+  .touch-dial.is-small .touch-dial-arc i { height: 3px; margin-top: -1.5px; }
+}
+
+/* 矮屏（手机横屏）：路线图图例 9 项排成 3 列，不再压到右下角的 声音/回井口/矿工/手册 */
+@media (max-height: 560px) {
+  .ui5-game .ui5-legend { grid-template-columns: repeat(3, auto); column-gap: 4px; }
 }

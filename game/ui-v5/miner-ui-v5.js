@@ -72,19 +72,23 @@
     const fit = () => {
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      stage.style.setProperty('--portrait-inset', Math.max(0, Math.floor((426 - w) / 2)) + 'px');
       const fitScale = Math.min(w / 426, h / 240);
-      let px = Math.max(1, Math.floor(fitScale));
-      // 手机：按物理像素取整（每个美术像素仍是整数个屏幕像素），横屏能放大到 1.33～1.5 倍，按钮更好点
+      // 一律按屏幕真实像素取整：每个美术像素是整数个屏幕像素，字号是 12 屏幕像素的整数倍，
+      // 手机、125%/150% 缩放的电脑上都不糊。最小一格按 1 个 CSS 像素算，字最小约 12 个 CSS 像素。
       const dpr = window.devicePixelRatio || 1;
-      if (coarsePointer.matches && dpr > 1) px = Math.max(px, Math.floor(fitScale * dpr) / dpr);
-      const kb = Math.max(1, Math.floor(px * 2 / 3));
-      const ks = Math.max(1, Math.floor(px / 3));
+      const least = Math.max(1, Math.round(dpr));
+      const pxDev = Math.max(least, Math.floor(fitScale * dpr + 1e-6));
+      // 竖屏窄手机（如 412 宽、2.625 倍屏）取整后会比屏幕宽一大截，按钮跑到屏幕外：
+      // 这时画面退回每格 1 个 CSS 像素（和原来一样，最多横向拖一点），字号仍按屏幕像素取整
+      const px = (426 * pxDev / dpr > w + 1 && pxDev > dpr) ? 1 : pxDev / dpr;
+      stage.style.setProperty('--portrait-inset', Math.max(0, Math.floor((426 - w / px) / 2)) + 'px');
+      const kb = Math.max(least, Math.floor(pxDev * 2 / 3)) / dpr;
+      const ks = Math.max(least, Math.floor(pxDev / 3)) / dpr;
       stage.style.setProperty('--px', px);
       stage.style.setProperty('--kb', kb);
       stage.style.setProperty('--ks', ks);
-      stage.style.left = `${Math.floor((w - 426 * px) / 2)}px`;
-      stage.style.top = `${Math.max(0, Math.floor((h - 240 * px) / 2))}px`;
+      stage.style.left = `${Math.floor((w - 426 * px) / 2 * dpr) / dpr}px`;
+      stage.style.top = `${Math.max(0, Math.floor((h - 240 * px) / 2 * dpr) / dpr)}px`;
     };
     fit();
     if (opts.autoResize && !fitted.has(container)) {

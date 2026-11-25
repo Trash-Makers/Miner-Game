@@ -452,6 +452,10 @@
     <button type="button" class="touch-btn touch-fling" data-touch-key="KeyS" tabindex="-1">甩出</button>
     <button type="button" class="touch-btn touch-cast" data-touch-key="KeyW" tabindex="-1">出钩</button>
   </div>
+  <div id="touchDial" class="touch-dial" aria-hidden="true">
+    <b class="touch-dial-arc"><i></i></b>
+    <span>轻点出钩　左右拖动定甩出方向</span>
+  </div>
 </div>
 <button class="ui5-btn" id="growthExit" type="button" hidden>立即收工</button>
 <div id="growthLoot" role="status" hidden></div>
@@ -548,10 +552,88 @@ let stateRevision = 0;
 let overlayMessage = null;
 let gamePaused = false;
 let showingTitle = false;
-const CANVAS_FONT = '12px "DeepClaw Pixel", monospace'; // 像素字只在 12px 整数倍清晰
 const canvas = headless ? null : document.getElementById('game');
-const ctx = canvas?.getContext('2d');
 const W = canvas?.width ?? 1080, H = canvas?.height ?? 660;
+// 矿场画面分两层：图形照旧画在 W×H 的离屏层（像素画和以前完全一样），
+// 再按屏幕真实像素铺到 #game；字不进离屏层，记下来直接按真实像素画在 #game 上，
+// 所以字跟界面字一样清晰。字号跟界面同一套档位：
+//   标签字 = 界面小字（--hud-fs-s），图标里的单字 = 跟着矿场等比、取最近的 12 设备像素整数倍。
+// 像素字只在 12 设备像素整数倍清晰。
+const worldLayer = canvas ? Object.assign(document.createElement('canvas'), { width: W, height: H }) : null;
+const ctx = worldLayer?.getContext('2d');
+const screenCtx = canvas?.getContext('2d');
+const canvasView = { sx: 1, sy: 1, labelPx: 12, markPx: 12 };
+let CANVAS_FONT = '12px "DeepClaw Pixel", monospace';
+let CANVAS_MARK_FONT = CANVAS_FONT;
+const pendingCanvasText = [];
+function fitCanvasBacking(deviceW) {
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth;
+  if (!(cssW > 0)) return;
+  // device-pixel-content-box 在部分浏览器（含手机模拟）报的是 CSS 尺寸：跟 cssW×dpr 对不上就不用它
+  const guess = Math.round(cssW * dpr);
+  if (!(deviceW > 0) || Math.abs(deviceW - guess) > 2) deviceW = guess;
+  const scale = Math.min(3, deviceW / W);
+  const bw = Math.max(1, Math.round(W * scale)), bh = Math.max(1, Math.round(H * scale));
+  const ui = globalThis.MinerGameUI?.textTiers?.() || { small: 12 };
+  const zoom = Math.max(1, Math.round(scale));
+  const labelDev = Math.max(Math.round(ui.small * dpr), 12 * zoom);
+  Object.assign(canvasView, { sx: bw / W, sy: bh / H, labelPx: labelDev * W / bw, markPx: 12 * zoom * W / bw });
+  CANVAS_FONT = `${canvasView.labelPx}px "DeepClaw Pixel", monospace`;
+  CANVAS_MARK_FONT = `${canvasView.markPx}px "DeepClaw Pixel", monospace`;
+  globalThis.MinerCanvasFont = { label: CANVAS_FONT, mark: CANVAS_MARK_FONT, k: canvasView.labelPx / 12 };
+  if (canvas.width === bw && canvas.height === bh) return;
+  canvas.width = bw; canvas.height = bh;
+  if (chapter?.phase === 'combat' && (!online || online.hasState)) { try { draw(performance.now()); } catch {} }
+}
+if (ctx) {
+  ctx.fillText = (text, x, y, maxWidth) => {
+    pendingCanvasText.push({
+      text: String(text), x, y, maxWidth, m: ctx.getTransform(), font: ctx.font, fill: ctx.fillStyle,
+      align: ctx.textAlign, baseline: ctx.textBaseline, alpha: ctx.globalAlpha,
+    });
+  };
+  const resize = new ResizeObserver(entries => fitCanvasBacking(entries[0]?.devicePixelContentBoxSize?.[0]?.inlineSize));
+  try { resize.observe(canvas, { box: 'device-pixel-content-box' }); } catch { resize.observe(canvas); }
+}
+// 把离屏层到目前为止画的东西铺到屏幕，再画这期间记下的字；离屏层清空，后面画的叠在上面。
+function flushCanvasLayer() {
+  const out = screenCtx, { sx, sy } = canvasView;
+  out.setTransform(1, 0, 0, 1, 0, 0);
+  out.globalAlpha = 1;
+  out.imageSmoothingEnabled = sx < 1; // 缩小时平滑（跟原来浏览器缩小画布一样），放大时保持像素块
+  out.drawImage(worldLayer, 0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.restore();
+  for (const t of pendingCanvasText) {
+    const m = t.m;
+    const a = m.a * sx, b = m.b * sy, c = m.c * sx, d = m.d * sy, e = m.e * sx, f = m.f * sy;
+    out.font = t.font; out.fillStyle = t.fill; out.textBaseline = t.baseline; out.globalAlpha = t.alpha;
+    let { x, y } = t;
+    // 原来 12px 字的中线在基线上方 4.5px：字号变了，中线留在原位
+    if (t.baseline === 'alphabetic') y += ((parseFloat(t.font) || 12) - 12) * 0.375;
+    if (b || c || !a || !d) {
+      out.setTransform(a, b, c, d, e, f); out.textAlign = t.align;
+      out.fillText(t.text, x, y, t.maxWidth);
+      continue;
+    }
+    // 落在整设备像素上：居中/右对齐先量宽再取整
+    out.setTransform(1, 0, 0, 1, 0, 0);
+    out.font = `${(parseFloat(t.font) || 12) * a}px "DeepClaw Pixel", monospace`;
+    out.textAlign = 'left';
+    let dx = a * x + e;
+    if (t.align === 'center' || t.align === 'right' || t.align === 'end') {
+      const width = out.measureText(t.text).width;
+      dx -= t.align === 'center' ? width / 2 : width;
+    }
+    out.fillText(t.text, Math.round(dx), Math.round(d * y + f), t.maxWidth == null ? undefined : t.maxWidth * a);
+  }
+  pendingCanvasText.length = 0;
+  out.globalAlpha = 1;
+}
 let battleArt = null;
 if (!headless) globalThis.MinerPixelArt?.ready.then(art => { battleArt = art; }, () => {});
 const systemReducedMotion = headless ? null : window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2877,18 +2959,91 @@ if (!headless) {
     return slots[online?.slot ?? 0]?.player ?? null;
   }
 
+  // 竖屏：矿场下面空出来的一大块当瞄准板。轻点 = 出钩；左右拖动 = 改甩出方向（跟在矿场上拖一样），
+  // 往右拖钩子朝右下。板上的指针画的就是当前甩出方向。
+  const touchDial = document.getElementById('touchDial');
+  const dialQuery = window.matchMedia('(orientation: portrait) and (max-width: 560px)');
+  let dialTouch = null;
+  let dialFacing = NaN;
+  function dialPoint(p, facing) {
+    const f = clampFacing(facing);
+    return { f, x: p.x + Math.cos(f) * 260, y: p.y + Math.sin(f) * 260 };
+  }
+  touchDial.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { touchDial.setPointerCapture(e.pointerId); } catch { /* Synthetic pointers cannot be captured. */ }
+    dialTouch = { id: e.pointerId, x: e.clientX, facing: touchMiner()?.facing ?? Math.PI / 2, moved: false };
+    touchDial.classList.add('is-down');
+  });
+  touchDial.addEventListener('pointermove', e => {
+    if (dialTouch?.id !== e.pointerId) return;
+    const dx = e.clientX - dialTouch.x;
+    if (Math.abs(dx) > 10) dialTouch.moved = true;
+    const p = touchMiner();
+    if (!dialTouch.moved || !p || p.downed || !canTouchAct()) return;
+    const aim = dialPoint(p, dialTouch.facing - dx * Math.PI / Math.max(240, touchDial.clientWidth));
+    mouse.x = aim.x; mouse.y = aim.y; mouse.active = true;
+    if (online) online.aim(aim.x, aim.y);
+    else { p.aimSource = 'mouse'; p.facing = aim.f; }
+  });
+  function endDialTouch(e) {
+    if (dialTouch?.id !== e.pointerId) return;
+    const tap = e.type === 'pointerup' && !dialTouch.moved;
+    dialTouch = null;
+    touchDial.classList.remove('is-down');
+    const p = touchMiner();
+    if (!tap || !p || p.downed || !canTouchAct()) return;
+    if (!online) return castHook(p);
+    const aim = dialPoint(p, p.facing ?? Math.PI / 2);
+    online.send({ type: 'pointer', button: 0, x: aim.x, y: aim.y });
+  }
+  for (const type of ['pointerup', 'pointercancel']) touchDial.addEventListener(type, endDialTouch);
+
+  // 瞄准板夹在“背包/暂停”那一行和牌栏之间：牌栏高度会变，量出来再摆
+  function layoutTouchDial() {
+    if (!dialQuery.matches || touchPad.hidden) return;
+    const arena = document.getElementById('mineArena').getBoundingClientRect();
+    const dock = document.getElementById('buildDock');
+    const keys = touchPad.querySelector('.touch-aim').getBoundingClientRect();
+    const dockBox = dock.getBoundingClientRect();
+    const below = dockBox.height > 0 && getComputedStyle(dock).display !== 'none' ? dockBox.top : keys.top;
+    const top = Math.round(arena.bottom + 52), h = Math.round(Math.min(below, keys.top) - 10 - top);
+    touchDial.style.top = top + 'px';
+    touchDial.style.height = Math.max(0, h) + 'px';
+    touchDial.classList.toggle('is-small', h < 120);
+    touchDial.classList.toggle('is-gone', h < 56);
+  }
+  if ('ResizeObserver' in window) {
+    const dialRO = new ResizeObserver(layoutTouchDial);
+    dialRO.observe(document.getElementById('buildDock'));
+    dialRO.observe(document.getElementById('mineArena'));
+  }
+  window.addEventListener('resize', layoutTouchDial);
+  dialQuery.addEventListener?.('change', layoutTouchDial);
+
   function updateTouchPad() {
     const fighting = chapter.phase === 'combat';
     const show = touchMode && fighting && !gamePaused && !ridingLift() && !mineTransitions?.covering();
     document.body.classList.toggle('touch-play', touchMode && fighting);
-    if (touchPad.hidden === show) touchPad.hidden = !show;
+    if (touchPad.hidden === show) {
+      touchPad.hidden = !show;
+      if (show) layoutTouchDial();
+    }
     if (!show) {
       if (touchHeld.size) releaseTouchButtons();
+      dialTouch = null;
       return;
     }
     const p = touchMiner();
     const h = p?.hook;
     const live = Boolean(p && !p.downed);
+    if (dialQuery.matches && p) {
+      const f = clampFacing(p.facing ?? Math.PI / 2);
+      if (!(Math.abs(f - dialFacing) < 0.004)) {
+        dialFacing = f;
+        touchDial.style.setProperty('--aim', f.toFixed(3) + 'rad');
+      }
+    }
     const castReady = live && !h && !whiffLocked(p);
     const throwReady = live && combatTime >= (p.flingReadyAt ?? 0) &&
       (h ? h.state === 'reel' && h.carrying?.kind === 'ore' && canFlingReelingOre(p, h) : Boolean(p.holding || p.returnedOres?.length));
@@ -3816,8 +3971,11 @@ function drawMonsterStatuses(m) {
     ...m.status, root: m.rootedUntil > combatTime ? 1 : 0, slow: m.slowedUntil > combatTime ? 1 : 0,
   }).filter(([, count]) => count > 0);
   if (!active.length) return;
-  let x = Math.round(m.x - (active.length * 34) / 2);
-  const y = Math.round(m.y - m.r - 29);
+  // 状态牌跟着标签字号放大（手机上字更大，底框一起变大，往上长，不压怪物）
+  const k = Math.max(1, canvasView.labelPx / 12);
+  const bw = Math.round(32 * k), bh = Math.round(14 * k), gap = Math.round(2 * k);
+  let x = Math.round(m.x - (active.length * (bw + gap)) / 2);
+  const y = Math.round(m.y - m.r - 15 - bh);
   ctx.save();
   ctx.font = CANVAS_FONT;
   ctx.textAlign = 'center';
@@ -3825,11 +3983,11 @@ function drawMonsterStatuses(m) {
     const [icon, family] = MINER_STATUSES[id];
     const color = FAMILIES[family].color;
     ctx.fillStyle = '#1a1426';
-    ctx.fillRect(x, y, 32, 14);
+    ctx.fillRect(x, y, bw, bh);
     ctx.fillStyle = color;
-    ctx.fillRect(x, y + 13, 32, 1);
-    ctx.fillText(icon + (id === 'root' || id === 'slow' ? '' : Math.ceil(count)), x + 16, y + 10);
-    x += 34;
+    ctx.fillRect(x, y + bh - 1, bw, 1);
+    ctx.fillText(icon + (id === 'root' || id === 'slow' ? '' : Math.ceil(count)), x + bw / 2, y + bh / 2 + 3);
+    x += bw + gap;
   }
   ctx.restore();
 }
@@ -3911,6 +4069,9 @@ function drawArtOil(p) {
 
 function draw(now) {
   ctx.clearRect(0, 0, W, H);
+  screenCtx.setTransform(1, 0, 0, 1, 0, 0);
+  screenCtx.clearRect(0, 0, canvas.width, canvas.height);
+  pendingCanvasText.length = 0;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (shakeTime > 0 && !reducedMotion.matches) {
@@ -3957,7 +4118,7 @@ function draw(now) {
     }
     if (!battleArt && o.type.rarity.mark) {
       ctx.fillStyle = '#fff';
-      ctx.font = CANVAS_FONT;
+      ctx.font = CANVAS_MARK_FONT;
       ctx.textAlign = 'center';
       ctx.fillText(o.type.rarity.mark, o.x, o.y + 3);
     }
@@ -4075,7 +4236,7 @@ function draw(now) {
 
     // Player ID label inside body
     ctx.fillStyle = p.downed ? '#bbb' : '#fff3d9';
-    ctx.font = CANVAS_FONT;
+    ctx.font = CANVAS_MARK_FONT;
     ctx.textAlign = 'center';
     ctx.fillText(p.id, p.x, p.y + 11);
 
@@ -4100,6 +4261,7 @@ function draw(now) {
     ctx.restore();
   }
 
+  flushCanvasLayer(); // 暗场要压住它之前的字（跟原来一样），所以先把这一层铺上去
   if (encounter.world) drawWorldDarkness(encounter.world);
 
   // Visual effects
@@ -4143,6 +4305,7 @@ function draw(now) {
   }
 
   ctx.restore();
+  flushCanvasLayer();
   updateHUD();
 }
 

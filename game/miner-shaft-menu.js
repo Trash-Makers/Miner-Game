@@ -14,9 +14,16 @@
   const [title] = menus;
   const buttons = new Map();
 
+  // 按屏幕真实像素取整（跟其它界面同一套）：手机横屏能放大到 4/3 倍，字号是 12 屏幕像素的整数倍
   function fit() {
-    const scale = Math.max(1, Math.floor(Math.min(innerWidth / 426, innerHeight / 240)));
-    document.documentElement.style.setProperty('--px', scale);
+    const dpr = devicePixelRatio || 1;
+    const least = Math.max(1, Math.round(dpr));
+    const scaleDev = Math.max(least, Math.floor(Math.min(innerWidth / 426, innerHeight / 240) * dpr + 1e-6));
+    const root = document.documentElement;
+    root.style.setProperty('--px', scaleDev / dpr);
+    root.style.setProperty('--title-fs', 12 * Math.max(least, Math.floor(scaleDev * 2 / 3)) / dpr + 'px');
+    // 小于 1.5 倍时支巷木牌放不下图标加四个字，只留字
+    root.classList.toggle('shaft-tight', scaleDev / dpr < 1.5);
   }
   window.addEventListener('resize', fit);
   fit();

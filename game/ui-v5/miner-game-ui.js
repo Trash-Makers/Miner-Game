@@ -465,10 +465,23 @@
     UI.disableStage(panel);
   }
 
+  // 全游戏只用两档字：小字 --hud-fs-s、正文 --hud-fs（战斗栏、按钮、画布里的字都用这两档）。
+  // 像素字只在 12 个“屏幕真实像素”的整数倍时清晰，所以按设备像素取整：
+  // 125%/150% 缩放的电脑和手机上也不会发糊；最小一档不小于约 12 个 CSS 像素。
+  const tiers = { unit: 1, small: 12, big: 12 };
   function fitViewport() {
-    const px = Math.max(1, Math.floor(Math.min(window.innerWidth / 426, window.innerHeight / 240)));
-    document.documentElement.style.setProperty('--hud-unit', px + 'px');
-    document.documentElement.style.setProperty('--hud-fs', 12 * Math.max(1, Math.floor(px * 2 / 3)) + 'px');
+    const dpr = window.devicePixelRatio || 1;
+    const least = Math.max(1, Math.round(dpr));
+    const unitDev = Math.max(least, Math.floor(Math.min(window.innerWidth / 426, window.innerHeight / 240) * dpr + 1e-6));
+    tiers.unit = unitDev / dpr;
+    tiers.small = 12 * Math.max(least, Math.floor(unitDev / 3)) / dpr;
+    tiers.big = 12 * Math.max(least, Math.floor(unitDev * 2 / 3)) / dpr;
+    const root = document.documentElement.style;
+    root.setProperty('--hud-unit', tiers.unit + 'px');
+    root.setProperty('--hud-fs', tiers.big + 'px');
+    root.setProperty('--hud-fs-s', tiers.small + 'px');
+    root.setProperty('--hud-fs-x', tiers.small * 2 + 'px');
+    root.setProperty('--dev-px', 1 / dpr + 'px');
   }
 
   const prefs = { motion: false, tooltips: true };
@@ -529,14 +542,13 @@
   window.MinerGameUI = {
     renderRoute, renderReward, renderReport, renderRoom, showOverlay, hideOverlay, renderSettings, advance,
     focusStage, itemView, reduceMotion: () => prefs.motion,
+    textTiers: () => ({ ...tiers }),
     init() {
       fitViewport();
       window.addEventListener('resize', fitViewport);
-      // 画布缩小显示时，最近邻缩放会吃掉像素字和精灵的笔画；缩小时改用平滑缩放，放大时保持像素化。
-      const game = el('game');
-      if (game && 'ResizeObserver' in window) {
-        new ResizeObserver(() => game.classList.toggle('ui5-canvas-down', game.getBoundingClientRect().width < game.width - 0.5)).observe(game);
-      }
+      // 浏览器缩放（Ctrl +/-）只改 devicePixelRatio、不一定触发 resize
+      const watchDpr = () => matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => { fitViewport(); watchDpr(); }, { once: true });
+      try { watchDpr(); } catch { /* 老浏览器没有 resolution 媒体查询 */ }
       window.addEventListener('keydown', bindKeys, { capture: true });
       UI.wireTopbarControls(el('roomCode'), el('onlineCount'));
     },

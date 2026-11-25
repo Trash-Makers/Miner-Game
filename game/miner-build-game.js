@@ -1510,7 +1510,7 @@ function drawPedestal(ore, now) {
     ctx.fillRect(x - 22, y + 31, 44, 2);
     ctx.fillStyle = '#ffe3ad';
     ctx.textAlign = 'center';
-    ctx.font = '12px "DeepClaw Pixel", monospace';
+    ctx.font = globalThis.MinerCanvasFont?.label || '12px "DeepClaw Pixel", monospace';
     ctx.fillText(`${slots[ownerSlot].id} · ${item.name}`, x, y - 24);
   }
   ctx.translate(Math.round(x), Math.round(y + bob));
