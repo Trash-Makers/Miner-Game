@@ -535,8 +535,86 @@
       <div class="row"><img src="${KIT}/ico-card.png" alt=""><span>${view.rewardText || ''}</span></div>`;
   }
 
+  // ---------------------------------------------------------------- 确认框：领奖励、买东西前先问一句
+  /**
+   * 在舞台上盖一层确认框。确认才调 onConfirm，取消、Esc、点框外都原样关掉，什么都不改。
+   * @param {HTMLElement} stage mountStage() 返回的舞台
+   * @param {object} opts
+   *   title（如「放进牌组？」）、name（卡名 / 装备名，大字显示）、lines（[html] 价格、余额等，可省）
+   *   confirmLabel / cancelLabel（默认「确认」「取消」）、onConfirm()、onCancel()、returnFocus（关掉后回到哪个元素）
+   * @returns {Function} close()，关掉但不触发任何回调
+   */
+  function openConfirm(stage, opts) {
+    stage.ui5CloseConfirm?.();
+    const veil = el('div', 'ui5-confirm');
+    const box = el('div', 'ui5-paper ui5-confirm-box');
+    const titleId = `ui5Confirm${Math.random().toString(36).slice(2, 8)}`;
+    veil.setAttribute('role', 'dialog');
+    veil.setAttribute('aria-modal', 'true');
+    veil.setAttribute('aria-labelledby', titleId);
+    box.innerHTML = `<div class="ui5-confirm-title" id="${titleId}"></div><div class="ui5-confirm-name"></div>
+      <div class="ui5-confirm-lines">${(opts.lines || []).map(line => `<div>${line}</div>`).join('')}</div>
+      <div class="ui5-confirm-actions">
+        <button type="button" class="ui5-btn yes"><span class="label"></span><span class="ui5-key s kbd-only">Enter</span></button>
+        <button type="button" class="ui5-btn no"><span class="label"></span><span class="ui5-key s kbd-only">Esc</span></button>
+      </div>`;
+    box.querySelector('.ui5-confirm-title').textContent = opts.title || '确认？';
+    box.querySelector('.ui5-confirm-name').textContent = opts.name ? `「${opts.name}」` : '';
+    box.querySelector('.ui5-confirm-name').hidden = !opts.name;
+    box.querySelector('.ui5-confirm-lines').hidden = !opts.lines?.length;
+    const yes = box.querySelector('.yes');
+    const no = box.querySelector('.no');
+    yes.querySelector('.label').textContent = opts.confirmLabel || '确认';
+    no.querySelector('.label').textContent = opts.cancelLabel || '取消';
+    veil.append(box);
+    stage.append(veil);
+    const previousKeys = stage.onkeydownUi5;
+    const opener = opts.returnFocus || (stage.contains(document.activeElement) ? document.activeElement : null);
+    let open = true;
+    function close() {
+      if (!open) return;
+      open = false;
+      veil.remove();
+      if (stage.onkeydownUi5 === onKey) stage.onkeydownUi5 = previousKeys;
+      if (stage.ui5CloseConfirm === close) stage.ui5CloseConfirm = null;
+      if (opener?.isConnected && !opener.disabled) opener.focus({ preventScroll: true });
+      else if (stage.isConnected) stage.focus({ preventScroll: true });
+    }
+    function confirm() {
+      if (!open) return;
+      close();
+      opts.onConfirm?.();
+    }
+    function cancel() {
+      if (!open) return;
+      sound('uiCancel');
+      close();
+      opts.onCancel?.();
+    }
+    function onKey(e) {
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (e.repeat) return true;
+      if (key === 'Escape' || key === 'Backspace' || key === 'n') cancel();
+      else if (key === 'Enter' || key === ' ') (document.activeElement === no ? cancel : confirm)();
+      else if (key === 'y') confirm();
+      else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(key)) {
+        (document.activeElement === yes ? no : yes).focus({ preventScroll: true });
+        sound('uiMove');
+      }
+      return true; // 框开着时其它键都不往下传
+    }
+    yes.onclick = confirm;
+    no.onclick = cancel;
+    veil.onclick = e => { if (e.target === veil) cancel(); };
+    stage.onkeydownUi5 = onKey;
+    stage.ui5CloseConfirm = close;
+    sound('uiMove');
+    yes.focus({ preventScroll: true });
+    return close;
+  }
+
   // ---------------------------------------------------------------- 2/3 选牌与道具
-  const RARITY_FRAME = { common: 'common', uncommon: 'uncommon', rare: 'rare', curse: 'curse', boss: 'boss', mythic: 'boss' };
+  const RARITY_FRAME ={ common: 'common', uncommon: 'uncommon', rare: 'rare', curse: 'curse', boss: 'boss', mythic: 'boss' };
   function renderCardChoices(container, data, handlers) {
     disableStage(container);
     const stage = mountStage(container, { autoResize: true, tall: true });
@@ -623,7 +701,23 @@
       sound(cue);
       timer = setTimeout(() => id === 'skip' ? handlers.onSkip() : handlers.onPick(id), reduceMotion() ? 0 : delay);
     }
+    // 先弹确认框写清楚拿的是哪张，确认了才放动画、领走；取消就什么都不变
     function pick(index) {
+      const button = buttons[index];
+      if (busy || !button) return;
+      mark(index);
+      const choice = choices[index];
+      const tags = items ? [...(choice.tags || []), choice.rarityLabel] : [choice.typeLabel, `${choice.cost} 矿能`, choice.rarityLabel];
+      openConfirm(stage, {
+        title: items ? (data.canSkip === false ? '收下这件遗物？' : '收下这件装备？') : '把这张牌放进牌组？',
+        name: choice.name,
+        lines: [tags.filter(Boolean).join(' · '), data.confirmNote || ''].filter(Boolean),
+        confirmLabel: items ? '确认收下' : '确认放入',
+        returnFocus: button,
+        onConfirm: () => take(index),
+      });
+    }
+    function take(index) {
       const button = buttons[index];
       if (busy || !button) return;
       if (items) {
@@ -648,8 +742,17 @@
     const skip = stage.querySelector('#skipReward');
     function skipCards() {
       if (busy || !skip) return;
-      row.classList.add('skipping');
-      commit('skip', 'cardSkip', 300);
+      openConfirm(stage, {
+        title: items ? '放弃这些装备？' : '这几张牌都不要了？',
+        name: `换 ${data.skipGoldText}`,
+        confirmLabel: '确认放弃',
+        returnFocus: skip,
+        onConfirm() {
+          if (busy) return;
+          row.classList.add('skipping');
+          commit('skip', 'cardSkip', 300);
+        },
+      });
     }
     if (skip) {
       skip.innerHTML = `${items ? '放弃装备' : '扔进渣堆'} ${data.skipGoldText} <span class="ui5-key s">S</span>`;
@@ -1117,6 +1220,26 @@
       <button type="button" class="ui5-btn abs ui5-shop-leave">离开柜台</button>
       <div class="ui5-hintbar s">${keys('[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
     addRoomRecipients(stage, data, handlers);
+    // 买货、拆卡都先弹确认框，写清楚名字和价格；确认才真的扣钱。联机时别人买东西会整屏重画，
+    // 所以把正在问的那一项记在容器上，重画后还能买就把框重新打开，买不了了就收起。
+    const owner = data.recipientSlot ?? '';
+    const pending = container.ui5ShopAsk?.owner === owner ? container.ui5ShopAsk : null;
+    container.ui5ShopAsk = null;
+    const reopen = {};
+    function ask(what, opener, opts, buy) {
+      container.ui5ShopAsk = { owner, ...what };
+      openConfirm(stage, {
+        ...opts, name: what.name, returnFocus: opener,
+        onConfirm() { container.ui5ShopAsk = null; buy(); },
+        onCancel() { container.ui5ShopAsk = null; },
+      });
+    }
+    function askBuy(entry, opener, buy) {
+      const lines = [`价格 <b>${entry.cost}</b> 金${entry.sale ? '（半价）' : ''}`];
+      if (entry.afterText) lines.push(entry.afterText);
+      if (entry.tags?.length) lines.push(entry.tags.join(' · '));
+      ask({ kind: 'buy', id: entry.id, name: entry.name }, opener, { title: '买下这件？', lines, confirmLabel: '确认买下' }, buy);
+    }
     const cardsRow = stage.querySelector('.ui5-shop-row.cards');
     (data.cards || []).forEach(c => {
       const frame = RARITY_FRAME[c.rarity] || 'common';
@@ -1128,7 +1251,7 @@
         <div class="ui5-paper desc"><img src="${c.artUrl}" alt="">${c.energy} 矿能 · ${highlight(c.text)}</div>
         <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${c.cost}</div>
         ${c.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
-      if (!c.sold && c.afford !== false) card.onclick = () => handlers.onBuyCard && handlers.onBuyCard(c.id);
+      if (!c.sold && c.afford !== false) card.onclick = reopen[c.id] = () => askBuy(c, card, () => handlers.onBuyCard && handlers.onBuyCard(c.id));
       cardsRow.appendChild(card);
     });
     const itemsRow = stage.querySelector('.ui5-shop-row.items');
@@ -1146,19 +1269,28 @@
           <div class="desc s">${it.tags?.join(' · ') ?? ''}${it.tags?.length ? '<br>' : ''}${highlight(it.text)}</div></div>
         <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
         ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
-      if (!it.sold && it.afford !== false) p.onclick = () => handlers.onBuyItem && handlers.onBuyItem(it.id);
+      if (!it.sold && it.afford !== false) p.onclick = reopen[it.id] = () => askBuy(it, p, () => handlers.onBuyItem && handlers.onBuyItem(it.id));
       itemsRow.appendChild(p);
     });
     const removeBox = stage.querySelector('.ui5-shop-remove');
     if (data.remove?.options.length) {
-      let picked = data.remove.options[0].id;
+      const asked = pending?.kind === 'remove' && data.remove.options.find(option => option.id === pending.id && (option.name ?? option.label) === pending.name);
+      let picked = asked ? asked.id : data.remove.options[0].id;
       removeBox.querySelector('.slot').append(renderPager(data.remove.options, picked, '碎牌机', id => { picked = id; }));
       removeBox.querySelector('.hint').textContent = `花费 ${data.remove.price} 金`;
-      const btn = el('button', 'ui5-btn small', '确认拆卡');
+      const btn = el('button', 'ui5-btn small', '拆这张');
       btn.type = 'button';
       btn.disabled = data.remove.disabled;
-      btn.onclick = () => handlers.onRemoveConfirm(picked);
+      btn.onclick = () => {
+        const option = data.remove.options.find(option => option.id === picked);
+        ask({ kind: 'remove', id: picked, name: option?.name ?? option?.label }, btn, {
+          title: '把这张牌送去碎牌机？',
+          lines: [`花费 <b>${data.remove.price}</b> 金`, data.gold != null ? `拆后金库剩 <b>${data.gold - data.remove.price}</b>` : '', '每间商店只能拆一张'].filter(Boolean),
+          confirmLabel: '确认拆卡',
+        }, () => handlers.onRemoveConfirm(picked));
+      };
       removeBox.append(btn);
+      if (asked && !btn.disabled) reopen.remove = () => btn.onclick();
     } else if (data.removeUsed) {
       removeBox.textContent = '碎牌机 · 本房已用';
     } else {
@@ -1178,6 +1310,10 @@
     leave.textContent = data.leaveDisabled ? '等待房主' : '离开柜台';
     leave.onclick = handlers.onLeave;
     finishRoomStage(stage);
+    if (pending?.kind === 'buy') {
+      const button = [...stage.querySelectorAll('[data-action]')].find(b => b.dataset.action === pending.id);
+      if (button && !button.disabled && button.querySelector('.name')?.textContent.startsWith(pending.name)) reopen[pending.id]?.();
+    } else if (pending?.kind === 'remove') reopen.remove?.();
   }
 
   // 营火：石圈、交叉的木柴、三层火舌和火星，逐帧硬切（每帧 140ms，减少动态时只画一帧）

@@ -398,3 +398,20 @@
 #topbar .ui5-roomcode-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; }
 #presetInfo.ui5-on { border: 6px solid transparent; border-image: url("kit/paper-9.png") 6 fill / 6px repeat; color: #3a2a1c;
   font-family: "DeepClaw Pixel", monospace; -webkit-font-smoothing: none; font-smooth: never; padding: 2px 6px; }
+
+/* ================================================================ 确认框：领奖励、买货、拆卡前先问一句 */
+.ui5-confirm { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  background: repeating-conic-gradient(#0d0b14d0 0 25%, #0d0b14a0 0 50%) 0 0 / 2px 2px; }
+.ui5-confirm-box { min-width: 190px; max-width: min(300px, calc(100% - 24px)); padding: 6px 12px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.ui5-confirm-title { color: #7a5236; }
+.ui5-confirm-name { font-size: 12px; line-height: 14px; color: #9a3a1c; overflow-wrap: anywhere; }
+.ui5-confirm-lines { display: flex; flex-direction: column; gap: 1px; color: #3a2a1c; }
+.ui5-confirm-actions { display: flex; gap: 10px; margin-top: 4px; }
+.ui5-confirm-actions .ui5-btn { min-width: 70px; }
+.ui5-confirm-actions .ui5-btn:focus-visible { outline: 1px solid #ffd98a; outline-offset: 1px; }
+.ui5-tall .ui5-confirm-box { width: calc(100% - 32px); max-width: 360px; padding: 10px 14px 12px; gap: 8px; }
+.ui5-tall .ui5-confirm-name { font-size: 24px; line-height: 28px; }
+.ui5-tall .ui5-confirm-lines { gap: 4px; }
+.ui5-tall .ui5-confirm-actions { gap: 12px; width: 100%; }
+.ui5-tall .ui5-confirm-actions .ui5-btn { flex: 1; height: 40px; }

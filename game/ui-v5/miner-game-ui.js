@@ -258,13 +258,14 @@
     const items = offer.gear.map((entry, index) => ({
       ...itemView(entry.id), id: `buy-gear-${index}`, cost: entry.price, sale: entry.sale, sold: entry.sold,
       afford: gold + credit >= entry.price, needsCredit: gold < entry.price && gold + credit >= entry.price,
+      afterText: gold >= entry.price ? `买后金库剩 <b>${gold - entry.price}</b>` : `金库 ${gold} 不够，记债 <b>${entry.price - gold}</b>`,
     }));
     const options = p.deck.flatMap((entry, index) => canRemoveCard(p, entry)
-      ? [{ id: `remove-${index}`, label: `${index + 1}. ${deckCardName(entry)}` }] : []);
+      ? [{ id: `remove-${index}`, label: `${index + 1}. ${deckCardName(entry)}`, name: deckCardName(entry) }] : []);
     const buy = id => action(id, id => shopAction(p, id));
     UI.renderShopCounter(panel, {
       recipientLabel: `${p.id} · 金库 ${gold}${credit ? ` · 可赊 ${credit}` : ''}`, recipients: online ? [] : members(miners(), '的货架'),
-      recipientSlot: p.slot, items, notice: chapter.notice, gearShop: true,
+      recipientSlot: p.slot, items, notice: chapter.notice, gearShop: true, gold,
       debt: p.rack.debt, repay: Math.min(p.gold, p.rack.debt),
       remove: offer.removeUsed ? null : { options, price: offer.remove, disabled: gold < offer.remove }, removeUsed: offer.removeUsed,
       leaveDisabled: !isLeader(),

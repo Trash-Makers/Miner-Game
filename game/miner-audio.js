@@ -8,7 +8,7 @@ const levels = { master: 100, music: 100, effects: 100 };
 const uiFallback = {
   uiMove: 'uiHover', nodeDescend: 'uiConfirm', cardPick: 'uiConfirm', cardSkip: 'uiBack',
   relicTake: 'rewardReveal', tallyTick: 'uiHover', stampSlam: 'uiConfirm', coinRain: 'purchase',
-  lampOut: 'uiBack', uiTick: 'uiHover',
+  lampOut: 'uiBack', uiTick: 'uiHover', uiCancel: 'uiBack',
 };
 const comboWindowMs = 3200;
 const mineralTier = { tnt: 'rare', crystal: 'rare', abyss: 'mythic', diamond: 'mythic', bag: 'rare' };
