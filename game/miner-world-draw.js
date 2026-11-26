@@ -9,6 +9,11 @@ const WORLD_DEVICE_MARKS = {
   bell: '钟', chest: '箱', geyser: '泉', portal: '洞', valve: '阀', lamp: '灯',
 };
 
+// 像素美术 v2 图集（index.html 里的 battleArt）；单独加载本文件做检查时没有它，就走旧画法。
+function worldArt() {
+  return typeof battleArt !== 'undefined' ? battleArt : null;
+}
+
 function worldCircle(x, y, r, fill, stroke, width = 2) {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -78,25 +83,32 @@ function drawWorldMouth(room, m) {
   const sealed = Boolean(m.sealedBy);
   const warn = !sealed && m.warnUntil > room.time && m.warnUntil > (m.plugUntil ?? 0);
   const plugged = m.plugUntil > room.time;
-  ctx.save();
-  ctx.translate(m.x, m.y);
-  ctx.rotate(m.kind === 'crack' ? 0 : m.facing);
-  ctx.beginPath();
-  ctx.ellipse(0, 0, m.kind === 'crack' ? MOUTH_RADIUS : 15, m.kind === 'crack' ? 11 : MOUTH_RADIUS, 0, 0, Math.PI * 2);
-  ctx.fillStyle = plugged || sealed ? '#524441' : '#211b24';
-  ctx.fill();
-  ctx.strokeStyle = warn ? '#f6a15d' : '#826053';
-  ctx.lineWidth = warn ? 4 : 3;
-  ctx.stroke();
-  ctx.restore();
+  const mouths = worldArt()?.manifest.mouths;
+  if (mouths) {
+    // 像素图：地洞 / 裂缝，各有预警（洞里亮红眼）、堵住（碎石）、封死（钉木板）。
+    const state = sealed ? 'sealed' : plugged ? 'plugged' : warn ? 'warn' : 'idle';
+    worldArt().pixel(ctx, mouths[(m.kind === 'crack' ? 'crack_' : 'hole_') + state], m.x, m.y);
+  } else {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.kind === 'crack' ? 0 : m.facing);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, m.kind === 'crack' ? MOUTH_RADIUS : 15, m.kind === 'crack' ? 11 : MOUTH_RADIUS, 0, 0, Math.PI * 2);
+    ctx.fillStyle = plugged || sealed ? '#524441' : '#211b24';
+    ctx.fill();
+    ctx.strokeStyle = warn ? '#f6a15d' : '#826053';
+    ctx.lineWidth = warn ? 4 : 3;
+    ctx.stroke();
+    ctx.restore();
+  }
   if (warn) {
     const pulse = reducedMotion.matches ? 0 : 3 * Math.sin(room.time * 16);
     worldCircle(m.x, m.y, MOUTH_RADIUS + 6 + pulse, null, '#ef8356');
     worldLabel(m.x, m.y - 31, '出怪预警', '#ffc981');
   } else if (plugged) {
-    worldMark(m.x, m.y + 4, '堵', '#efcf9e');
+    if (!mouths) worldMark(m.x, m.y + 4, '堵', '#efcf9e');
     worldLabel(m.x, m.y - 29, Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e');
-  } else if (sealed) {
+  } else if (sealed && !mouths) {
     worldMark(m.x, m.y + 4, '封', '#ba9e76');
   }
 }
@@ -112,10 +124,27 @@ function drawWorldGate(room, wall) {
   worldLine(wall.x1, wall.y1 - 6, wall.x2, wall.y2 - 6, '#e0aa6d', 2, [6, 9]);
 }
 
+// 弹板 / 压板：像素风木板（深色描边 + 板面 + 高光 + 两端铁钉）。
+function drawWorldPlank(m, color) {
+  const ends = worldBoardEnds(m);
+  const kicker = m.kind === 'kicker';
+  worldLine(...ends, '#140f18', m.thick * 2 + 2);
+  worldLine(...ends, kicker ? '#1c545c' : '#6c4a2c', m.thick * 2 - 2);
+  worldLine(...ends, kicker ? '#2c8580' : '#94693e', Math.max(2, m.thick - 2));
+  const [x1, y1, x2, y2] = ends;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = (y1 - y2) / len * (m.thick / 2), ny = (x2 - x1) / len * (m.thick / 2);
+  worldLine(x1 + nx, y1 + ny, x2 + nx, y2 + ny, kicker ? '#8ce6cc' : '#bb8f58', 2);
+  ctx.fillStyle = '#dfe5ef';
+  for (const t of [0.1, 0.9]) ctx.fillRect(Math.round(x1 + (x2 - x1) * t) - 1, Math.round(y1 + (y2 - y1) * t) - 1, 2, 2);
+}
+
 function drawWorldDevice(room, m) {
   const color = WORLD_DEVICE_COLORS[m.kind];
   if (!color || m.state.gone || m.state.dropped || m.state.tipped || m.state.opened) return;
+  const art = worldArt()?.manifest.devices?.[m.kind];
   if (m.kind === 'plate' || m.kind === 'kicker') {
+    if (worldArt()?.manifest.pixelV2) return drawWorldPlank(m, color);
     const ends = worldBoardEnds(m);
     worldLine(...ends, '#211e28', m.thick * 2 + 3);
     worldLine(...ends, color, m.thick);
@@ -128,6 +157,11 @@ function drawWorldDevice(room, m) {
   }
   if (m.kind === 'portal') {
     for (const [x, y] of [[m.x, m.y], [m.bx, m.by]]) {
+      if (art) {
+        const spin = reducedMotion.matches ? 0 : Math.floor(room.time * 6) % 3;
+        worldArt().pixel(ctx, art[['idle', 'f1', 'f2'][spin]], x, y);
+        continue;
+      }
       worldCircle(x, y, m.r, '#392862', color, 3);
       worldCircle(x, y, m.r * 0.65, null, '#594a99');
       worldMark(x, y + 4, WORLD_DEVICE_MARKS[m.kind], color);
@@ -141,8 +175,17 @@ function drawWorldDevice(room, m) {
   if (m.kind === 'geyser' && m.state.phase === 'erupt') {
     worldCircle(m.x, m.y, m.r + 20, 'rgba(240,150,98,.22)', '#ffb878');
   }
-  worldCircle(m.x, m.y, m.r, '#312a32', primed ? '#fff0ae' : color, primed ? 4 : 2);
-  worldMark(m.x, m.y + 4, WORLD_DEVICE_MARKS[m.kind], color);
+  if (art) {
+    const erupt = m.kind === 'geyser' && m.state.phase === 'erupt';
+    const state = erupt ? 'erupt' : m.kind === 'lever' && m.state.used ? 'on' : primed ? 'primed' : 'idle';
+    if (m.kind === 'lever' && m.state.used) ctx.globalAlpha = 1;
+    // 点燃的火药桶 / 冒泡的泉 / 正在落的闸：图本身换成蓄势帧，外面再闪一圈提示。
+    if (primed && !reducedMotion.matches && Math.floor(room.time * 10) % 2) worldCircle(m.x, m.y, m.r + 3, null, '#fff0ae', 2);
+    worldArt().pixel(ctx, art[state] ?? art.idle, m.x, m.y);
+  } else {
+    worldCircle(m.x, m.y, m.r, '#312a32', primed ? '#fff0ae' : color, primed ? 4 : 2);
+    worldMark(m.x, m.y + 4, WORLD_DEVICE_MARKS[m.kind], color);
+  }
   if (!m.state.used) worldLabel(m.x, m.y + m.r + 13, World.MECHANISMS[m.kind].name, color);
   ctx.restore();
 }
@@ -188,8 +231,11 @@ function drawWorldAttack(m) {
 function drawWorldMonsterMark(m) {
   ctx.save();
   const art = World.MONSTERS[m.worldKind]?.art;
-  if (art?.tint) worldCircle(m.x, m.y, m.r + 1, null, art.tint, 1.5);
-  if (art?.glyph) worldMark(m.x, m.y + 3, art.glyph, '#fff4dd');
+  // 有自己的像素图就不再画色圈和单字。
+  if (!(typeof monsterPixelArt === 'function' && monsterPixelArt(m))) {
+    if (art?.tint) worldCircle(m.x, m.y, m.r + 1, null, art.tint, 1.5);
+    if (art?.glyph) worldMark(m.x, m.y + 3, art.glyph, '#fff4dd');
+  }
   if (m.champion) {
     const champ = World.CHAMPIONS[m.champion];
     worldLabel(m.x, m.y - m.r - 18, champ.name, champ.color);
@@ -212,6 +258,16 @@ function drawWorldMonsterMark(m) {
 }
 
 function drawWorldProjectile(proj) {
+  const art = worldArt()?.manifest.projectiles?.[proj.world];
+  if (art) {
+    // 弩箭和火线朝飞行方向转；黏液球是圆的不转。
+    ctx.save();
+    ctx.translate(Math.round(proj.x), Math.round(proj.y));
+    if (proj.world !== 'glob' && (proj.vx || proj.vy)) ctx.rotate(Math.atan2(proj.vy, proj.vx));
+    worldArt().pixel(ctx, art, 0, 0);
+    ctx.restore();
+    return;
+  }
   const color = { glob: '#b4d869', fireline: '#ff874e', bolt: '#e3d4bd' }[proj.world];
   worldCircle(proj.x, proj.y, proj.r, color, '#48393d', 1);
 }

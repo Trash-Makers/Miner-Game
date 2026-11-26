@@ -250,6 +250,15 @@ const FIELD_PIXELS = {
 };
 
 function drawFieldSprite(id, x, y, r, soul = false, dir = 1) {
+  const art = typeof battleArt !== 'undefined' && battleArt?.manifest.critters?.[id];
+  if (art) {
+    // 像素美术 v2：杂物和小动物各有一张图，魂仆用紫色魂灵配色并半透明。
+    ctx.save();
+    if (soul) ctx.globalAlpha = 0.85;
+    battleArt.pixel(ctx, art[soul ? 'soul' : 'normal'], x, y, { mirror: dir < 0 });
+    ctx.restore();
+    return;
+  }
   const colors = soul ? ['#694a9b', '#d8c2ff', '#492c68'] : id === 'gemMole'
     ? ['#948088', '#a8e8e6', '#4c404b'] : ['#a6958e', '#d3c6b4', '#62535d'];
   const sprite = pixelSprite(FIELD_PIXELS[id] ?? FIELD_PIXELS.rock, colors);

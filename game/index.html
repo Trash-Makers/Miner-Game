@@ -1801,7 +1801,7 @@ function renderCrewSetup() {
   const role = CHARACTERS[miner.character];
   const signatures = starterDeck(miner.character).slice(-2).map(card => CARDS[card.id]);
   const starters = miner.starterChoices.map(id => V4.GEAR[id]);
-  const artRoot = 'miner-final-art-v1/characters';
+  const artRoot = 'miner-pixel-v2/characters';
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
   const previousSeats = new Map([...setup.querySelectorAll('[data-crew-seat]')]
     .map(button => [Number(button.dataset.crewSeat), button.dataset.crewRole]));
@@ -4081,6 +4081,80 @@ function drawArtOil(p) {
   ctx.restore();
 }
 
+// 地形岩石：半径 r 的岩石画成 r×r 个美术像素（显示 2 倍正好盖住碰撞圈）。
+// 轮廓用几条正弦起伏做出棱角，光从左上来，外圈描深色线，偶尔带一点矿星。结果按尺寸和形状缓存。
+const pixelRockCache = new Map();
+const PIXEL_ROCK_RAMP = ['#1b1826', '#2a2638', '#3e3952', '#58516e', '#7a7392', '#a29cb6'];
+function pixelRock(r, angle = 0) {
+  const n = Math.max(6, Math.round(r));
+  const variant = Math.abs(Math.round((angle || 0) * 7)) % 5;
+  const key = n + ':' + variant;
+  let canvas = pixelRockCache.get(key);
+  if (canvas) return canvas;
+  const size = n + 2, c = size / 2;
+  canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const g = canvas.getContext('2d');
+  const phase = variant * 1.37;
+  const inside = (x, y) => {
+    const dx = x + 0.5 - c, dy = y + 0.5 - c;
+    const a = Math.atan2(dy, dx);
+    const edge = n / 2 * (0.86 + 0.08 * Math.sin(a * 3 + phase) + 0.06 * Math.sin(a * 5 - phase * 2));
+    return Math.hypot(dx, dy) <= edge;
+  };
+  // 切面：几块不规则的平面，按面中心相对光源（左上）的位置决定明暗，边缘再提亮/压暗一档。
+  const rnd = (i) => { const v = Math.sin((variant + 1) * 91.7 + i * 47.3) * 43758.5; return v - Math.floor(v); };
+  const facets = Array.from({ length: n >= 16 ? 6 : 4 }, (_, i) => {
+    const a = i / (n >= 16 ? 6 : 4) * Math.PI * 2 + rnd(i) * 0.9, d = (0.25 + rnd(i + 9) * 0.35) * n / 2;
+    return { x: c + Math.cos(a) * d, y: c + Math.sin(a) * d };
+  });
+  facets.push({ x: c - n * 0.06, y: c - n * 0.08 });
+  const tone = facets.map(f => {
+    const dx = (f.x - c) / (n / 2), dy = (f.y - c) / (n / 2);
+    return Math.max(2, Math.min(4, 3 + Math.round(-(dx + dy) * 1.1)));
+  });
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (inside(x, y)) {
+      let best = 0, bd = Infinity;
+      facets.forEach((f, i) => { const d = (x + 0.5 - f.x) ** 2 + (y + 0.5 - f.y) ** 2; if (d < bd) { bd = d; best = i; } });
+      let level = tone[best];
+      if (!inside(x + 1, y + 1) || !inside(x, y + 1)) level = Math.min(level, 2) - (inside(x + 1, y + 2) ? 0 : 1);
+      else if (!inside(x - 1, y - 1) || !inside(x, y - 1)) level = Math.min(5, level + 1);
+      g.fillStyle = PIXEL_ROCK_RAMP[Math.max(1, Math.min(5, level))];
+      g.fillRect(x, y, 1, 1);
+    } else if (inside(x + 1, y) || inside(x - 1, y) || inside(x, y + 1) || inside(x, y - 1)) {
+      g.fillStyle = '#140f18';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  // 一点矿星（不是每块都有）
+  if (variant % 2 === 0 && n >= 12) {
+    g.fillStyle = variant === 0 ? '#ffd862' : '#62d6d2';
+    const sx = Math.round(c - n * 0.18), sy = Math.round(c + n * 0.12);
+    if (inside(sx, sy)) g.fillRect(sx, sy, 1, 1);
+  }
+  pixelRockCache.set(key, canvas);
+  return canvas;
+}
+
+// 像素美术 v2：每种怪/首领一张自己的图（找不到就退回旧的 4 种通用守卫图）。
+function monsterPixelArt(m) {
+  const set = battleArt?.manifest.monsters;
+  return set && (set[m.worldBoss] ?? set[m.worldKind]) || null;
+}
+// 会飞的怪上下浮动 1 个美术像素（2 个矿场像素）；减少动态时不动。
+function monsterBob(m) {
+  if (reducedMotion.matches || World.MONSTERS[m.worldKind]?.move !== 'fly' && m.worldBoss !== 'empty_lamp') return 0;
+  return Math.round(Math.sin(combatTime * 6 + (Number(m.id) || 0))) * 2;
+}
+// 美术都是朝右画的；往左走时镜像。首领和不动的怪不翻。
+function monsterFacesLeft(m) {
+  if (m.worldBoss || World.MONSTERS[m.worldKind]?.move === 'stationary') return false;
+  const dx = m.pixelLastX == null ? 0 : m.x - m.pixelLastX;
+  m.pixelLastX = m.x;
+  if (Math.abs(dx) > 0.2) m.pixelFaceLeft = dx < 0;
+  return Boolean(m.pixelFaceLeft);
+}
+
 function draw(now) {
   ctx.clearRect(0, 0, W, H);
   screenCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -4098,6 +4172,12 @@ function draw(now) {
   const rockSprite = pixelSprite(ROCK_PIXELS, ['#534248', '#8b6e5e', '#392f37']);
   for (const rock of terrain) {
     if (!rock.alive) continue;
+    if (battleArt?.manifest.pixelV2) {
+      // 像素美术 v2：按半径现场生成一块不转动的像素岩石（形状随 angle 变化），2 倍整数放大。
+      const img = pixelRock(rock.r, rock.angle);
+      ctx.drawImage(img, Math.round(rock.x) - img.width, Math.round(rock.y) - img.height, img.width * 2, img.height * 2);
+      continue;
+    }
     ctx.save();
     ctx.translate(Math.round(rock.x), Math.round(rock.y));
     ctx.rotate(rock.angle);
@@ -4154,7 +4234,11 @@ function draw(now) {
     const recoil = reducedMotion.matches ? 0 : (m.impactRecoil ?? 0) * m.hitFlash / 8;
     ctx.save();
     ctx.scale(1 + recoil, 1 - recoil);
-    if (battleArt) {
+    const ownArt = battleArt && monsterPixelArt(m);
+    if (ownArt) {
+      const frame = m.hitFlash > 3 ? 'hit' : m.state === 'windup' ? 'windup' : 'idle';
+      battleArt.pixel(ctx, ownArt[frame], 0, monsterBob(m), { mirror: monsterFacesLeft(m) });
+    } else if (battleArt) {
       const group = World.MONSTERS[m.worldKind]?.art.base ?? (m.rank === 'normal' ? m.kind : m.rank);
       const frame = m.hitFlash > 3 ? 'hit' : m.state === 'windup' ? 'windup' : 'idle';
       battleArt.sprite(ctx, battleArt.manifest.guards[group][frame], -m.r, -m.r, m.r * 2, m.r * 2);

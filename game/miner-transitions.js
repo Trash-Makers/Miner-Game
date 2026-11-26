@@ -31,7 +31,7 @@
     if (!lift.open) {
       riders.replaceChildren(...getCrew().map(miner => {
         const sprite = document.createElement('span');
-        sprite.style.backgroundImage = `url("miner-final-art-v1/characters/${miner.character}/idle.png")`;
+        sprite.style.backgroundImage = `url("miner-pixel-v2/characters/${miner.character}/idle.png")`;
         return sprite;
       }));
       lift.showModal();

@@ -13,6 +13,8 @@
 
   const KIT = (global.MinerUIv5Config && global.MinerUIv5Config.kitBase) || 'ui-v5/kit';
   const ART = (global.MinerUIv5Config && global.MinerUIv5Config.artBase) || 'miner-final-art-v1';
+  // 角色头像/立绘用像素美术 v2；旧图还留在 miner-final-art-v1 里，回滚只改这一行。
+  const CHAR_ART = (global.MinerUIv5Config && global.MinerUIv5Config.characterArtBase) || 'miner-pixel-v2';
 
   // Register the binary directly so Chromium uses the same pixel face on the game scenes and canvas.
   const fontUrl = new URL('fonts/deepclaw-pixel-12.woff2', document.currentScript.src);
@@ -29,7 +31,7 @@
     return e;
   }
   function avatarStyle(characterId) {
-    return `background-image:url(${ART}/characters/${characterId}/avatar.png)`;
+    return `background-image:url(${CHAR_ART}/characters/${characterId}/avatar.png)`;
   }
   // 数字/百分号加颜色强调，像素字体没有粗体
   function highlight(text) {
