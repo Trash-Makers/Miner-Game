@@ -769,6 +769,8 @@ function worldCanInterrupt(m, hammer = false, hit = 0) {
 
 function cancelWorldAttack(m) {
   const def = World.MONSTERS[m.worldKind];
+  if (m.lunge) m.retreating = true;
+  m.lunge = false;
   m.state = 'approach';
   m.attackAim = null;
   m.summonTargetId = null;
@@ -874,7 +876,11 @@ function finishWorldAttack(m, target, def) {
   switch (a.type) {
     case 'bite':
       m.summonTargetId = null;
-      if (d <= a.range + (target.summonId != null ? target.r : 0)) worldPlayerHit(target, m.attackDamage, m, 'bite');
+      if (target.summonId == null && m.station) {
+        m.state = 'dash';
+        m.lunge = true;
+        m.attackAim = { x: target.x, y: target.y };
+      } else if (d <= a.range + (target.summonId != null ? target.r : 0)) worldPlayerHit(target, m.attackDamage, m, 'bite');
       break;
     case 'dash':
     case 'swoop':
@@ -892,14 +898,11 @@ function finishWorldAttack(m, target, def) {
       break;
     case 'slam':
     case 'explode':
-      for (const p of getAliveOccupiedPlayers()) {
-        for (const target of [p, ...p.summons]) {
-          if (Math.hypot(target.x - m.x, target.y - m.y) <= a.radius + target.r) worldPlayerHit(target, m.attackDamage, m, a.type);
-        }
-      }
-      addEffect({ kind: 'ring', x: m.x, y: m.y, r: a.radius, color: '#ef8c50' });
-      igniteWorldBarrels(m.x, m.y, a.radius, undefined, 'monster');
-      if (a.type === 'explode' && m.alive) damageMonster(m, m.hp);
+      if (target.summonId == null && m.station && d > a.radius * 0.6 + 1) {
+        m.state = 'dash';
+        m.lunge = true;
+        m.attackAim = { x: target.x, y: target.y };
+      } else worldMonsterBlast(m, a);
       break;
     case 'zap':
       worldZapMiners(m, target, m.attackDamage, a.chain);
@@ -1011,6 +1014,83 @@ function worldMonsterSupport(m, def) {
   }
 }
 
+// Melee foes do not walk up and park on the miner (a body on the deck blocks every cast). Each one
+// picks a random spot in front of the hook (inside the arc, MELEE_STATION.min-max px out, with a clean
+// hook line to it), winds up there, lunges in to land the hit and falls back to a fresh spot.
+const MELEE_STATION = { min: 105, max: 190, tries: 16, settle: 6, lunge: 7, retreat: 3, patience: 6, rest: 0.5 };
+const LUNGE_ATTACKS = ['bite', 'slam', 'explode'];
+
+function meleeStationFree(m, pit, x, y) {
+  if (x < m.r || x > W - m.r || y < PLATFORM_Y + m.r + 24 || y > H - m.r) return false;
+  if (!inHookReach(pit, x, y) || !oreSiteFree(x, y, m.r)) return false;
+  if (terrain.some(rock => rock.alive && blocksHookPath(pit, x, y, rock))) return false;
+  if (worldContact(pit.x, pit.y, x - pit.x, y - pit.y, HOOK_HIT_RADIUS, 'supply')) return false;
+  return !monsters.some(o => o !== m && o.alive && o.station &&
+    Math.hypot(o.station.x - x, o.station.y - y) < o.r + m.r + 10);
+}
+
+function assignMeleeStation(m, target) {
+  const pit = slots[target.slot];
+  const random = worldOrRandom();
+  const phase = World.MONSTERS[m.worldKind]?.phase;
+  // A phasing foe must stay close enough to be seen (and hooked) while it winds up.
+  const far = phase ? Math.max(MELEE_STATION.min + 10, phase.revealR - m.r - 4) : MELEE_STATION.max;
+  const lo = HOOK_ARC_MIN + 0.14, hi = HOOK_ARC_MAX - 0.14;
+  let here = Math.atan2(m.y - target.y, m.x - target.x);
+  if (here < 0) here = here > -Math.PI / 2 ? 0 : Math.PI;
+  for (let i = 0; i < MELEE_STATION.tries; i++) {
+    // Stay on the side the foe is already on first, then take any spot in the arc.
+    const spread = i < MELEE_STATION.tries / 2 ? 1.4 : hi - lo;
+    const center = Math.max(lo + spread / 2, Math.min(hi - spread / 2, here));
+    const angle = Math.max(lo, Math.min(hi, center + (random() - 0.5) * spread));
+    const dist = MELEE_STATION.min + random() * (far - MELEE_STATION.min);
+    const x = target.x + Math.cos(angle) * dist, y = target.y + Math.sin(angle) * dist;
+    if (meleeStationFree(m, pit, x, y)) {
+      m.station = { x, y, slot: target.slot, at: combatTime, reach: far + 40 };
+      return m.station;
+    }
+  }
+  m.station = { ...arcSpot(target, m.x, m.y, MELEE_STATION.min + 15, 0.14), slot: target.slot, at: combatTime, reach: far + 40 };
+  return m.station;
+}
+
+function worldMonsterBlast(m, a) {
+  for (const p of getAliveOccupiedPlayers()) {
+    for (const target of [p, ...p.summons]) {
+      if (Math.hypot(target.x - m.x, target.y - m.y) <= a.radius + target.r) worldPlayerHit(target, m.attackDamage, m, a.type);
+    }
+  }
+  addEffect({ kind: 'ring', x: m.x, y: m.y, r: a.radius, color: '#ef8c50' });
+  igniteWorldBarrels(m.x, m.y, a.radius, undefined, 'monster');
+  if (a.type === 'explode' && m.alive) damageMonster(m, m.hp);
+}
+
+function advanceWorldLunge(m, target, travel, def) {
+  const a = def.attack;
+  const aim = m.attackAim ?? target;
+  // Bites stop at the miner's body, a slam lands just short so the shockwave covers the deck.
+  const reach = a.type === 'slam' ? a.radius * 0.6 : m.r + target.r + 4;
+  const dx = aim.x - m.x, dy = aim.y - m.y, d = Math.hypot(dx, dy);
+  const left = Math.max(0, d - reach);
+  const pace = travel / Math.max(m.speed, 0.01);
+  const stride = Math.min(left, Math.max(MELEE_STATION.lunge, m.speed * 6) * pace);
+  const vx = d ? dx / d * stride : 0, vy = d ? dy / d * stride : 0;
+  const solid = stride > 0 && worldSolidContact(m.x, m.y, vx, vy, Math.min(m.r, World.ARENA.monsterPad));
+  const t = solid ? Math.max(0, solid.t - CONTACT_EPSILON) : 1;
+  m.x += vx * t;
+  m.y += vy * t;
+  if (!solid && stride < left - 0.01) return;
+  if (a.type === 'bite') {
+    if (Math.hypot(target.x - m.x, target.y - m.y) <= m.r + target.r + 8) worldPlayerHit(target, m.attackDamage, m, 'bite');
+  } else worldMonsterBlast(m, a);
+  if (!m.alive) return;
+  m.state = 'approach';
+  m.attackAim = null;
+  m.lunge = false;
+  m.retreating = true;
+  assignMeleeStation(m, target);
+}
+
 function updateWorldMonster(m, dt, step, activePulses) {
   const players = getAliveOccupiedPlayers();
   if (m.worldBoss) return updateWorldBoss(m, dt, step, activePulses, players);
@@ -1065,7 +1145,7 @@ function updateWorldMonster(m, dt, step, activePulses) {
   if (m.arcLinkId != null && !monsters.some(o => o.alive && o.id === m.arcLinkId && Math.hypot(o.x - m.x, o.y - m.y) <= def.tether.range)) {
     m.arcLinkId = null;
   }
-  if (m.state === 'dash') return advanceWorldDash(m, target, travel, a);
+  if (m.state === 'dash') return m.lunge ? advanceWorldLunge(m, target, travel, def) : advanceWorldDash(m, target, travel, a);
   if (m.state === 'latched') {
     if (Math.hypot(m.x - target.x, m.y - target.y) <= m.r + target.r + 10) return drainWorldOil(target, m, dt, m.attackDamage);
     cancelWorldAttack(m);
@@ -1079,8 +1159,12 @@ function updateWorldMonster(m, dt, step, activePulses) {
   const d = Math.hypot(m.x - target.x, m.y - target.y);
   const inArc = inHookArc(target, m.x, m.y);
   const preferred = m.attackKeep || a.hover || Math.max(30, m.r + target.r + 4);
+  const lunger = LUNGE_ATTACKS.includes(a.type) && target.summonId == null && !m.attackKeep;
+  if (lunger && (!m.station || m.station.slot !== target.slot ||
+      (!m.retreating && combatTime - m.station.at > MELEE_STATION.patience * 2))) assignMeleeStation(m, target);
+  const atStation = lunger && Math.hypot(m.x - m.station.x, m.y - m.station.y) <= MELEE_STATION.settle;
   if (def.burrow) {
-    if (m.worldIntangible && d <= def.burrow.surfaceAt && inArc) {
+    if (m.worldIntangible && (lunger ? atStation : d <= def.burrow.surfaceAt) && inArc) {
       m.worldIntangible = false;
       m.burrowAt = combatTime + def.burrow.reburrow;
       if (def.burrow.kickSlag) dropWorldOre('slag', m.x + m.r + 24, m.y + 26);
@@ -1090,6 +1174,31 @@ function updateWorldMonster(m, dt, step, activePulses) {
         if (!dropWorldOre(null, ore.x, ore.y + def.burrow.tossOre, ore.type, ore.bonus)) ore.alive = true;
       }
     } else if (!m.worldIntangible && d > def.burrow.surfaceAt && combatTime >= m.burrowAt) m.worldIntangible = true;
+  }
+  if (lunger) {
+    // After a lunge the foe stands still a moment at its new spot: a window to hook it.
+    if (atStation && m.retreating) {
+      m.recoverUntil = Math.max(m.recoverUntil ?? 0, combatTime + MELEE_STATION.rest);
+      m.retreating = false;
+    }
+    const ready = combatTime >= (m.recoverUntil ?? 0) && !(def.burrow && m.worldIntangible);
+    // A foe that cannot reach its spot for a while attacks from where it stands (still out in front).
+    const patient = combatTime - m.station.at > MELEE_STATION.patience && d >= MELEE_STATION.min * 0.75 && d <= m.station.reach;
+    if (ready && inArc && (atStation || patient)) {
+      m.retreating = false;
+      m.attackAim = { x: target.x, y: target.y };
+      m.summonTargetId = null;
+      startEnemyWindup(m, target);
+      return;
+    }
+    if (atStation) return;
+    const pace = m.retreating ? travel * MELEE_STATION.retreat : travel;
+    if (def.move === 'fly' || (def.burrow && m.worldIntangible)) return walkWorldMonster(m, m.station, pace, true);
+    if (m.reachedGoalStrip || m.y <= World.ARENA.goalY + 0.01 || World.navCellDist(worldNav, m.x, m.y) === 0) {
+      m.reachedGoalStrip = true;
+      return moveTowardWorldPoint(m, m.station, pace);
+    }
+    return moveOnWorldNav(m, worldNav, m.station, pace);
   }
   const range = m.attackKeep ? m.attackKeep + 20 : a.type === 'drain' ? preferred + 3 : m.attackRange;
   const targetInArc = target.summonId != null ? inHookArc(slots[target.slot].player, m.x, m.y) : inArc;

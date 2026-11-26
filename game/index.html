@@ -823,6 +823,12 @@ const REEL_BEFORE_FLING = 0.40;
 const BOSS_VOLLEY_SECONDS = [5.5, 5.2, 4.8];
 const KEEPER_PULSE_RADIUS = 265;
 const HOOK_HIT_RADIUS = 6;
+// A small foe pressed against the miner (a bite that just landed, a latched moth) never catches the
+// outgoing hook: the cast passes through it, so the miner can still reach whatever is in front.
+const HOOK_HUG_GAP = 12;
+function huggingMiner(p, m) {
+  return Boolean(p) && m.rank !== 'boss' && !m.worldBoss && Math.hypot(m.x - p.x, m.y - p.y) <= (p.r ?? 0) + m.r + HOOK_HUG_GAP;
+}
 const ORE_GRAB_PADDING = 1.15;
 const AIM_ROT_SPEED = 2.4; // rad/s for keyboard aiming
 const MAX_PLAYER_OIL = 100;
@@ -2335,7 +2341,7 @@ function hasClearHookPath(pit, x, y) {
   return inHookReach(pit, x, y) &&
     !terrain.some(rock => rock.alive && blocksHookPath(pit, x, y, rock)) &&
     !worldContact(pit.x, pit.y, x - pit.x, y - pit.y, HOOK_HIT_RADIUS, 'supply') &&
-    !monsters.some(m => m.alive && !m.worldIntangible && blocksHookPath(pit, x, y, m));
+    !monsters.some(m => m.alive && !m.worldIntangible && !huggingMiner(pit.player, m) && blocksHookPath(pit, x, y, m));
 }
 
 function spawnReachableOre(pit, type = rollOre(oreLuck(pit.player), worldOrRandom()), preferred, minDistance = 0,
@@ -3287,7 +3293,7 @@ function updateHook(p, dt, step) {
     const distance = Math.min(limit, launchLength + speed * step * bagHookSpeed(p) * (1 + (web?.cast ?? 0)));
     const dx = directionX * distance;
     const dy = directionY * distance;
-    const monsterHit = firstContact(encounter.world ? monsters.filter(m => !m.worldIntangible) : monsters, x, y, dx, dy, HOOK_HIT_RADIUS);
+    const monsterHit = firstContact(monsters.filter(m => !(encounter.world && m.worldIntangible) && !huggingMiner(p, m)), x, y, dx, dy, HOOK_HIT_RADIUS);
     const freeOres = encounter.training || encounter.pedestals ? ores.filter(ore => !ore.pedestal || ore.ownerSlot === p.slot) : ores;
     const oreHit = firstContact(freeOres, x, y, dx, dy, HOOK_HIT_RADIUS, ORE_GRAB_PADDING, p.bagAim ? 1.25 : 1);
     const rockHit = firstContact(terrain, x, y, dx, dy, HOOK_HIT_RADIUS);
@@ -3421,7 +3427,7 @@ function updateMonster(m, dt, step, activePulses) {
     // Stop at contact range and recoil after the hit, so a charger never parks on top of its miner
     // (an overlapping body blocks every hook line and cannot be knocked back).
     const contact = m.r + target.r + 4;
-    const travel = Math.min(m.speed * 4 * step * slow, Math.max(0, dist - contact));
+    const travel = Math.min(m.speed * (m.lunge ? 10 : 4) * step * slow, Math.max(0, dist - contact));
     m.x += dx / dist * travel;
     m.y += dy / dist * travel;
     if (dist - travel <= contact + 0.5) {
@@ -3429,6 +3435,11 @@ function updateMonster(m, dt, step, activePulses) {
       m.recoverUntil = combatTime + 1;
       losePlayerOil(target, m.attackDamage, true, m);
       knockMonsterBack(target, m, 30);
+      if (m.lunge) {
+        m.lunge = false;
+        m.retreating = true;
+        assignMeleeStation(m, target);
+      }
     }
     return;
   }
@@ -3439,7 +3450,11 @@ function updateMonster(m, dt, step, activePulses) {
       m.state = 'approach';
       m.windup = 0;
       if (m.trainingKind === 'charger') m.state = 'dash';
-      else if (m.kind === 'ranged') {
+      else if (m.station && !boss && m.kind === 'melee') {
+        // Wound up out in front; now lunge in, bite and fall back to a new spot.
+        m.state = 'dash';
+        m.lunge = true;
+      } else if (m.kind === 'ranged') {
         fireEnemyVolley(m, target);
         m.projCooldown = m.ownerSlot == null ? 3 : 4;
       } else if (dist <= m.attackRange) {
@@ -3460,6 +3475,23 @@ function updateMonster(m, dt, step, activePulses) {
     }
     m.projCooldown -= dt * windupSpeed;
     if (m.projCooldown <= m.windupMax / 60 && inHookArc(target, m.x, m.y)) startEnemyWindup(m, target);
+  } else if (m.kind === 'melee' && !boss && m.trainingKind !== 'charger') {
+    // Same rule as the mine rooms: wait at a random spot in front of the hook, never on the deck.
+    if (!m.station || m.station.slot !== target.slot) assignMeleeStation(m, target);
+    const gx = m.station.x - m.x;
+    const gy = m.station.y - m.y;
+    const gap = Math.hypot(gx, gy);
+    if (gap <= MELEE_STATION.settle) {
+      if (m.retreating) m.recoverUntil = Math.max(m.recoverUntil ?? 0, combatTime + MELEE_STATION.rest);
+      m.retreating = false;
+      m.returningFromKnockback = false;
+      if (combatTime >= (m.recoverUntil ?? 0) && inHookArc(target, m.x, m.y)) startEnemyWindup(m, target);
+    } else if (combatTime >= (m.armorPauseUntil ?? 0)) {
+      const speed = m.retreating || m.returningFromKnockback ? Math.max(m.speed * MELEE_STATION.retreat, 1.5) : m.speed;
+      const travel = Math.min(speed * step * slow, gap);
+      m.x += gx / gap * travel;
+      m.y += gy / gap * travel;
+    }
   } else if (combatTime >= (m.recoverUntil ?? 0)) {
     const inArc = inHookArc(target, m.x, m.y);
     if (dist <= m.attackRange && inArc) {
