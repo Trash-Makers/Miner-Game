@@ -969,3 +969,66 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   .ui5-game .touch-act .touch-btn.touch-rescue { grid-column: 1 / -1; width: auto; height: 44px; }
   .ui5-game.touch-play[data-phase="combat"]:has(.touch-rescue:not([hidden])) { --keys-h: 136px; }
 }
+
+/* ---- 卡牌袋（claude 2026-11-26）：一局里随时看自己有哪些牌 ----
+   战斗里牌组读数本身是按钮：桌面显示「牌组 抽 弃 耗」，窄屏和触屏只显示「牌组」。 */
+.ui5-game .deck-readout .deck-bag-open {
+  display: inline-flex; align-items: center; justify-self: start; gap: 4px; min-width: 0; padding: 1px 4px;
+  font: inherit; line-height: 1.2; white-space: nowrap; color: #ead2bb; background: #2a2036; border: 1px solid #6b5a7c; border-radius: 0; cursor: pointer;
+}
+.ui5-game .deck-readout .deck-bag-open:is(:hover, :focus-visible) { color: #fff3d0; border-color: #ffd98a; outline: none; }
+.ui5-game .deck-readout .deck-bag-open > .deck-bag-label { display: inline; color: #ffe2a3; }
+.ui5-game .deck-readout .deck-bag-open > [data-deck-status] { display: inline; color: inherit; }
+@media (max-width: 880px) {
+  .ui5-game .deck-readout .deck-bag-open > .deck-bag-label { display: inline; }
+  .ui5-game .deck-readout .deck-bag-open > [data-deck-status] { display: none; }
+}
+.ui5-game.touch-play .deck-readout .deck-bag-open { min-height: 26px; padding: 0 8px; border-width: 2px; }
+.ui5-game.touch-play .deck-readout .deck-bag-open > .deck-bag-label { display: inline; }
+.ui5-game.touch-play .deck-readout .deck-bag-open > [data-deck-status] { display: none; }
+
+/* 选奖励时「说明」旁边的「牌组」；商店里「离开柜台」左边的「牌组」 */
+.ui5-game .ui5-helpbtn.ui5-deckbtn { left: calc(64px + var(--portrait-inset, 0px)); }
+.ui5-game #clearReward > .ui5-tall .ui5-helpbtn.ui5-deckbtn { left: 96px; bottom: calc(16px + env(safe-area-inset-bottom)); height: 32px; }
+.ui5-shop-deck { position: absolute; right: 128px; bottom: 10px; width: 56px; }
+@media (max-width: 880px) {
+  .ui5-game .ui5-shop-deck { right: max(124px, var(--portrait-inset) + 109px); }
+}
+
+/* 卡牌袋面板 */
+.ui5-game #shaftSheet:has(#shaftDeck:not([hidden])) { width: min(780px, 100vw - 20px); }
+.ui5-game #deckBag { display: grid; gap: 8px; }
+.ui5-game #deckBag p { margin: 0; }
+.ui5-game :is(.deck-bag-who, .deck-bag-tabs) { display: flex; flex-wrap: wrap; gap: 4px; }
+.ui5-game #deckBag .ui5-btn { height: auto; min-height: 28px; padding: 0 8px; font: 12px/1.2 var(--pixel-font); }
+.ui5-game #deckBag .ui5-btn[aria-pressed="true"] { border-image-source: url("kit/tag-on-9.png"); border-image-slice: 6 5 4 5 fill; color: #3a2418; }
+.ui5-game .deck-bag-who .ui5-btn { box-shadow: inset 3px 0 var(--miner-accent, #e9b15c); }
+.ui5-game .deck-bag-head { color: #ffe2a3; }
+.ui5-game .deck-bag-note, .ui5-game .deck-bag-empty { color: #b9a98f; }
+.ui5-game .deck-bag-warn { color: #ff9d7a; }
+.ui5-game #shaftSheet .deck-bag-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr)); gap: 6px;
+  margin: 0; padding: 0; list-style: none; line-height: 1.5;
+}
+.ui5-game #shaftSheet .deck-bag-card + .deck-bag-card { margin-top: 0; }
+.ui5-game .deck-bag-card {
+  --type-color: #f06e5a;
+  display: grid; grid-template-columns: 24px 1fr auto; grid-template-areas: "cost name count" "tag tag tag" "text text text";
+  align-items: center; gap: 2px 6px; padding: 6px 8px 6px 6px;
+  background: #221b31; border: 2px solid #49415b; border-left: 4px solid var(--type-color);
+}
+.ui5-game .deck-bag-card[data-type="skill"] { --type-color: #7fc8ff; }
+.ui5-game .deck-bag-card[data-type="power"] { --type-color: #c79bff; }
+.ui5-game .deck-bag-card[data-type="curse"] { --type-color: #9a8fa8; }
+.ui5-game .deck-bag-card[data-rarity="uncommon"] { border-color: #3f8f8a; border-left-color: var(--type-color); }
+.ui5-game .deck-bag-card[data-rarity="rare"] { border-color: #b8913a; border-left-color: var(--type-color); }
+.ui5-game .deck-bag-cost { grid-area: cost; display: grid; place-items: center; width: 24px; height: 24px; color: #fff3d0; background: #2c6f74; box-shadow: inset 0 0 0 2px #1b4a4e; }
+.ui5-game .deck-bag-name { grid-area: name; color: #ffe2a3; overflow-wrap: anywhere; }
+.ui5-game .deck-bag-count { grid-area: count; color: #ffd98a; }
+.ui5-game .deck-bag-tag { grid-area: tag; color: var(--type-color); }
+.ui5-game .deck-bag-text { grid-area: text; color: #ead2bb; }
+.ui5-game .deck-bag-text b { font-weight: normal; color: #ff9d7a; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .ui5-game #shaftSheet:has(#shaftDeck:not([hidden])) { padding: 10px 12px; }
+  .ui5-game #shaftSheet:has(#shaftDeck:not([hidden])) header { margin-bottom: 8px; }
+}

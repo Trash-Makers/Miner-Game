@@ -414,6 +414,7 @@
   <div id="presetInfo" class="ui5-on"></div>
   <button class="ui5-btn" id="audioToggle" type="button" aria-pressed="true" hidden>声音</button>
   <button class="ui5-btn" id="shaftHome" type="button" hidden>回井口</button>
+  <button class="ui5-btn" data-shaft-sheet="deck" id="deckBagBtn" type="button" hidden>牌组</button>
   <button class="ui5-btn" data-shaft-sheet="crew" id="crewDetails" type="button" hidden>矿工</button>
   <button class="ui5-btn" data-shaft-sheet="manual" id="minerManualBtn" type="button" hidden>手册</button>
 </div>
@@ -490,6 +491,7 @@
   </section>
   <section id="shaftSettings" class="ui5-on" hidden></section>
   <section id="shaftCrew" hidden><div id="roster"></div></section>
+  <section id="shaftDeck" hidden><div id="deckBag"></div></section>
   <section id="shaftManual" hidden>
     <ul>
       <li><b>出钩</b> · 钩头只在脚下矿层里来回摆，等它扫到矿石方向，按 W 或点击左键。空钩收回后要缓半秒（钩头变暗）才能再出钩。</li>
@@ -2127,6 +2129,7 @@ function paintChapter(moveFocus) {
   if (!fighting) rollSeat = null;
   document.getElementById('shaftHome').hidden = fighting || Boolean(online);
   document.getElementById('crewDetails').hidden = title;
+  document.getElementById('deckBagBtn').hidden = title;
   document.getElementById('minerManualBtn').hidden = title;
   document.getElementById('pauseBtn').hidden = !fighting;
   chapterPanel.hidden = fighting || title;
@@ -2141,6 +2144,7 @@ function paintChapter(moveFocus) {
   renderTeamSupplies();
   const rosterPanel = document.getElementById('shaftCrew');
   if (!rosterPanel.hidden && document.getElementById('shaftSheet').open) renderRosterDOM();
+  if (!document.getElementById('shaftDeck').hidden && document.getElementById('shaftSheet').open) renderDeckBag();
   const reportPhase = ['report', 'won'].includes(phase);
   const reward = reportPhase ? getPendingReward() : null;
   const report = reportPhase && !reward ? chapter.combatReport : null;
@@ -2924,7 +2928,7 @@ function togglePause(force = !gamePaused) {
     MinerUIv5.renderPauseOverlay(dialog, {
       title: `暂停 · 第 ${chapter.stage + 1} 章`,
       online: Boolean(online), subText: '联机仍在进行。',
-    }, snapshot, { onResume: () => togglePause(false), onSettings: () => openSheet('settings'), onReturnHarbor: returnToTitle });
+    }, snapshot, { onResume: () => togglePause(false), onSettings: () => openSheet('settings'), onDeck: () => openDeckBag(), onReturnHarbor: returnToTitle });
     document.getElementById('pauseResume').focus({ preventScroll: true });
   } else {
     closeShaftSheet();
@@ -2965,6 +2969,10 @@ if (!headless) {
   const PREVENT_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
     ...MINER_CONTROLS.map(pit => pit.rescueKey), ...BUILD_KEYS, ...CARD_KEYS]);
   window.addEventListener('keydown', e => {
+    if (deckBagKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (!e.altKey && !e.ctrlKey && !e.metaKey && rollInput(e)) {
       e.preventDefault();
       return;
@@ -3254,6 +3262,7 @@ function openSheet(id) {
     settings: ['设置', 'shaftSettings'],
     manual: ['作业手册', 'shaftManual'],
     crew: ['矿工名册', 'shaftCrew'],
+    deck: ['卡牌袋', 'shaftDeck'],
   };
   for (const [name, [, panel]] of Object.entries(panels)) document.getElementById(panel).hidden = name !== id;
   const lobby = document.getElementById('onlineLobby');
@@ -3267,6 +3276,7 @@ function openSheet(id) {
   sheet.showModal();
   sheet.onclose = () => {
     if (sheet.open) return;
+    releaseDeckBagPause();
     const room = document.getElementById('onlineRoom');
     room.before(lobby);
     room.after(status);
@@ -3275,6 +3285,7 @@ function openSheet(id) {
   if (id === 'settings') MinerGameUI.renderSettings(true);
   else {
     if (id === 'crew') renderRosterDOM();
+    if (id === 'deck') renderDeckBag();
     sheetTitle.focus({ preventScroll: true });
   }
 }
@@ -4621,6 +4632,143 @@ function updateHUD() {
   renderBuildHUD();
   if (!isTraining()) renderTeamSupplies();
   if (document.getElementById('shaftSheet').open && !document.getElementById('shaftCrew').hidden) renderRosterDOM();
+  if (document.getElementById('shaftSheet').open && !document.getElementById('shaftDeck').hidden) renderDeckBag();
+}
+
+// ---------- 卡牌袋：一局里随时看自己有哪些牌 ----------
+// 入口：路线图顶栏「牌组」、战斗里牌组读数（手机上是「牌组」按钮）、暂停菜单、选奖励和商店里的「牌组」、键盘 C。
+// 单人和同屏多人打开时整局暂停，关掉自动继续；联机不能停，标题下写明。
+const deckBag = { slot: null, pile: 'all', held: false };
+const DECK_BAG_PILES = [['all', '牌组'], ['draw', '抽牌堆'], ['hand', '手牌'], ['discard', '弃牌堆'], ['exhaust', '消耗']];
+const DECK_BAG_TYPE_ORDER = { attack: 0, skill: 1, power: 2, curse: 3 };
+
+function deckBagMiners() {
+  return online ? [slots[online.slot]?.player].filter(Boolean) : getOccupiedPlayers();
+}
+
+function deckBagGroups(cards) {
+  const groups = new Map();
+  for (const entry of cards) {
+    if (!entry || !CARDS[entry.id]) continue;
+    const key = `${entry.id}:${entry.up ? 1 : 0}`;
+    const group = groups.get(key);
+    if (group) group.count++;
+    else groups.set(key, { key, id: entry.id, up: Boolean(entry.up), count: 1, card: cardData(entry.id, entry.up), name: deckCardName(entry) });
+  }
+  return [...groups.values()].sort((a, b) => (DECK_BAG_TYPE_ORDER[a.card.type] ?? 9) - (DECK_BAG_TYPE_ORDER[b.card.type] ?? 9) ||
+    a.card.cost - b.card.cost || a.name.localeCompare(b.name, 'zh'));
+}
+
+function deckBagDefaultSlot() {
+  const miners = deckBagMiners();
+  if (online) return online.slot;
+  const seat = Number(document.activeElement?.closest?.('[data-deck-seat]')?.dataset.deckSeat);
+  const wanted = [
+    ['report', 'won'].includes(chapter.phase) && chapter.personalRewards?.[chapter.rewardRecipient] ? chapter.rewardRecipient : null,
+    chapter.phase === 'room' && chapter.current?.type === 'shop' ? chapter.shopRecipient : null,
+    Number.isInteger(seat) ? seat : null,
+    deckBag.slot,
+  ];
+  return wanted.find(slot => slot != null && miners.some(p => p.slot === slot)) ?? miners[0]?.slot ?? 0;
+}
+
+function canOpenDeckBag() {
+  return !showingTitle && ['map', 'room', 'report', 'won', 'lost', 'combat'].includes(chapter.phase) && deckBagMiners().length > 0 &&
+    !(chapter.phase === 'combat' && (ridingLift() || mineTransitions?.covering()));
+}
+
+function openDeckBag(slot = deckBagDefaultSlot()) {
+  if (!canOpenDeckBag()) return;
+  const sheet = document.getElementById('shaftSheet');
+  if (sheet.open && !document.getElementById('shaftDeck').hidden) return;
+  deckBag.slot = slot;
+  deckBag.pile = 'all';
+  if (chapter.phase === 'combat' && !online && !gamePaused) {
+    // 和暂停一样把手上的键松掉，但不弹暂停菜单；关掉卡牌袋就接着打。
+    gamePaused = true;
+    deckBag.held = true;
+    cancelLocalKeys();
+  }
+  openSheet('deck');
+}
+
+function releaseDeckBagPause() {
+  if (!deckBag.held) return;
+  deckBag.held = false;
+  gamePaused = false;
+  lastTick = performance.now();
+  if (chapter.phase === 'combat') canvas.focus({ preventScroll: true });
+}
+
+function deckBagKey(e) {
+  if (e.code !== 'KeyC' || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return false;
+  if (e.target instanceof Element && e.target.closest('input, textarea, select')) return false;
+  const sheet = document.getElementById('shaftSheet');
+  if (sheet.open) {
+    if (document.getElementById('shaftDeck').hidden) return false;
+    sheet.close();
+    return true;
+  }
+  if (!canOpenDeckBag() || !document.getElementById('overlay').hidden || document.querySelector('.ui5-confirm')) return false;
+  openDeckBag();
+  return true;
+}
+
+function renderDeckBag() {
+  const container = document.getElementById('deckBag');
+  const miners = deckBagMiners();
+  const p = miners.find(m => m.slot === deckBag.slot) ?? miners[0];
+  if (!p) {
+    container.replaceChildren();
+    return;
+  }
+  deckBag.slot = p.slot;
+  const s = p.deckState?.inCombat ? p.deckState : null;
+  const piles = { all: p.deck, ...(s ? { draw: s.draw, hand: s.hand.filter(Boolean), discard: s.discard, exhaust: s.exhaust } : {}) };
+  if (!piles[deckBag.pile]) deckBag.pile = 'all';
+  const cards = piles[deckBag.pile];
+  const groups = deckBagGroups(cards);
+  const key = JSON.stringify([p.slot, deckBag.pile, miners.map(m => m.slot), Object.entries(piles).map(([k, v]) => [k, v.map(c => c && `${c.id}${c.up ? '+' : ''}`)]),
+    Boolean(online), Boolean(s?.shuffleT > 0)]);
+  if (container.ui5Key === key) return;
+  const focus = document.activeElement && container.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+  container.ui5Key = key;
+  const counts = {};
+  for (const g of deckBagGroups(p.deck)) counts[g.card.type] = (counts[g.card.type] ?? 0) + g.count;
+  const summary = Object.entries(CARD_TYPES).filter(([type]) => counts[type]).map(([type, name]) => `${name} ${counts[type]}`).join(' · ');
+  const note = {
+    all: s ? '这一整局带着的牌。打出、弃掉的牌下一间房会回来。' : '这一整局带着的牌。',
+    draw: '还没抽到的牌。按种类和费用排，不是抽牌顺序。',
+    hand: '现在拿在手上的牌。',
+    discard: s?.shuffleT > 0 ? '正在洗回抽牌堆。' : '用过、弃掉的牌。抽牌堆空了会洗回去。',
+    exhaust: '这间房里用掉就不回来的牌，打出的能力牌也在这里。下一间房会回来。',
+  }[deckBag.pile];
+  container.innerHTML = `
+    ${miners.length > 1 ? `<div class="deck-bag-who" role="group" aria-label="看谁的牌">${miners.map(m =>
+      `<button type="button" class="ui5-btn" data-bag-slot="${m.slot}" aria-pressed="${m.slot === p.slot}" style="--miner-accent:${m.color}">${m.id} ${m.role}</button>`).join('')}</div>` : ''}
+    <p class="deck-bag-head"><b style="color:${p.color}">${p.id} ${p.role}</b> · 牌组 ${p.deck.length} 张${summary ? ` · ${summary}` : ''}${s ? ` · 矿能 ${s.energy}` : ''}</p>
+    ${online && chapter.phase === 'combat' ? '<p class="deck-bag-warn">联机不会暂停，看牌时矿场还在打。</p>' : ''}
+    <div class="deck-bag-tabs" role="group" aria-label="牌堆">${DECK_BAG_PILES.filter(([id]) => piles[id]).map(([id, name]) =>
+      `<button type="button" class="ui5-btn" data-bag-pile="${id}" aria-pressed="${id === deckBag.pile}">${name} ${piles[id].length}</button>`).join('')}</div>
+    <p class="deck-bag-note">${note}</p>
+    ${groups.length ? `<ul class="deck-bag-grid">${groups.map(g => `
+      <li class="deck-bag-card" data-type="${g.card.type}" data-rarity="${g.card.rarity}">
+        <span class="deck-bag-cost" aria-label="${g.card.cost} 矿能">${g.card.cost}</span>
+        <span class="deck-bag-name">${g.name}</span>${g.count > 1 ? `<span class="deck-bag-count">×${g.count}</span>` : ''}
+        <span class="deck-bag-tag">${CARD_TYPES[g.card.type] ?? ''} · ${CARD_RARITIES[g.card.rarity] ?? ''}${g.card.exhaust ? ' · 消耗' : ''}</span>
+        <span class="deck-bag-text">${MinerUIv5.highlight(g.card.text)}</span>
+      </li>`).join('')}</ul>` : '<p class="deck-bag-empty">这一堆现在是空的。</p>'}`;
+  container.querySelectorAll('[data-bag-slot]').forEach(button => button.onclick = () => {
+    deckBag.slot = Number(button.dataset.bagSlot);
+    deckBag.pile = 'all';
+    renderDeckBag();
+  });
+  container.querySelectorAll('[data-bag-pile]').forEach(button => button.onclick = () => {
+    deckBag.pile = button.dataset.bagPile;
+    renderDeckBag();
+  });
+  const again = focus?.bagPile != null ? `[data-bag-pile="${focus.bagPile}"]` : focus?.bagSlot != null ? `[data-bag-slot="${focus.bagSlot}"]` : null;
+  if (again) container.querySelector(again)?.focus({ preventScroll: true });
 }
 
 function renderRosterDOM() {
@@ -4679,6 +4827,7 @@ function renderRosterDOM() {
           const name = gearName(id) + (copies > 1 ? ` ×${copies}` : '');
           return fighting && p.rack.banished.includes(id) ? `<span class="banished-gear">${name}（本房间已掷）</span>` : name;
         }).join('、')}</div>` : ''}
+        <div>牌组 ${p.deck.length} 张：${deckBagGroups(p.deck).map(g => g.name + (g.count > 1 ? ` ×${g.count}` : '')).join('、') || '空'}</div>
         ${fighting && p.rack.banishedCards.length ? `<div class="banished-gear">本房间已掷：${p.rack.banishedCards.map(deckCardName).join('、')}</div>` : ''}
         ${Object.keys(p.resonance).length ? `<div class="build-families">${resonanceBadges(p)}</div>` : ''}
         ${families.length ? `<div class="build-families">${families.map(([id, count]) =>

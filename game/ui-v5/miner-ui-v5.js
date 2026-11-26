@@ -632,6 +632,7 @@
       <button type="button" class="ui5-helpbtn s" aria-controls="rewardHelp" aria-expanded="false">
         <img src="${ART}/ui/small-lantern.png" alt="">说明 <span class="ui5-key s">H</span>
       </button>
+      ${handlers && handlers.onDeck ? '<button type="button" class="ui5-helpbtn ui5-deckbtn s" aria-haspopup="dialog">牌组 <span class="ui5-key s">C</span></button>' : ''}
       ${(data.canSkip ?? !items) ? '<button id="skipReward" type="button" class="ui5-tag ui5-skip-btn"></button>' : ''}
       ${data.receipt ? `<div class="ui5-receipt s" role="status">${data.receipt}</div>` : ''}
       <div class="ui5-hintbar s">${keys(data.subText || '[1][2][3] 选牌　[←][→] 切换　[Enter] 确认')}</div>`;
@@ -739,6 +740,8 @@
       helpButton.setAttribute('aria-expanded', String(!help.hidden));
     }
     helpButton.onclick = toggleHelp;
+    const deckButton = stage.querySelector('.ui5-deckbtn');
+    if (deckButton) deckButton.onclick = () => { if (!busy) handlers.onDeck(); };
     const skip = stage.querySelector('#skipReward');
     function skipCards() {
       if (busy || !skip) return;
@@ -1217,6 +1220,7 @@
       <div class="ui5-shop-remove"><div class="s">送去碎牌机</div><div class="slot"></div><div class="s dim hint"></div></div>
       <div class="ui5-paper ui5-shop-notice s"></div>
       ${data.debt ? '<button type="button" class="ui5-btn ui5-shop-repay"></button>' : ''}
+      ${handlers.onDeck ? '<button type="button" class="ui5-btn abs ui5-shop-deck" aria-haspopup="dialog">牌组 <span class="ui5-key s kbd-only">C</span></button>' : ''}
       <button type="button" class="ui5-btn abs ui5-shop-leave">离开柜台</button>
       <div class="ui5-hintbar s">${keys('[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
     addRoomRecipients(stage, data, handlers);
@@ -1305,6 +1309,8 @@
       repay.textContent = data.repay ? `还 ${data.repay} 金 · 债 ${data.debt}` : `欠债 ${data.debt}`;
       repay.onclick = handlers.onRepay;
     }
+    const deckButton = stage.querySelector('.ui5-shop-deck');
+    if (deckButton) deckButton.onclick = handlers.onDeck;
     const leave = stage.querySelector('.ui5-shop-leave');
     leave.disabled = data.leaveDisabled;
     leave.textContent = data.leaveDisabled ? '等待房主' : '离开柜台';
@@ -1482,6 +1488,7 @@
           <div class="ui5-pause-body">
             <div class="ui5-pause-left">
               <button id="pauseResume" type="button" class="ui5-btn resume">继续</button>
+              <button type="button" class="ui5-btn deck">牌组 <span class="ui5-key s kbd-only">C</span></button>
               <button type="button" class="ui5-btn settings">设置</button>
               <button id="pauseQuit" type="button" class="ui5-btn harbor">回井口</button>
               <div class="s dim sub"></div>
@@ -1492,6 +1499,7 @@
       </div>`;
       container.querySelector('.resume').onclick = () => handlers.onResume && handlers.onResume();
       container.querySelector('.settings').onclick = () => handlers.onSettings && handlers.onSettings();
+      container.querySelector('.deck').onclick = () => handlers.onDeck && handlers.onDeck();
       container.querySelector('.harbor').onclick = () => handlers.onReturnHarbor && handlers.onReturnHarbor();
     }
     stage.querySelector('#pauseTitle').textContent = data.title;

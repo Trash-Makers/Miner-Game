@@ -171,6 +171,7 @@
     }, {
       onPick: choose,
       onSkip: () => choose('skip'),
+      onDeck: () => window.openDeckBag?.(p.slot),
       onRecipientChange(slot) {
         chapter.rewardRecipient = slot;
         renderReward(getPendingReward());
@@ -271,6 +272,7 @@
       leaveDisabled: !isLeader(),
     }, {
       onBuyItem: buy, onRemoveConfirm: buy, onRepay: () => buy('repay-debt'), onLeave: () => action('leave-shop', roomAction),
+      onDeck: () => window.openDeckBag?.(p.slot),
       onRecipientChange(slot) { chapter.shopRecipient = slot; renderChapter(false); },
     });
   }

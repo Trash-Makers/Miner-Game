@@ -1358,6 +1358,7 @@ function renderBuildHUD() {
         ${key}<b>${card.name}</b><span class="slot-cost">${cost} 矿能</span><span class="ui5-card-info" aria-hidden="true">${card.text}</span></button>`;
     }).join('');
     const status = s.shuffleT > 0 ? '洗牌中' : `抽 ${s.draw.length} · 弃 ${s.discard.length} · 耗 ${s.exhaust.length}`;
+    const shortStatus = s.shuffleT > 0 ? '洗牌中' : `抽${s.draw.length} 弃${s.discard.length} 耗${s.exhaust.length}`;
     const loads = s.loads.length ? ` · 装填 ${s.loads.length}` : '';
     const keys = localCrew ? `${BUILD_KEY_LABELS[p.slot]} 短打 / 长按轮转` : 'Q 首牌';
     const rack = rackVisible ? p.rack.slots.map((id, index) => {
@@ -1377,7 +1378,7 @@ function renderBuildHUD() {
         aria-pressed="${rolling}" ${canActWithCards(p) ? '' : 'disabled'}>${rolling ? '取消重掷' : `重掷 ${toggleLabel} · ${rollCost}`}</button>` : '';
     return `<div class="deck-console${rolling ? ' is-rolling' : ''}" data-deck-seat="${p.slot}" style="--miner-accent:${p.color}" aria-label="${p.id} ${rackVisible ? '主动牌与装备架' : '手牌'}">
       <div class="deck-readout"><strong>${p.id} · 矿能 ${energy}</strong><span class="deck-lamps" aria-hidden="true">${lamps}</span>
-        <span data-deck-status>${status}${loads}</span>
+        <button type="button" class="deck-bag-open" data-deck-bag="${p.slot}" aria-label="打开卡牌袋（C）· ${status}${loads}" title="卡牌袋 · C"><span class="deck-bag-label">牌组</span><span data-deck-status>${shortStatus}${s.loads.length ? ` 装${s.loads.length}` : ''}</span></button>
         ${rackVisible ? `${control}${p.rack.debt ? `<b class="gear-debt">债 ${p.rack.debt}</b>` : ''}${resonanceBadges(p)}` : `<span>${keys}</span>`}</div>
       <div class="deck-slots"><div class="deck-hand" style="--hand-size:${handSize}" aria-label="主动格">${cards}</div>
         ${rack ? `<div class="deck-hand deck-rack" style="--hand-size:${p.rack.slots.length}" aria-label="被动装备架">${rack}</div>` : ''}</div>
@@ -1471,6 +1472,8 @@ function clickBuildHUD(event) {
     suppressRollClick = false;
     return;
   }
+  const bag = event.target.closest('[data-deck-bag]');
+  if (bag) return openDeckBag(Number(bag.dataset.deckBag));
   const toggle = event.target.closest('[data-roll-toggle]');
   if (toggle) return toggleRollMode(Number(toggle.dataset.rollToggle));
   const control = event.target.closest('[data-hand-index], [data-rack-index]');
