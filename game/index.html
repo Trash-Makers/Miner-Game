@@ -852,6 +852,9 @@ const ORE_RARITIES = [
   { id: 'crystal', name: '雷晶', color: '#4fa8d9', value: 52, dmgMult: 1.35, weight: 0.16, mark: '⚡' },
   { id: 'abyss', name: '深渊秘金', color: '#a374d4', value: 80, dmgMult: 1.65, weight: 0.10, mark: '秘' },
 ];
+// Ore sells for half its listed rarity price. Measured with tools/gold-income-sim.mjs: a miner used to
+// bank ~480 gold a chapter (two players, chapter 1), enough to buy out a whole shop; now ~330.
+const ORE_GOLD_SCALE = 0.5;
 const SLAG = {
   size: { id: 'slag', radius: 12, damage: 24, reelMult: 1.30 },
   rarity: { id: 'slag', dmgMult: 1, mark: '渣' },
@@ -890,7 +893,7 @@ function makeOreType(size, rarity) {
     rarity,
     name: `${size.name}·${rarity.name}`,
     color: rarity.color,
-    value: stageGold(rarity.id === 'tnt' && size.id === 'small' ? 24 : Math.round(rarity.value * size.valueMult)),
+    value: stageGold(Math.round((rarity.id === 'tnt' && size.id === 'small' ? 24 : rarity.value * size.valueMult) * ORE_GOLD_SCALE)),
   };
 }
 
@@ -1033,7 +1036,8 @@ function growthRules(mode) {
     case 'hunt':
       return { total: miners * 2 + 1 };
     case 'timed':
-      return { valueQuota: stageGold(100 * miners), total: miners, oreRefillTime: 0, extractAt: null };
+      // The haul target follows the ore price, so a timed room asks for the same number of ores as before.
+      return { valueQuota: stageGold(Math.round(100 * miners * ORE_GOLD_SCALE)), total: miners, oreRefillTime: 0, extractAt: null };
   }
 }
 
@@ -2239,7 +2243,7 @@ function spawnGrowthFinds(random) {
   const firstBranchGrowth = chapter.current?.branch && !chapter.route.some(node =>
     node.branch && node.type === 'growth' && nodeWasCleared(node.id));
   if (firstBranchGrowth || random() < diamondChance) {
-    spawnFind({ ...DIAMOND, value: stageGold(110) }, 355, 300);
+    spawnFind({ ...DIAMOND, value: stageGold(Math.round(110 * ORE_GOLD_SCALE)) }, 355, 300);
   }
   spawnBag(300, 255);
   if (pits.length >= 3 && random() < 0.1 + luck) spawnBag(345, 285);
@@ -2264,7 +2268,7 @@ function openMysteryBag(p, bag) {
     message = '稳焰灯芯 · 本关受击耗油减 25%';
   } else if (roll < 0.85) {
     const jackpot = roll >= 0.81;
-    const gold = stageGold(jackpot ? 75 + Math.floor(Math.random() * 31) : 30 + Math.floor(Math.random() * 21));
+    const gold = stageGold(jackpot ? 45 + Math.floor(Math.random() * 19) : 18 + Math.floor(Math.random() * 13));
     p.gold += gold;
     encounter.bagGold += gold;
     encounter.minerStats[p.slot].bagGold += gold;
@@ -2272,7 +2276,7 @@ function openMysteryBag(p, bag) {
   } else if (roll < 0.95) {
     // Keep the credit for the ore still in hand available for a throw or block.
     const available = availableGold(p);
-    const gold = Math.min(available, stageGold(20 + Math.floor(Math.random() * 16)));
+    const gold = Math.min(available, stageGold(12 + Math.floor(Math.random() * 10)));
     p.gold -= gold;
     encounter.bagGold -= gold;
     encounter.minerStats[p.slot].bagGold -= gold;

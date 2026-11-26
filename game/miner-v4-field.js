@@ -7,7 +7,7 @@ function fieldType(id) {
     critterId: id, fieldKind: def.kind, name: def.name, color: '#ab9b99',
     rarity: { id: def.kind }, grabScale: 1,
     size: { id: def.kind, radius: def.r, damage: def.dmg, reelMult: 1 / def.reelMult },
-    value: def.value + (def.carries === 'diamond' ? stageGold(110) : 0),
+    value: def.value + (def.carries === 'diamond' ? stageGold(Math.round(110 * ORE_GOLD_SCALE)) : 0),
   };
 }
 

@@ -336,7 +336,7 @@ function openWorldChest(p, outcome, x, y) {
       chapter.supplies[item.id] = (chapter.supplies[item.id] ?? 0) + 1;
       if (p) showBuildEffect(p, '宝箱 · ' + item.name);
     } else if (p) {
-      addBuildGold(p, stageGold(60));
+      addBuildGold(p, stageGold(35));
       showBuildEffect(p, '宝箱 · 金币');
     }
   }
