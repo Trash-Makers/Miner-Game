@@ -110,7 +110,7 @@
 
 .mine-lift-readout span {
   color: #efb77e;
-  font: 12px ui-monospace, monospace;
+  font: var(--hud-fs-s, 12px)/1 "DeepClaw Pixel", monospace;
 }
 
 #mineLampFade {

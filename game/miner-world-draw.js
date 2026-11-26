@@ -60,9 +60,11 @@ function worldPixelBox(entry, x, y, r) {
   const [w, h] = entry.rect.slice(2), [ax, ay] = entry.anchor;
   return [x - ax * 2, y - ay * 2, x + (w - ax) * 2, y + (h - ay) * 2];
 }
-// 机关名、洞口提示的两个候选位置：图的正下方，放不下就正上方。
+// 机关名、洞口提示的候选位置：图的正下方，放不下就正上方，再不行放右边、左边。
 function worldTagSpots(x, box) {
-  return [{ x, y: box[3] + 2 }, { x, y: box[1] - 2, baseline: 'bottom' }];
+  const mid = (box[1] + box[3]) / 2;
+  return [{ x, y: box[3] + 2 }, { x, y: box[1] - 2, baseline: 'bottom' },
+    { x: box[2] + 3, y: mid, align: 'left', baseline: 'middle' }, { x: box[0] - 3, y: mid, align: 'right', baseline: 'middle' }];
 }
 function worldMark(x, y, text, color) {
   ctx.fillStyle = color;
@@ -138,7 +140,8 @@ function drawWorldMouth(room, m) {
     worldTag('出怪预警', '#ffc981', spots, 3);
   } else if (plugged) {
     if (!mouths) worldMark(m.x, m.y + 4, '堵', '#efcf9e');
-    worldTag(Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e', worldTagSpots(m.x, box).reverse(), 2);
+    const [below, above, ...sides] = worldTagSpots(m.x, box);
+    worldTag(Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e', [above, below, ...sides], 2);
   } else if (sealed && !mouths) {
     worldMark(m.x, m.y + 4, '封', '#ba9e76');
   }

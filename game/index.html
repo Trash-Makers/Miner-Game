@@ -599,16 +599,25 @@ if (ctx) {
 }
 // 挂在物体旁边的字（机关名、怪物盯着哪位矿工、洞口预警）：手机上字比物体大得多，
 // 所以按真实字宽摆到图的外面。每个字给几个候选位置，依次试：跟已经画上的字、
-// 登记过的图（机关、洞口）重叠就试下一个，都放不下就不画这条字。重要的字先摆。
-const fieldKeepOut = []; // 世界坐标 [x0, y0, x1, y1]，每帧 draw() 开头清空
-function fieldKeep(x0, y0, x1, y1) { if (ctx) fieldKeepOut.push([x0, y0, x1, y1]); }
+// 登记过的图（机关、洞口、矿石、岩石、怪物）重叠就试下一个。重要的字先摆。
+// 会走动的东西（怪物、小动物）登记成 soft：所有位置都被挡住时，允许字暂时压在它们身上，
+// 不然怪一路过字就消失；不动的东西压不得，都放不下就不画这条字。
+// owner：挂在这个东西身上的字不躲它自己（怪物的「P1」本来就贴着怪摆）。
+const fieldKeepOut = []; // 世界坐标 [x0, y0, x1, y1, soft, owner]，每帧 draw() 开头清空
+function fieldKeep(x0, y0, x1, y1, soft = false, owner = null) { if (ctx) fieldKeepOut.push([x0, y0, x1, y1, soft, owner]); }
+// v2 小图（按锚点、2 倍放大）在矿场里占的框；mirror 时左右翻。
+function pixelEntryBox(entry, x, y, mirror = false) {
+  const [w, h] = entry.rect.slice(2), [ax, ay] = entry.anchor;
+  const left = mirror ? (w - ax) * 2 : ax * 2, right = mirror ? ax * 2 : (w - ax) * 2;
+  return [x - left, y - ay * 2, x + right, y + (h - ay) * 2];
+}
 // spots: [{ x, y, align = 'center', baseline = 'top' }, ...]
-function fieldTag(text, color, spots, prio = 1) {
+function fieldTag(text, color, spots, prio = 1, owner = null) {
   if (!ctx || !spots.length) return;
   const first = spots[0];
   pendingCanvasText.push({
     text: String(text), x: first.x, y: first.y, m: ctx.getTransform(), font: CANVAS_FONT, fill: color,
-    align: first.align ?? 'center', baseline: first.baseline ?? 'top', alpha: ctx.globalAlpha, tag: { spots, prio },
+    align: first.align ?? 'center', baseline: first.baseline ?? 'top', alpha: ctx.globalAlpha, tag: { spots, prio, owner },
   });
 }
 // 各基线下字形顶边在基线上方多少（按字号算）
@@ -646,7 +655,7 @@ function placeFieldTags(out) {
   const tags = pendingCanvasText.filter(t => t.tag);
   if (!tags.length) return;
   const { sx, sy } = canvasView;
-  const keep = fieldKeepOut.map(([x0, y0, x1, y1]) => [x0 * sx, y0 * sy, x1 * sx, y1 * sy]);
+  const keep = fieldKeepOut.map(([x0, y0, x1, y1, soft, owner]) => [x0 * sx, y0 * sy, x1 * sx, y1 * sy, soft, owner]);
   const placed = [];
   for (const t of pendingCanvasText) {
     if (t.tag) continue;
@@ -656,14 +665,20 @@ function placeFieldTags(out) {
   tags.sort((p, q) => q.tag.prio - p.tag.prio);
   for (const t of tags) {
     t.skip = true;
-    for (const spot of t.tag.spots) {
-      Object.assign(t, { x: spot.x, y: spot.y, align: spot.align ?? 'center', baseline: spot.baseline ?? 'top' });
-      const box = canvasTextBox(t, out);
-      if (!box) { t.skip = false; break; }
-      if (placed.some(r => boxesOverlap(r, box.rect)) || keep.some(r => boxesOverlap(r, box.rect))) continue;
-      placed.push(box.rect);
-      t.skip = false;
-      break;
+    // 第一轮连会动的也避开；都不行，第二轮只避开字和不动的图。
+    const own = t.tag.owner, mine = r => own != null && r[5] === own;
+    const all = keep.filter(r => !mine(r)), still = all.filter(r => !r[4]);
+    for (const blocks of [all, still]) {
+      for (const spot of t.tag.spots) {
+        Object.assign(t, { x: spot.x, y: spot.y, align: spot.align ?? 'center', baseline: spot.baseline ?? 'top' });
+        const box = canvasTextBox(t, out);
+        if (!box) { t.skip = false; break; }
+        if (placed.some(r => boxesOverlap(r, box.rect)) || blocks.some(r => boxesOverlap(r, box.rect))) continue;
+        placed.push(box.rect);
+        t.skip = false;
+        break;
+      }
+      if (!t.skip) break;
     }
   }
 }
@@ -4232,8 +4247,10 @@ function draw(now) {
       // 像素美术 v2：按半径现场生成一块不转动的像素岩石（形状随 angle 变化），2 倍整数放大。
       const img = pixelRock(rock.r, rock.angle);
       ctx.drawImage(img, Math.round(rock.x) - img.width, Math.round(rock.y) - img.height, img.width * 2, img.height * 2);
+      fieldKeep(rock.x - img.width, rock.y - img.height, rock.x + img.width, rock.y + img.height);
       continue;
     }
+    fieldKeep(rock.x - rock.r, rock.y - rock.r, rock.x + rock.r, rock.y + rock.r);
     ctx.save();
     ctx.translate(Math.round(rock.x), Math.round(rock.y));
     ctx.rotate(rock.angle);
@@ -4247,15 +4264,21 @@ function draw(now) {
   const carriedSet = carriedOres();
   for (const o of ores) {
     if (!o.alive && !carriedSet.has(o)) continue;
+    const free = !carriedSet.has(o);
     if (o.pedestal) {
       drawPedestal(o, now);
+      if (free) fieldKeep(o.x - 25, o.y - 15, o.x + 25, o.y + 35);
       continue;
     }
     if (o.type.critterId) {
-      if (!o.wild?.burrowed) drawFieldSprite(o.type.critterId, o.x, o.y, o.r, false, o.wild?.dir);
+      if (o.wild?.burrowed) continue;
+      drawFieldSprite(o.type.critterId, o.x, o.y, o.r, false, o.wild?.dir);
+      const art = battleArt?.manifest.critters?.[o.type.critterId]?.normal;
+      if (free) fieldKeep(...(art ? pixelEntryBox(art, o.x, o.y, o.wild?.dir < 0) : [o.x - o.r, o.y - o.r, o.x + o.r, o.y + o.r]), !!o.wild);
       continue;
     }
     drawPixelOre(o.type, o.x, o.y, o.r);
+    if (free) fieldKeep(o.x - o.r - 2, o.y - o.r - 2, o.x + o.r + 2, o.y + o.r + 2);
     if (o.type.worldBurn) worldCircle(o.x, o.y, o.r + 4, null, '#e68a4e', 1);
     if (o.type.rarity.id === 'diamond') {
       ctx.fillStyle = `rgba(230, 253, 255, ${0.56 + 0.40 * Math.sin(now / 180 + o.x)})`;
@@ -4293,11 +4316,15 @@ function draw(now) {
     const ownArt = battleArt && monsterPixelArt(m);
     if (ownArt) {
       const frame = m.hitFlash > 3 ? 'hit' : m.state === 'windup' ? 'windup' : 'idle';
-      battleArt.pixel(ctx, ownArt[frame], 0, monsterBob(m), { mirror: monsterFacesLeft(m) });
+      const bob = monsterBob(m), mirror = monsterFacesLeft(m);
+      battleArt.pixel(ctx, ownArt[frame], 0, bob, { mirror });
+      const [x0, y0, x1, y1] = pixelEntryBox(ownArt[frame], m.x, m.y + bob, mirror);
+      fieldKeep(x0, Math.min(y0, m.y - m.r - 12), x1, y1, true, m);
     } else if (battleArt) {
       const group = World.MONSTERS[m.worldKind]?.art.base ?? (m.rank === 'normal' ? m.kind : m.rank);
       const frame = m.hitFlash > 3 ? 'hit' : m.state === 'windup' ? 'windup' : 'idle';
       battleArt.sprite(ctx, battleArt.manifest.guards[group][frame], -m.r, -m.r, m.r * 2, m.r * 2);
+      fieldKeep(m.x - m.r, m.y - m.r - 12, m.x + m.r, m.y + m.r, true, m);
     } else {
       const sprite = pixelSprite(GUARD_PIXELS, [color, '#ddaa87', '#ffd179']);
       ctx.drawImage(sprite, -m.r, -m.r, m.r * 2, m.r * 2);
@@ -4346,10 +4373,10 @@ function draw(now) {
         fieldTag(tgtSlot.id, tgtSlot.color, [
           { x: m.x + 2, y: below, align: 'left' },
           { x: m.x + m.r + 3, y: m.y, align: 'left', baseline: 'middle' },
-        ], 2);
+        ], 2, m);
       } else {
         const rank = m.rank === 'boss' ? '矿脉守卫 ' : m.rank === 'elite' ? '精英 ' : '';
-        fieldTag(`${rank}→${tgtSlot.id}`, tgtSlot.color, [{ x: m.x, y: below }], 2);
+        fieldTag(`${rank}→${tgtSlot.id}`, tgtSlot.color, [{ x: m.x, y: below }], 2, m);
       }
     }
   }
