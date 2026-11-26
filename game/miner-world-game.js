@@ -798,12 +798,7 @@ function worldPlayerHit(p, amount, m, attack, web) {
   if (canBlock && shieldOil(p) <= 0 && p.holding) {
     encounter.minerStats[p.slot].blocks++;
     playSound('shieldBlock', p);
-    const second = p.holding.second;
-    if (second) {
-      p.gold -= p.holding.creditedValue;
-      p.contribution -= p.holding.creditedValue;
-      p.holding = second;
-    } else consumeHeldOre(p);
+    blockWithHeldOre(p);
     worldText(p.x, p.y, '矿石挡弹！', '#80e5ff');
     return;
   }

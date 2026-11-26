@@ -412,7 +412,7 @@
         const notice = {
           mine: `拉回 ${rules.quota} 块矿石。金圈标记高级矿，猎脉可以先挑小矿。`,
           hunt: '击退从固定出怪口来袭的守卫。灰渣值 0 金，会持续补充。',
-          timed: `${TIMED_GROWTH_SECONDS[chapter.stage] + chapter.nextTimeBonus} 秒内带回 ${rules.valueQuota} 金。钩回灰渣能把手里的矿金存下，再用灰渣打怪。达标后可立即收工。`,
+          timed: `${TIMED_GROWTH_SECONDS[chapter.stage] + chapter.nextTimeBonus} 秒内带回 ${rules.valueQuota} 金。矿袋能存 3 块矿（灰渣最多 2 块），扔出时先扔最后拉回的那块，所以先钩彩矿再钩灰渣，就能留着矿金用灰渣打怪。达标后可立即收工。`,
         }[growthMode];
         const id = 'growth-' + growthMode;
         roomSign(panel, nodeName(chapter.current), notice,

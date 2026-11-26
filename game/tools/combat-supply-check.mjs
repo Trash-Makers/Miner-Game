@@ -74,8 +74,9 @@ const game = new Script([
       aimAt(p, slag()[0]);
       dock(p);
       assert.equal(p.holding?.size.id, 'slag');
+      assert.equal(p.oreBag.length, 2, 'Slag goes into the bag beside the colored ore');
       flingOrThrow(p);
-      assert.equal(p.holding, null);
+      assert.ok(p.holding && p.holding.value > 0, 'The colored ore stays in the bag after the slag is thrown');
       assert.equal(timedGrowthGold(), banked, 'Throwing slag must keep the colored ore gold');
       assert.ok(thrownOres.some(o => o.type.size.id === 'slag'));
 
@@ -104,11 +105,41 @@ const game = new Script([
       }
     }
 
+    function oreBagRules() {
+      initGame(1, false, 42);
+      const p = slots[0].player;
+      startRun();
+      while (ridingLift()) ticks(1);
+      const t = (rarity, size = ORE_SIZES[1]) => makeOreType(size, ORE_RARITIES.find(r => r.id === rarity));
+      const bank = type => stashOre(p, bankOre(p, { type, x: p.x, y: p.y + 60 }));
+      clearOreBag(p);
+      const gold0 = p.gold;
+      bank(t('common')); bank(t('tnt')); bank(t('crystal'));
+      assert.equal(p.oreBag.length, ORE_BAG_SIZE);
+      assert.equal(p.holding.rarity.id, 'crystal', 'Newest ore is in hand');
+      const credited = p.gold - gold0;
+      bank(t('abyss'));
+      assert.equal(p.oreBag.length, ORE_BAG_SIZE, 'Bag never grows past its size');
+      assert.deepEqual(p.oreBag.map(o => o.rarity.id), ['tnt', 'crystal', 'abyss'], 'Oldest ore is pushed out');
+      assert.ok(p.gold > gold0 + credited, 'A pushed-out ore keeps its banked credit');
+      bank(SLAG); bank(SLAG); bank(SLAG);
+      assert.equal(p.oreBag.filter(isSlagOre).length, ORE_BAG_SLAG, 'Slag is capped');
+      assert.equal(p.oreBag.length, ORE_BAG_SIZE);
+      const before = p.gold;
+      assert.ok(blockWithHeldOre(p));
+      assert.equal(p.oreBag.length, ORE_BAG_SIZE - 1, 'A block spends one ore');
+      assert.equal(p.gold, before, 'Blocking with slag costs no gold');
+      clearOreBag(p);
+      assert.equal(p.holding, null);
+      assert.equal(blockWithHeldOre(p), false);
+    }
+
     const results = [];
     for (const [name, run] of [
       ...[1, 2, 3, 4].map(count => ['scout tutorial (' + count + ')', () => hookHeavyOre(count)]),
       ['timed ammo and ore value', salvageTimedGold],
       ['timed ore access in crowded room', preserveOreAccess],
+      ['ore bag: 3 slots, slag capped, overflow keeps credit', oreBagRules],
     ]) {
       try {
         run();

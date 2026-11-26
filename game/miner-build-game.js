@@ -112,7 +112,7 @@ function addBuildGold(p, amount) {
 }
 
 function availableGold(p) {
-  return Math.max(0, p.gold - (p.holding?.creditedValue ?? 0) - (p.holding?.second?.creditedValue ?? 0));
+  return Math.max(0, p.gold - heldOreCredit(p));
 }
 
 function addBuildShield(p, amount, share = true) {
@@ -1547,6 +1547,10 @@ function drawFlyingMine(t) {
 }
 
 function drawHeldMines(p, x, y) {
+  // The bag sits behind the hand ore: older ores smaller, stacked to the left.
+  const bag = p.oreBag ?? (p.holding ? [p.holding] : []);
+  const stored = bag.slice(0, -1);
+  stored.forEach((ore, i) => drawPixelOre(ore, x - 13 * (stored.length - i), y + 3, 5));
   if (p.holding) drawPixelOre(p.holding, x, y, 8);
   if (p.holding?.second) drawPixelOre(p.holding.second, x - 12, y + 5, 6);
   if (p.returnedOres.length) {

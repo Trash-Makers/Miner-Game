@@ -500,8 +500,8 @@
       <li><b>共鸣与救援</b> · 同流派被动上架凑够 3 / 5 点触发共鸣，终阶算 2 点。多人时长按救援键，靠近队友传油。</li>
     </ul>
 <div id="tip">
-  <b>抓矿：</b>发射筒带着空钩在下方 180° 自动摆动，对准再出钩。截击等卡牌可暂时让发射筒跟随鼠标或键盘。矿石旁的小箭头指向甩出方向；拉到手里可留作矿值、挡远程弹，或按甩出键丢出并交还该矿的矿值和贡献。两种甩击共用冷却。<br>
-  <span id="slagTip" hidden><b>战斗矿渣：</b>灰色带火星的矿渣值 0 金，会持续补充。先拉回彩色矿，再拉回矿渣换到手上，就能存下矿金，用矿渣打怪或挡弹。<br></span>
+  <b>抓矿：</b>发射筒带着空钩在下方 180° 自动摆动，对准再出钩。截击等卡牌可暂时让发射筒跟随鼠标或键盘。矿石旁的小箭头指向甩出方向；拉回的矿进矿袋，每人能存 3 块（其中矿渣最多 2 块），最新拉回的那块在手上；存着的矿能挡远程弹，按甩出键先丢手上那块，并交还它的矿值和贡献。矿袋满了，最早那块自动入库，矿值不丢。两种甩击共用冷却。<br>
+  <span id="slagTip" hidden><b>战斗矿渣：</b>灰色带火星的矿渣值 0 金，会持续补充。矿渣也进矿袋，最多 2 块。先拉回彩色矿，再拉回矿渣，扔的是手上的矿渣，彩色矿的矿金留着。<br></span>
   <b>矿石：</b>小矿拉得快，大矿更慢也更重。<span style="color:#dfbf78">普通矿</span> · <span style="color:#ff9188">爆裂 TNT（范围爆炸）</span> · <span style="color:#84d5ff">雷晶（弹射两个邻近敌人）</span> · <span style="color:#dfb2ff">深渊秘金（高伤害）</span>。<br>
   <span id="growthTip" hidden><b>稀有资源：</b>钻石小而值钱。问号袋拉到手才会打开，抽到的道具可在两关之间从团队背包使用。<br></span>
   <span id="worldTip" hidden><b>矿坑机关：</b>用钩子拉动机关。弹簧能给飞矿加伤，把大矿甩进出怪口可暂时封住它。<br></span>
@@ -1014,7 +1014,8 @@ const VEIN_STONE = { ...ORE_RARITIES[0], name: '碎金矿', color: '#a58c68', va
 const BATTLE_ORE_SUPPLY = {
   hunt: { saleOresPerPit: 2, extraSaleOres: { 1: 1, 2: 1, 3: 1, 4: 1 }, delay: { 1: 0.45, 2: 0.45, 3: 0.35, 4: 0.28 } },
   elite: { saleOresPerPit: 1, extraSaleOres: { 1: 1, 2: 1, 3: 2, 4: 2 }, delay: { 1: 1.2, 2: 1.6, 3: 2, 4: 2.2 } },
-  boss: { saleOresPerPit: 1, extraSaleOres: { 1: 1, 2: 1, 3: 1, 4: 1 }, delay: { 1: 1.2, 2: 1.6, 3: 2, 4: 2.2 } },
+  // Boss rooms restock slag faster (tools/boss-bag-sim.mjs: ch1 1P kill 22→17 s, oil lost 38→26).
+  boss: { saleOresPerPit: 1, extraSaleOres: { 1: 1, 2: 1, 3: 1, 4: 1 }, delay: { 1: 0.7, 2: 0.9, 3: 1.2, 4: 1.4 } },
 };
 const STARTING_ORES_PER_PIT = 3;
 
@@ -1159,15 +1160,67 @@ function refillTeamOil(amount) {
   for (const p of getAliveOccupiedPlayers()) p.oil = Math.min(p.maxOil, p.oil + amount);
 }
 
+// Ore bag: each miner keeps up to ORE_BAG_SIZE reeled ores as ammo/blockers, at most
+// ORE_BAG_SLAG of them slag. The newest one is "in hand" (p.holding mirrors it). A full bag
+// pushes out its oldest ore; that ore's credit was banked on reel, so nothing is lost.
+const ORE_BAG_SIZE = 3;
+const ORE_BAG_SLAG = 2;
+
+function isSlagOre(type) {
+  return type?.rarity?.id === 'slag';
+}
+
+function syncHolding(p) {
+  p.oreBag ??= [];
+  p.holding = p.oreBag.at(-1) ?? null;
+}
+
+function clearOreBag(p) {
+  p.oreBag = [];
+  p.holding = null;
+}
+
+function stashOre(p, banked) {
+  p.oreBag ??= [];
+  p.oreBag.push(banked);
+  const slag = p.oreBag.filter(isSlagOre);
+  if (isSlagOre(banked) && slag.length > ORE_BAG_SLAG) p.oreBag.splice(p.oreBag.indexOf(slag[0]), 1);
+  while (p.oreBag.length > ORE_BAG_SIZE) p.oreBag.shift();
+  syncHolding(p);
+  return banked;
+}
+
+function dropHeldOre(p) {
+  p.oreBag?.pop();
+  syncHolding(p);
+}
+
+function heldOreCredit(p) {
+  return (p.oreBag ?? []).reduce((sum, ore) => sum + (ore.creditedValue ?? 0) + (ore.second?.creditedValue ?? 0), 0);
+}
+
 function consumeHeldOre(p) {
-  const ore = p.holding;
+  const ore = p.oreBag?.pop() ?? null;
   if (ore) {
     const credited = ore.creditedValue + (ore.second?.creditedValue ?? 0);
     p.gold -= credited;
     p.contribution -= credited;
   }
-  p.holding = null;
+  syncHolding(p);
   return ore;
+}
+
+// A held ore soaks one hit. A double catch spends its top ore first.
+function blockWithHeldOre(p) {
+  const top = p.holding;
+  if (!top) return false;
+  if (top.second) {
+    p.gold -= top.creditedValue;
+    p.contribution -= top.creditedValue;
+    p.oreBag[p.oreBag.length - 1] = top.second;
+    syncHolding(p);
+  } else consumeHeldOre(p);
+  return true;
 }
 
 function chooseCharacter(p, characterId) {
@@ -1229,9 +1282,9 @@ function finishReel(p, ore) {
   const info = s && !field ? Deck.onReel(s, oreBuildInfo(ore.type)) : {};
   if (s && field) Deck.addEnergy(s, field.energy);
   if (info.gold) addBuildGold(p, info.gold);
-  p.holding = bankOre(p, ore, info.oreValue ?? 0);
+  stashOre(p, bankOre(p, ore, info.oreValue ?? 0));
   const events = emitGear(p, 'reel', oreBuildInfo(ore.type));
-  if (field && events.some(event => event.type === 'summon') && helperCap(p) > 0) p.holding = null;
+  if (field && events.some(event => event.type === 'summon') && helperCap(p) > 0) dropHeldOre(p);
   if (info.doubleCatch) {
     const partner = reachableOres(slots[p.slot], ores.filter(candidate => candidate.alive && !candidate.pedestal && !candidate.type.fieldKind &&
       ['small', 'medium'].includes(candidate.type.size.id)))
@@ -1310,6 +1363,7 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
       rescueTarget: null,
       hook: null,
       holding: null,
+      oreBag: [],
       gold: 0,
       downed: false,
       hitFlash: 0,
@@ -1409,7 +1463,7 @@ function resetArena() {
     p.rescueTarget = null;
     p.hook = null;
     p.sweepPhase = 0.5;
-    p.holding = null;
+    clearOreBag(p);
     p.hitFlash = 0;
     p.buildShield = 0;
     p.bagSpeedUntil = 0;
@@ -1663,7 +1717,7 @@ function completeNode(notice) {
   }
   for (const p of players) {
     // Credit for minerals already docked stays in the treasury.
-    p.holding = null;
+    clearOreBag(p);
     p.hook = null;
     p.cardPressedAt = null;
     p.summons = [];
@@ -3516,12 +3570,7 @@ function update(dt) {
         } else if (p.holding) {
           encounter.minerStats[p.slot].blocks++;
           playSound('shieldBlock', p);
-          const second = p.holding.second;
-          if (second) {
-            p.gold -= p.holding.creditedValue;
-            p.contribution -= p.holding.creditedValue;
-            p.holding = second;
-          } else consumeHeldOre(p);
+          blockWithHeldOre(p);
           addEffect({ kind: 'text', x: p.x, y: p.y - 24, text: '矿石挡弹！', color: '#80e5ff', life: 0.45, maxLife: 0.45 });
         } else {
           losePlayerOil(p, proj.damage, true, attacker);
@@ -4588,7 +4637,7 @@ function renderRosterDOM() {
         <div class="slot-skill slot-passive">被动【${p.skillName}】：${p.skillDesc}</div>
         ${fighting && bagBuffs ? `<div>${bagBuffs}</div>` : ''}
         ${p.wagers ? `<div>赌矿封签 ${p.wagers} 次</div>` : ''}
-        <div>手持: ${p.holding ? p.holding.name + (p.holding.second ? `、${p.holding.second.name}` : '') : '空'}${p.returnedOres.length ? ` · 回旋矿 ${p.returnedOres.length}` : ''} · 矿值: ${p.gold} · ${stateText}</div>
+        <div>矿袋 ${(p.oreBag ?? []).length}/${ORE_BAG_SIZE}: ${(p.oreBag ?? []).length ? [...p.oreBag].reverse().map(o => o.name + (o.second ? `+${o.second.name}` : '')).join('、') : '空'}${p.returnedOres.length ? ` · 回旋矿 ${p.returnedOres.length}` : ''} · 矿值: ${p.gold} · ${stateText}</div>
         ${p.equipment.length ? `<div>装备 ${[...new Set(p.equipment)].map(id => {
           const copies = p.equipment.filter(item => item === id).length;
           const name = gearName(id) + (copies > 1 ? ` ×${copies}` : '');
