@@ -597,9 +597,77 @@ if (ctx) {
   const resize = new ResizeObserver(entries => fitCanvasBacking(entries[0]?.devicePixelContentBoxSize?.[0]?.inlineSize));
   try { resize.observe(canvas, { box: 'device-pixel-content-box' }); } catch { resize.observe(canvas); }
 }
-// 把离屏层到目前为止画的东西铺到屏幕，再画这期间记下的字；离屏层清空，后面画的叠在上面。
+// 挂在物体旁边的字（机关名、怪物盯着哪位矿工、洞口预警）：手机上字比物体大得多，
+// 所以按真实字宽摆到图的外面。每个字给几个候选位置，依次试：跟已经画上的字、
+// 登记过的图（机关、洞口）重叠就试下一个，都放不下就不画这条字。重要的字先摆。
+const fieldKeepOut = []; // 世界坐标 [x0, y0, x1, y1]，每帧 draw() 开头清空
+function fieldKeep(x0, y0, x1, y1) { if (ctx) fieldKeepOut.push([x0, y0, x1, y1]); }
+// spots: [{ x, y, align = 'center', baseline = 'top' }, ...]
+function fieldTag(text, color, spots, prio = 1) {
+  if (!ctx || !spots.length) return;
+  const first = spots[0];
+  pendingCanvasText.push({
+    text: String(text), x: first.x, y: first.y, m: ctx.getTransform(), font: CANVAS_FONT, fill: color,
+    align: first.align ?? 'center', baseline: first.baseline ?? 'top', alpha: ctx.globalAlpha, tag: { spots, prio },
+  });
+}
 // 各基线下字形顶边在基线上方多少（按字号算）
 const TEXT_TOP_RATIO = { alphabetic: 0.8, ideographic: 1, bottom: 1, middle: 0.5, top: 0, hanging: 0 };
+// 没有旋转/斜切的字：算出落在屏幕整设备像素上的位置和外框；有旋转的返回 null（照原样画）。
+function canvasTextBox(t, out) {
+  const m = t.m, { sx, sy } = canvasView;
+  const a = m.a * sx, b = m.b * sy, c = m.c * sx, d = m.d * sy, e = m.e * sx, f = m.f * sy;
+  if (b || c || !a || !d) return null;
+  let { x, y } = t;
+  // 原来 12px 字的中线在基线上方 4.5px：字号变了，中线留在原位
+  if (t.baseline === 'alphabetic') y += ((parseFloat(t.font) || 12) - 12) * 0.375;
+  const fontDev = (parseFloat(t.font) || 12) * a;
+  out.font = `${fontDev}px "DeepClaw Pixel", monospace`;
+  out.textAlign = 'left';
+  const maxDev = t.maxWidth == null ? undefined : t.maxWidth * a;
+  const width = Math.min(out.measureText(t.text).width, maxDev ?? Infinity);
+  let dx = a * x + e, dy = d * y + f;
+  if (t.align === 'center') dx -= width / 2;
+  else if (t.align === 'right' || t.align === 'end') dx -= width;
+  const ratio = TEXT_TOP_RATIO[t.baseline] ?? 0.8;
+  // 手机上字画得比世界坐标大：锚点在画面里时，把整行字推回画面内（比如矿工头顶的油量数字不被顶边裁掉）
+  if (dy >= 0 && dy <= out.canvas.height) {
+    const top = dy - fontDev * ratio;
+    if (top < 0) dy -= top;
+    else if (top + fontDev > out.canvas.height) dy -= top + fontDev - out.canvas.height;
+    if (dx < 0) dx = 0;
+    else if (dx + width > out.canvas.width) dx = Math.max(0, out.canvas.width - width);
+  }
+  const top = dy - fontDev * ratio;
+  return { dx, dy, fontDev, maxDev, rect: [dx, top, dx + width, top + fontDev] };
+}
+const boxesOverlap = (p, q) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+function placeFieldTags(out) {
+  const tags = pendingCanvasText.filter(t => t.tag);
+  if (!tags.length) return;
+  const { sx, sy } = canvasView;
+  const keep = fieldKeepOut.map(([x0, y0, x1, y1]) => [x0 * sx, y0 * sy, x1 * sx, y1 * sy]);
+  const placed = [];
+  for (const t of pendingCanvasText) {
+    if (t.tag) continue;
+    const box = canvasTextBox(t, out);
+    if (box) placed.push(box.rect);
+  }
+  tags.sort((p, q) => q.tag.prio - p.tag.prio);
+  for (const t of tags) {
+    t.skip = true;
+    for (const spot of t.tag.spots) {
+      Object.assign(t, { x: spot.x, y: spot.y, align: spot.align ?? 'center', baseline: spot.baseline ?? 'top' });
+      const box = canvasTextBox(t, out);
+      if (!box) { t.skip = false; break; }
+      if (placed.some(r => boxesOverlap(r, box.rect)) || keep.some(r => boxesOverlap(r, box.rect))) continue;
+      placed.push(box.rect);
+      t.skip = false;
+      break;
+    }
+  }
+}
+// 把离屏层到目前为止画的东西铺到屏幕，再画这期间记下的字；离屏层清空，后面画的叠在上面。
 function flushCanvasLayer() {
   const out = screenCtx, { sx, sy } = canvasView;
   out.setTransform(1, 0, 0, 1, 0, 0);
@@ -610,37 +678,23 @@ function flushCanvasLayer() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.restore();
+  placeFieldTags(out);
   for (const t of pendingCanvasText) {
-    const m = t.m;
-    const a = m.a * sx, b = m.b * sy, c = m.c * sx, d = m.d * sy, e = m.e * sx, f = m.f * sy;
-    out.font = t.font; out.fillStyle = t.fill; out.textBaseline = t.baseline; out.globalAlpha = t.alpha;
-    let { x, y } = t;
-    // 原来 12px 字的中线在基线上方 4.5px：字号变了，中线留在原位
-    if (t.baseline === 'alphabetic') y += ((parseFloat(t.font) || 12) - 12) * 0.375;
-    if (b || c || !a || !d) {
-      out.setTransform(a, b, c, d, e, f); out.textAlign = t.align;
+    if (t.skip) continue;
+    out.fillStyle = t.fill; out.textBaseline = t.baseline; out.globalAlpha = t.alpha;
+    const box = canvasTextBox(t, out);
+    if (!box) {
+      const m = t.m;
+      out.font = t.font;
+      out.setTransform(m.a * sx, m.b * sy, m.c * sx, m.d * sy, m.e * sx, m.f * sy); out.textAlign = t.align;
+      let { x, y } = t;
+      if (t.baseline === 'alphabetic') y += ((parseFloat(t.font) || 12) - 12) * 0.375;
       out.fillText(t.text, x, y, t.maxWidth);
+      out.setTransform(1, 0, 0, 1, 0, 0);
       continue;
     }
-    // 落在整设备像素上：居中/右对齐先量宽再取整
-    out.setTransform(1, 0, 0, 1, 0, 0);
-    const fontDev = (parseFloat(t.font) || 12) * a;
-    out.font = `${fontDev}px "DeepClaw Pixel", monospace`;
-    out.textAlign = 'left';
-    const maxDev = t.maxWidth == null ? undefined : t.maxWidth * a;
-    const width = Math.min(out.measureText(t.text).width, maxDev ?? Infinity);
-    let dx = a * x + e, dy = d * y + f;
-    if (t.align === 'center') dx -= width / 2;
-    else if (t.align === 'right' || t.align === 'end') dx -= width;
-    // 手机上字画得比世界坐标大：锚点在画面里时，把整行字推回画面内（比如矿工头顶的油量数字不被顶边裁掉）
-    if (dy >= 0 && dy <= out.canvas.height) {
-      const top = dy - fontDev * (TEXT_TOP_RATIO[t.baseline] ?? 0.8);
-      if (top < 0) dy -= top;
-      else if (top + fontDev > out.canvas.height) dy -= top + fontDev - out.canvas.height;
-      if (dx < 0) dx = 0;
-      else if (dx + width > out.canvas.width) dx = Math.max(0, out.canvas.width - width);
-    }
-    out.fillText(t.text, Math.round(dx), Math.round(dy), maxDev);
+    // 落在整设备像素上：canvasTextBox 已经按左对齐量好宽度、取过整
+    out.fillText(t.text, Math.round(box.dx), Math.round(box.dy), box.maxDev);
   }
   pendingCanvasText.length = 0;
   out.globalAlpha = 1;
@@ -1801,7 +1855,8 @@ function renderCrewSetup() {
   const role = CHARACTERS[miner.character];
   const signatures = starterDeck(miner.character).slice(-2).map(card => CARDS[card.id]);
   const starters = miner.starterChoices.map(id => V4.GEAR[id]);
-  const artRoot = 'miner-pixel-v2/characters';
+  // 新图加载失败时换回旧图（见 miner-art-renderer.js 的 MinerCharacterArt）
+  const charArt = (id, pose) => globalThis.MinerCharacterArt?.url(id, pose) ?? `miner-pixel-v2/characters/${id}/${pose}.png`;
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
   const previousSeats = new Map([...setup.querySelectorAll('[data-crew-seat]')]
     .map(button => [Number(button.dataset.crewSeat), button.dataset.crewRole]));
@@ -1811,7 +1866,7 @@ function renderCrewSetup() {
       ${Object.entries(CHARACTERS).map(([id, character]) => `
         <button type="button" class="crew-portrait" data-crew-control="character-${id}"
           data-crew-choice="character" value="${id}" aria-pressed="${id === miner.character}">
-          <img src="${artRoot}/${id}/portrait.png" alt="" width="224" height="256">
+          <img src="${charArt(id, 'portrait')}" alt="" width="224" height="256">
           <span class="crew-portrait-name"><strong>${character.name}</strong><small>${character.passive}</small></span>
         </button>`).join('')}
     </div>
@@ -1830,7 +1885,7 @@ function renderCrewSetup() {
           aria-pressed="${p === miner}" ${online && p !== miner ? 'disabled' : ''}
           aria-label="${p.id} · ${here ? p.role : '等待队友'}" style="--seat-accent:${p.color}">
           ${here ? `<span aria-hidden="true" class="crew-sprite${boarding ? ' is-boarding' : ''}"
-            style="--idle:url('${artRoot}/${p.character}/idle.png');--walk:url('${artRoot}/${p.character}/walk.png')"></span>` : ''}
+            style="--idle:url('${charArt(p.character, 'idle')}');--walk:url('${charArt(p.character, 'walk')}')"></span>` : ''}
           <span class="crew-seat-label"><b>${p.id}</b> ${here ? p.role : '等待队友'}</span>
         </button>`;
       }).join('')}
@@ -4160,6 +4215,7 @@ function draw(now) {
   screenCtx.setTransform(1, 0, 0, 1, 0, 0);
   screenCtx.clearRect(0, 0, canvas.width, canvas.height);
   pendingCanvasText.length = 0;
+  fieldKeepOut.length = 0;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (shakeTime > 0 && !reducedMotion.matches) {
@@ -4279,21 +4335,22 @@ function draw(now) {
     drawMonsterStatuses(m);
     if (m.worldKind || m.worldBoss) drawWorldMonsterMark(m);
     // Locked target badge (proves AI only locks onto occupied pits)
+    // 只有一名矿工时怪只会盯着他，不画；多人时字摆在怪身下或右边，不压住怪，放不下就只留眼睛和色块。
     const tgtSlot = getSlotByIndex(m.targetSlot);
-    if (battleArt && tgtSlot?.occupied) {
-      battleArt.sprite(ctx, battleArt.manifest.icons.target, m.x - 11, m.y + m.r + 1);
-      ctx.fillStyle = tgtSlot.color;
-      ctx.fillRect(Math.round(m.x - 7), Math.round(m.y + m.r + 6), 3, 3);
-      ctx.fillStyle = '#eee2c8';
-      ctx.font = CANVAS_FONT;
-      ctx.textAlign = 'left';
-      ctx.fillText(tgtSlot.id, Math.round(m.x + 1), Math.round(m.y + m.r + 10));
-    } else if (tgtSlot && tgtSlot.occupied) {
-      ctx.fillStyle = tgtSlot.color;
-      ctx.font = CANVAS_FONT;
-      ctx.textAlign = 'center';
-      const rank = m.rank === 'boss' ? '矿脉守卫 ' : m.rank === 'elite' ? '精英 ' : '';
-      ctx.fillText(`${rank}→${tgtSlot.id}`, m.x, m.y + m.r + 12);
+    if (tgtSlot?.occupied && getOccupiedPlayers().length > 1) {
+      const below = m.y + m.r + 2;
+      if (battleArt) {
+        battleArt.sprite(ctx, battleArt.manifest.icons.target, m.x - 11, m.y + m.r + 1);
+        ctx.fillStyle = tgtSlot.color;
+        ctx.fillRect(Math.round(m.x - 7), Math.round(m.y + m.r + 6), 3, 3);
+        fieldTag(tgtSlot.id, tgtSlot.color, [
+          { x: m.x + 2, y: below, align: 'left' },
+          { x: m.x + m.r + 3, y: m.y, align: 'left', baseline: 'middle' },
+        ], 2);
+      } else {
+        const rank = m.rank === 'boss' ? '矿脉守卫 ' : m.rank === 'elite' ? '精英 ' : '';
+        fieldTag(`${rank}→${tgtSlot.id}`, tgtSlot.color, [{ x: m.x, y: below }], 2);
+      }
     }
   }
 

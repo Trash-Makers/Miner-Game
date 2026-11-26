@@ -39,6 +39,31 @@ function worldLabel(x, y, text, color) {
   ctx.textAlign = 'center';
   ctx.fillText(text, x, y);
 }
+// 挂在物体旁边的字：交给 index.html 的 fieldTag 摆到图外面、避开别的字；单独加载本文件时直接画在第一个位置。
+function worldTag(text, color, spots, prio = 1) {
+  if (typeof fieldTag === 'function') return fieldTag(text, color, spots, prio);
+  const spot = spots[0];
+  ctx.fillStyle = color;
+  ctx.font = globalThis.MinerCanvasFont?.label || '12px "DeepClaw Pixel", monospace';
+  ctx.textAlign = spot.align ?? 'center';
+  ctx.textBaseline = spot.baseline ?? 'top';
+  ctx.fillText(text, spot.x, spot.y);
+  ctx.textBaseline = 'alphabetic';
+}
+// 登记一块不让字压上去的图（世界坐标）
+function worldKeep(box) {
+  if (typeof fieldKeep === 'function') fieldKeep(...box);
+}
+// v2 小图在矿场里占的框（2 倍放大，按锚点）；没有图时用半径。
+function worldPixelBox(entry, x, y, r) {
+  if (!entry) return [x - r, y - r, x + r, y + r];
+  const [w, h] = entry.rect.slice(2), [ax, ay] = entry.anchor;
+  return [x - ax * 2, y - ay * 2, x + (w - ax) * 2, y + (h - ay) * 2];
+}
+// 机关名、洞口提示的两个候选位置：图的正下方，放不下就正上方。
+function worldTagSpots(x, box) {
+  return [{ x, y: box[3] + 2 }, { x, y: box[1] - 2, baseline: 'bottom' }];
+}
 function worldMark(x, y, text, color) {
   ctx.fillStyle = color;
   ctx.font = globalThis.MinerCanvasFont?.mark || '12px "DeepClaw Pixel", monospace';
@@ -84,10 +109,13 @@ function drawWorldMouth(room, m) {
   const warn = !sealed && m.warnUntil > room.time && m.warnUntil > (m.plugUntil ?? 0);
   const plugged = m.plugUntil > room.time;
   const mouths = worldArt()?.manifest.mouths;
+  let box = [m.x - MOUTH_RADIUS, m.y - MOUTH_RADIUS, m.x + MOUTH_RADIUS, m.y + MOUTH_RADIUS];
   if (mouths) {
     // 像素图：地洞 / 裂缝，各有预警（洞里亮红眼）、堵住（碎石）、封死（钉木板）。
     const state = sealed ? 'sealed' : plugged ? 'plugged' : warn ? 'warn' : 'idle';
-    worldArt().pixel(ctx, mouths[(m.kind === 'crack' ? 'crack_' : 'hole_') + state], m.x, m.y);
+    const entry = mouths[(m.kind === 'crack' ? 'crack_' : 'hole_') + state];
+    worldArt().pixel(ctx, entry, m.x, m.y);
+    box = worldPixelBox(entry, m.x, m.y, MOUTH_RADIUS);
   } else {
     ctx.save();
     ctx.translate(m.x, m.y);
@@ -101,13 +129,16 @@ function drawWorldMouth(room, m) {
     ctx.stroke();
     ctx.restore();
   }
+  worldKeep(box);
+  const ring = [m.x - MOUTH_RADIUS - 9, m.y - MOUTH_RADIUS - 9, m.x + MOUTH_RADIUS + 9, m.y + MOUTH_RADIUS + 9];
   if (warn) {
     const pulse = reducedMotion.matches ? 0 : 3 * Math.sin(room.time * 16);
     worldCircle(m.x, m.y, MOUTH_RADIUS + 6 + pulse, null, '#ef8356');
-    worldLabel(m.x, m.y - 31, '出怪预警', '#ffc981');
+    const spots = [{ x: m.x, y: ring[1] - 1, baseline: 'bottom' }, { x: m.x, y: ring[3] + 1 }];
+    worldTag('出怪预警', '#ffc981', spots, 3);
   } else if (plugged) {
     if (!mouths) worldMark(m.x, m.y + 4, '堵', '#efcf9e');
-    worldLabel(m.x, m.y - 29, Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e');
+    worldTag(Math.ceil(m.plugUntil - room.time) + ' 秒', '#efcf9e', worldTagSpots(m.x, box).reverse(), 2);
   } else if (sealed && !mouths) {
     worldMark(m.x, m.y + 4, '封', '#ba9e76');
   }
@@ -175,18 +206,23 @@ function drawWorldDevice(room, m) {
   if (m.kind === 'geyser' && m.state.phase === 'erupt') {
     worldCircle(m.x, m.y, m.r + 20, 'rgba(240,150,98,.22)', '#ffb878');
   }
+  let box = [m.x - m.r, m.y - m.r, m.x + m.r, m.y + m.r];
   if (art) {
     const erupt = m.kind === 'geyser' && m.state.phase === 'erupt';
     const state = erupt ? 'erupt' : m.kind === 'lever' && m.state.used ? 'on' : primed ? 'primed' : 'idle';
     if (m.kind === 'lever' && m.state.used) ctx.globalAlpha = 1;
     // 点燃的火药桶 / 冒泡的泉 / 正在落的闸：图本身换成蓄势帧，外面再闪一圈提示。
     if (primed && !reducedMotion.matches && Math.floor(room.time * 10) % 2) worldCircle(m.x, m.y, m.r + 3, null, '#fff0ae', 2);
-    worldArt().pixel(ctx, art[state] ?? art.idle, m.x, m.y);
+    const entry = art[state] ?? art.idle;
+    worldArt().pixel(ctx, entry, m.x, m.y);
+    box = worldPixelBox(entry, m.x, m.y, m.r);
   } else {
     worldCircle(m.x, m.y, m.r, '#312a32', primed ? '#fff0ae' : color, primed ? 4 : 2);
     worldMark(m.x, m.y + 4, WORLD_DEVICE_MARKS[m.kind], color);
   }
-  if (!m.state.used) worldLabel(m.x, m.y + m.r + 13, World.MECHANISMS[m.kind].name, color);
+  worldKeep(box);
+  // 名字摆在图的下面（放不下就上面），不压住机关本身；跟别的字挤在一起时不画。
+  if (!m.state.used) worldTag(World.MECHANISMS[m.kind].name, color, worldTagSpots(m.x, box), 1);
   ctx.restore();
 }
 

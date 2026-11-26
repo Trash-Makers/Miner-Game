@@ -9,40 +9,46 @@ EYE = '#fff0a8'
 
 # ---------------------------------------------------------------- 机关
 def lever(on=False):
-    b = Board(15, 15)
+    # 19×19 美术像素（矿场里 38 像素见方），跟钩子能钩中的范围差不多大，手机上也认得出。
+    b = Board(19, 19)
     base = b.region('iron', 2)
-    b.poly([(2, 10), (13, 10), (14, 14), (1, 14)], base)
-    if not on:
-        stick = b.region('wood', 3, soft=True)
-        b.line(7, 11, 3, 2, stick, 2)
-        knob = b.region('crimson', 3, soft=True)
-        b.ellipse(3, 2.5, 2.4, 2.4, knob)
-    else:
-        stick = b.region('wood', 3, soft=True)
-        b.line(8, 11, 12, 2, stick, 2)
-        knob = b.region('moss', 3, soft=True)
-        b.ellipse(12, 2.5, 2.4, 2.4, knob)
+    b.poly([(2, 13), (17, 13), (18, 18), (1, 18)], base)
+    plate = b.region('iron', 3, soft=True, flat=True)
+    b.rect(3, 14, 13, 1, plate)
+    stick = b.region('wood', 3, soft=True)
+    kx = 15 if on else 4
+    px0 = 10 if on else 9
+    dx, dy = kx - px0, 4 - 14
+    n = math.hypot(dx, dy)
+    ox, oy = -dy / n * 2.3, dx / n * 2.3
+    b.poly([(px0 + ox, 14 + oy), (kx + ox, 4 + oy), (kx - ox, 4 - oy), (px0 - ox, 14 - oy)], stick)
+    knob = b.region('moss' if on else 'crimson', 3, soft=True)
+    b.ellipse(kx, 3.5, 3.4, 3.4, knob)
+    b.px([(kx - 1, 2)], S['moss' if on else 'crimson'][4])
     pivot = b.region('iron', 4, soft=True)
-    b.ellipse(7.5, 11, 2.2, 1.8, pivot)
-    b.px([(3, 12), (12, 12)], S['iron'][5])
+    b.ellipse(9.5, 14, 3, 2.4, pivot)
+    b.px([(9, 13)], S['iron'][5])
+    b.px([(4, 16), (15, 16)], S['iron'][5])
     return b.render()
 
 
 def chain():
-    b = Board(11, 17)
+    # 13×23：顶上的铁钩、五节链环、底下的锈铁闸扣。
+    b = Board(13, 23)
     hook = b.region('iron', 2)
-    b.rect(2, 0, 7, 3, hook)
-    for i in range(4):
-        y = 3 + i * 3
-        link = b.region('iron', 3 if i % 2 == 0 else 4, soft=True)
+    b.rect(2, 0, 9, 3, hook)
+    for i in range(5):
+        y = 3 + i * 3.4
+        link = b.region('iron', 4 if i % 2 == 0 else 3, soft=True)
         if i % 2 == 0:
-            b.ellipse(5.5, y + 1.5, 2.2, 2, link)
+            b.ellipse(6.5, y + 1.8, 3.6, 2.4, link)
         else:
-            b.rect(4, y, 3, 3, link)
+            b.rect(4, int(y), 5, 4, link)
     shackle = b.region('rust', 3, soft=True)
-    b.poly([(2, 15), (9, 15), (8, 17), (3, 17)], shackle)
-    b.px([(5, 4), (5, 10)], S['iron'][1])
-    b.px([(7, 7), (6, 13)], S['amber'][3])
+    b.poly([(1, 19), (12, 19), (10, 23), (3, 23)], shackle)
+    b.px([(6, 4), (6, 11), (6, 18)], S['iron'][1])
+    b.px([(8, 8), (7, 15)], S['amber'][3])
+    b.px([(4, 20), (9, 20)], S['rust'][4])
     return b.render()
 
 
@@ -154,10 +160,13 @@ def geyser(phase='idle'):
     b = Board(27, h)
     oy = h - 16
     if phase == 'erupt':
-        jet = b.region('cream', 3, soft=True, line='soft')
+        jet = b.region('cyan', 3, soft=True, line='soft')
         b.poly([(9, oy + 6), (18, oy + 6), (21, 8), (24, 2), (3, 2), (6, 8)], jet)
-        steam = b.region('bone', 3, soft=True)
-        b.ellipse(13.5, 4, 11, 4, steam)
+        core = b.region('cyan', 4, soft=True, flat=True, line=False)
+        b.poly([(12, oy + 6), (15, oy + 6), (16, 6), (11, 6)], core)
+        steam = b.region('gray', 2, soft=True)
+        for cx, cy, rx, ry in ((7, 6, 6, 3.5), (20, 6, 6, 3.5), (13.5, 4, 7, 3.6)):
+            b.ellipse(cx, cy, rx, ry, steam)
     mound = b.region('rock', 3)
     b.poly([(0, oy + 15), (4, oy + 7), (9, oy + 4), (18, oy + 4), (23, oy + 7), (27, oy + 15)], mound)
     pool = b.region('lava' if False else 'cyan', 2 if phase == 'idle' else 3, soft=True)

@@ -1,3 +1,47 @@
+// 角色立绘、头像、站台小人、过场小人：默认用像素美术 v2，某张图加载失败就换回 miner-final-art-v1 里
+// 同名同尺寸的旧图。四个角色的这 4 种图一开场就预读：失败的记下来，之后拼地址直接给旧图；
+// 已经画在页面上的 <img> 和内联样式（background-image / --idle / --walk）当场换掉。
+(() => {
+  const V2 = 'miner-pixel-v2/characters/', V1 = 'miner-final-art-v1/characters/';
+  const failed = new Set();
+  function swap(file) {
+    const from = V2 + file, to = V1 + file;
+    for (const img of document.querySelectorAll('img[src]')) {
+      const src = img.getAttribute('src');
+      if (src.includes(from)) img.setAttribute('src', src.replace(from, to));
+    }
+    for (const node of document.querySelectorAll('[style]')) {
+      const style = node.getAttribute('style');
+      if (style.includes(from)) node.setAttribute('style', style.replaceAll(from, to));
+    }
+  }
+  function fail(file) {
+    if (failed.has(file)) return;
+    failed.add(file);
+    swap(file);
+  }
+  for (const id of ['ledger', 'hammer', 'scout', 'keeper']) {
+    for (const pose of ['portrait', 'avatar', 'idle', 'walk']) {
+      const file = `${id}/${pose}.png`;
+      const probe = new Image();
+      probe.onerror = () => fail(file);
+      probe.src = V2 + file;
+    }
+  }
+  // 预读之外的 <img>（比如别的动作图）出错时也换；error 不冒泡，所以在捕获阶段听。
+  document.addEventListener('error', event => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    const src = img.getAttribute('src') || '';
+    const at = src.indexOf(V2);
+    if (at >= 0) fail(src.slice(at + V2.length));
+  }, true);
+  globalThis.MinerCharacterArt = {
+    url: (id, pose) => (failed.has(`${id}/${pose}.png`) ? V1 : V2) + `${id}/${pose}.png`,
+    failed,
+  };
+})();
+
 (() => {
   const root = new URL('./miner-art/', document.currentScript.src);
   // 像素美术 v2：四名矿工、怪物、机关、出怪口、杂物、弹道。加载失败就退回旧图集。

@@ -31,7 +31,10 @@
     return e;
   }
   function avatarStyle(characterId) {
-    return `background-image:url(${CHAR_ART}/characters/${characterId}/avatar.png)`;
+    // 没有单独指定头像目录时，走 MinerCharacterArt：新图加载失败会换回旧图
+    const shared = !(global.MinerUIv5Config && global.MinerUIv5Config.characterArtBase) && global.MinerCharacterArt;
+    const url = shared ? shared.url(characterId, 'avatar') : `${CHAR_ART}/characters/${characterId}/avatar.png`;
+    return `background-image:url(${url})`;
   }
   // 数字/百分号加颜色强调，像素字体没有粗体
   function highlight(text) {

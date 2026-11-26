@@ -348,7 +348,7 @@
             const label = choice ? MineEvents.options(event.id, eventPlayerContext(player), chapter.stage)
               .find(option => option.id === choice)?.label : '思考中';
             return `<div class="ui5-event-seat" style="--seat-accent:${player.color}">
-              <div class="ui5-event-avatar" aria-hidden="true"><div style="background-image:url(miner-pixel-v2/characters/${player.character}/avatar.png)"></div></div>
+              <div class="ui5-event-avatar" aria-hidden="true"><div style="background-image:url(${globalThis.MinerCharacterArt?.url(player.character, 'avatar') ?? `miner-pixel-v2/characters/${player.character}/avatar.png`})"></div></div>
               <div class="s"><span>${player.id} ${player.role}</span><span>${label ?? '离开'}</span></div>
             </div>`;
           }).join('')}
