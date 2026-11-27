@@ -1032,3 +1032,36 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   .ui5-game #shaftSheet:has(#shaftDeck:not([hidden])) { padding: 10px 12px; }
   .ui5-game #shaftSheet:has(#shaftDeck:not([hidden])) header { margin-bottom: 8px; }
 }
+
+/* ---- 结算页可读性（claude 2026-11-26）：贡献行、入账单位、矿工明细都用正文字号；
+   明细整张盖住黑板（以前只盖下半截，「清场」印章被切掉一半） ---- */
+.ui5-game #clearReport .ui5-cline .nm { left: 26px; right: 0; top: -2px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3a2a1c; }
+/* 百分比挪到进度条那一行的右端，名字那行整行都给「P1 · 击败 N · 矿 N」（手机上以前被挤成省略号） */
+.ui5-game #clearReport .ui5-cline .pct { top: calc(var(--fs-b) * 0.25 + 7px); line-height: 1.5; color: #6b4128; }
+.ui5-game #clearReport .ui5-cline .bar { width: calc(var(--fill, 0) * (100% - 32px - var(--fs-b) * 2)); }
+.ui5-game #clearReport .ui5-cline .bar { top: calc(var(--fs-b) + 5px); height: 5px; }
+.ui5-game #clearReport .ui5-gold-unit { color: #e8d8b0; }
+.ui5-game #clearReport > .ui5-stage:not(.ui5-tall) .ui5-report-details {
+  left: 10px; top: 12px; bottom: auto; width: 236px; height: 176px; max-height: none; padding: 4px 8px; overflow: hidden auto; z-index: 4;
+}
+.ui5-game #clearReport .ui5-report-details > div { padding: 3px 0 4px; }
+.ui5-game #clearReport .ui5-report-details b { color: #9a3a1c; }
+.ui5-game #clearReport > .ui5-tall .ui5-cline .bar { top: calc(var(--fs-b) + 6px); }
+.ui5-game #clearReport .ui5-details-title { margin: 0 0 2px; font-weight: normal; font-size: var(--fs-b); color: #3a2a1c; border-bottom: 1px solid #aa875c; padding-bottom: 2px; }
+
+/* ---- 大屏小字放大后底栏跟着放宽/加高（claude 2026-11-27）：
+   --hud-ks = 小字 / 12px（电脑 3 倍以下和手机都是 1，2K 屏是 2）。底栏每人一栏原本最多 500px、
+   高度按格数算，字翻倍时装备名会被挤成竖排出屏。 ---- */
+.ui5-game #buildDock > :is(.deck-rows, .tutorial-lanes) { width: min(100%, var(--crew-count) * 500px * var(--hud-ks, 1)); }
+.ui5-game .deck-console { max-width: calc(510px * var(--hud-ks, 1)); }
+.ui5-game .tutorial-lane { max-width: calc(670px * var(--hud-ks, 1)); }
+/* 奖励展台：按钮框只到说明卡底边（有「放弃」时说明卡 64 高），不再压住下面的「说明」「牌组」；
+   「牌组」和带灯笼的「说明」一样高，两个按钮对齐 */
+.ui5-game #clearReward .ui5-ped-row:has(~ #skipReward) .ui5-ped { height: 170px; }
+.ui5-game .ui5-stage > .ui5-helpbtn.ui5-deckbtn { min-height: 14px; }
+/* 商店道具：价签放进文字区，和名字同一行靠右（按价签实际宽度让位），类型和效果两行用满整格宽度；
+   大屏小字翻倍时效果不再被截成「（最多…」，手机上名字也不再给价签空出固定 40 格 */
+.ui5-game .ui5-shop-row.items .info { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 3px; align-items: start; }
+.ui5-game .ui5-shop-row.items .info > .name { grid-area: 1 / 1; padding-right: 0; }
+.ui5-game .ui5-shop-row.items .info > .ui5-tag.price { position: relative; grid-area: 1 / 2; top: auto; right: auto; transform: none; }
+.ui5-game .ui5-shop-row.items .info > .desc { grid-column: 1 / -1; padding-right: 0; }

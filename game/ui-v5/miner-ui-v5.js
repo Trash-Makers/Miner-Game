@@ -105,7 +105,8 @@
       const px = (426 * pxDev / dpr > w + 1 && pxDev > dpr) ? 1 : pxDev / dpr;
       stage.style.setProperty('--portrait-inset', Math.max(0, Math.floor((426 - w / px) / 2)) + 'px');
       const kb = Math.max(least, Math.floor(pxDev * 2 / 3)) / dpr;
-      const ks = Math.max(least, Math.floor(pxDev / 3)) / dpr;
+      // 小字：舞台 3 倍时 12 像素；4 倍起取舞台每格一半（2K 屏 5 倍 → 24 像素），不再一直卡在 12 像素看不清
+      const ks = Math.max(least, Math.floor(pxDev / 2)) / dpr;
       stage.style.setProperty('--px', px);
       stage.style.setProperty('--kb', kb);
       stage.style.setProperty('--ks', ks);
@@ -809,12 +810,12 @@
       <div class="ui5-chalk ui5-board"></div>
       <div class="ui5-stamp"></div>
       <div class="ui5-paper ui5-crewpaper"><h3>谁出的力</h3><div class="ui5-crew-lines"></div></div>
-      <div id="clearReportGold" class="ui5-goldline"><img src="${KIT}/ico-coin.png" alt=""><span class="t ui5-gold-num">+0</span><span class="s" style="color:#c4b49a">金</span></div>
+      <div id="clearReportGold" class="ui5-goldline"><img src="${KIT}/ico-coin.png" alt=""><span class="t ui5-gold-num">+0</span><span class="ui5-gold-unit">金</span></div>
       <div class="ui5-coin-rain"></div>
       ${data.receipt ? `<div class="ui5-receipt s" role="status">${data.receipt}</div>` : ''}
       <button type="button" class="ui5-btn abs ui5-next-btn" style="left:300px;top:206px;width:116px">下一段 <span class="ui5-key s">Enter</span></button>
-      <button type="button" class="ui5-tag abs s ui5-detail-tag">矿工明细 <span class="ui5-key s">Tab</span></button>
-      <div class="ui5-report-details ui5-paper s" hidden></div>`;
+      <button type="button" class="ui5-tag abs ui5-detail-tag">矿工明细 <span class="ui5-key s">Tab</span></button>
+      <div class="ui5-report-details ui5-paper" hidden></div>`;
     stage.querySelector('.ui5-goldline').style.cssText += ';position:absolute;left:254px;top:170px;width:162px;display:flex;align-items:center;gap:4px';
     const board = stage.querySelector('.ui5-board');
     board.innerHTML = `<h2 id="clearReportTitle">${data.titleText || ''}</h2><div class="ui5-board-lines"></div>`;
@@ -849,7 +850,7 @@
     const maxShare = Math.max(1, ...(data.crew || []).map(c => c.share || 0));
     (data.crew || []).forEach((c, i) => {
       const l = el('div', 'ui5-cline' + (c.best ? ' best' : ''));
-      l.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><img class="mvp" src="${KIT}/ico-coin.png" alt=""><div class="nm s">${c.label}</div><div class="pct s">${c.share}%</div><div class="bar"></div>`;
+      l.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><img class="mvp" src="${KIT}/ico-coin.png" alt=""><div class="nm">${c.label}</div><div class="pct">${c.share}%</div><div class="bar"></div>`;
       clines.appendChild(l);
       timers.push(setTimeout(() => { l.querySelector('.bar').style.setProperty('--fill', ((c.share || 0) / maxShare).toFixed(3)); }, 600 + i * 200));
     });
@@ -887,7 +888,7 @@
     }
     const detail = stage.querySelector('.ui5-report-details');
     const detailButton = stage.querySelector('.ui5-detail-tag');
-    detail.innerHTML = data.detailsHtml || '';
+    detail.innerHTML = data.detailsHtml ? `<h3 class="ui5-details-title">矿工明细</h3>${data.detailsHtml}` : '';
     detailButton.hidden = !data.detailsHtml;
     detailButton.setAttribute('aria-expanded', 'false');
     function toggleDetail() {
@@ -1270,8 +1271,8 @@
       p.setAttribute('aria-label', `${it.name}，${it.cost} 金${it.needsCredit ? '，可赊' : ''}，${it.text}`);
       p.innerHTML = `<div class="ped"><img class="icon" src="${it.artUrl}" alt=""><div class="ui5-stone base"></div></div>
         <div class="info"><div class="name">${it.name}${it.sale ? ' · 半价' : ''}</div>
+          <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
           <div class="desc s">${it.tags?.join(' · ') ?? ''}${it.tags?.length ? '<br>' : ''}${highlight(it.text)}</div></div>
-        <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
         ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
       if (!it.sold && it.afford !== false) p.onclick = reopen[it.id] = () => askBuy(it, p, () => handlers.onBuyItem && handlers.onBuyItem(it.id));
       itemsRow.appendChild(p);

@@ -230,7 +230,7 @@
     const totalContribution = contribution.reduce((sum, value) => sum + value, 0);
     const best = totalContribution ? contribution.indexOf(Math.max(...contribution)) : -1;
     const crew = report.miners.map((m, i) => ({
-      id: slots[m.slot].player.character, label: `${slots[m.slot].player.id} · 击败 ${m.kills} · 矿 ${m.oreGold}`,
+      id: slots[m.slot].player.character, label: `${slots[m.slot].player.id}\u3000击败 ${m.kills}\u3000矿 ${m.oreGold}`,
       share: totalContribution ? Math.round(100 * contribution[i] / totalContribution) : 0, best: i === best,
     }));
     const oil = report.miners.reduce((sum, m) => sum + Math.ceil(m.endOil), 0);
@@ -471,19 +471,22 @@
   // 全游戏只用两档字：小字 --hud-fs-s、正文 --hud-fs（战斗栏、按钮、画布里的字都用这两档）。
   // 像素字只在 12 个“屏幕真实像素”的整数倍时清晰，所以按设备像素取整：
   // 125%/150% 缩放的电脑和手机上也不会发糊；最小一档不小于约 12 个 CSS 像素。
+  // 小字取每格一半：3 倍时 12 像素，2K 屏（5 倍）24 像素，不再停在 12 像素。
   const tiers = { unit: 1, small: 12, big: 12 };
   function fitViewport() {
     const dpr = window.devicePixelRatio || 1;
     const least = Math.max(1, Math.round(dpr));
     const unitDev = Math.max(least, Math.floor(Math.min(window.innerWidth / 426, window.innerHeight / 240) * dpr + 1e-6));
     tiers.unit = unitDev / dpr;
-    tiers.small = 12 * Math.max(least, Math.floor(unitDev / 3)) / dpr;
+    tiers.small = 12 * Math.max(least, Math.floor(unitDev / 2)) / dpr;
     tiers.big = 12 * Math.max(least, Math.floor(unitDev * 2 / 3)) / dpr;
     const root = document.documentElement.style;
     root.setProperty('--hud-unit', tiers.unit + 'px');
     root.setProperty('--hud-fs', tiers.big + 'px');
     root.setProperty('--hud-fs-s', tiers.small + 'px');
     root.setProperty('--hud-fs-x', tiers.small * 2 + 'px');
+    // 小字相对 12 CSS 像素放大了几倍：底栏宽度、高度按它一起放大，字变大不挤
+    root.setProperty('--hud-ks', String(tiers.small / 12));
     root.setProperty('--dev-px', 1 / dpr + 'px');
   }
 
