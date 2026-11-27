@@ -698,19 +698,20 @@
   //   出钩 → 矿袋 → 甩矿 → 收钩途中甩 → 空钩打断（顺带讲灯油）→ 矿石挡弹
   // need：完成这一步要的计数（reels 拉回、bag 矿袋块数、kills 击败、reelFlings 收钩途中甩、interrupts 打断）
   // 文字里的 {aim}/{cast}/{fling} 按设备换成对应按键（键盘、鼠标、触屏、同屏各自的键位）
+  // 出钩方向是钩子自己左右摆出来的，{aim} 只管甩矿往哪飞（castAngle / throwAngle），文案别写成「用{aim}瞄准出钩」
   const BASICS_STEPS = [
     { id: 'cast', goal: '拉回一块矿', need: { reels: 1 },
-      text: '用{aim}对准一块矿，按{cast}出钩，钩到就会自己拉回来。钩空了要缓半秒才能再出钩。' },
+      text: '钩子会自己左右摆，摆到对准矿时按{cast}出钩，钩到会自己拉回来；钩空了要缓半秒。{aim}不管出钩，只管甩矿方向。' },
     { id: 'bag', goal: '把矿袋装满', need: { bag: 3 },
       text: '拉回的矿进矿袋，最多装 3 块（矿渣最多 2 块），袋里的矿已经算进金库。再拉两块，把矿袋装满。' },
     { id: 'throw', goal: '甩矿打倒它', need: { kills: 1 }, monster: { kind: 'melee', hp: 10, dmg: 1, speed: 0.55 },
-      text: '有东西爬上来了！按{fling}把袋里最上面那块矿砸过去。甩出去的矿要从金库扣掉它的钱；空钩打怪不疼。' },
+      text: '有东西爬上来了！用{aim}对准它，按{fling}把袋里最上面那块矿砸过去。甩出去的矿要从金库扣掉它的钱；空钩打怪不疼。' },
     // 收钩要先拉 0.4 秒才能甩，近处的矿一下就到手了：这一步在深处放矿，收钩也放慢一半，留够按键的时间
     { id: 'reelFling', goal: '收钩途中甩一次', need: { reelFlings: 1, kills: 1 }, monster: { kind: 'melee', hp: 12, dmg: 1, speed: 0.45 },
       slowReel: 0.5, oreRange: 290,
       text: '不用等矿进袋：钩住深处的矿，往回拉一小段后按{fling}，矿直接从钩子上飞出去。这一步收钩会慢一些，用这招打倒它。' },
     { id: 'interrupt', goal: '空钩打断蓄力', need: { interrupts: 1, kills: 1 }, monster: { kind: 'charger', hp: 14, dmg: 1, windup: 2.6, speed: 0.8 },
-      text: '它停下来蓄力了！对着它出空钩能打断（空钩没伤害，但能救命）。被打中掉的是灯油，灯油见底就倒下。' },
+      text: '它停下来蓄力了！钩子摆到它那边时出空钩，就能打断（空钩没伤害，但能救命）。被打中掉的是灯油，灯油见底就倒下。' },
     { id: 'block', goal: '挡一发再打倒它', need: { oreBlocks: 1, kills: 1 }, monster: { kind: 'ranged', hp: 14, dmg: 1, windup: 1.8 },
       text: '远程怪在瞄你。矿袋里有矿时，飞来的弹会先砸碎最上面那块，替你挡下这一发。袋里留着矿先挡一发，再砸倒它。' },
   ];
