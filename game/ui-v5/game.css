@@ -152,7 +152,7 @@ body.ui5-game {
   box-shadow: 0 0 0 1px #ffd98a; background: #0d0b14;
 }
 .ui5-game .ui5-crew-marker .ui5-marker-face:first-child { margin-left: 0; }
-.ui5-game .ui5-marker-face > div { width: 48px; height: 48px; margin: -12px 0 0 -17px; }
+.ui5-game .ui5-marker-face > div { width: 48px; height: 48px; margin: -13px 0 0 -18px; }
 .ui5-vote-ropes {
   position: absolute; left: 0; top: 0; width: 220px; pointer-events: none;
   background: transparent; border: 0; image-rendering: pixelated;
@@ -311,7 +311,7 @@ body.ui5-game {
 .ui5-event-seat span { display: block; color: #ecdac7; }
 .ui5-event-seat span + span { color: #ffd48d; }
 .ui5-event-avatar { width: 14px; height: 14px; overflow: hidden; image-rendering: pixelated; }
-.ui5-event-avatar > div { width: 48px; height: 48px; margin: -12px 0 0 -17px; background-size: cover; }
+.ui5-event-avatar > div { width: 48px; height: 48px; margin: -13px 0 0 -18px; background-size: cover; }
 @media (max-width: 430px) {
   .ui5-event-intro { grid-template-columns: 84px minmax(0, 1fr); }
   .ui5-event-card { gap: 5px; }

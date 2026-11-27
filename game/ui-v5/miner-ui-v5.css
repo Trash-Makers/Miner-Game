@@ -97,7 +97,7 @@
 
 .ui5-crew-marker { position: absolute; width: 14px; height: 14px; background: #0d0b14; box-shadow: 0 0 0 1px #ffd98a; overflow: hidden;
   transition: left .45s steps(9), top .45s steps(9); animation: ui5Bob 1s steps(2) infinite; }
-.ui5-crew-marker > div { width: 48px; height: 48px; margin: -12px 0 0 -17px; background-size: cover; }
+.ui5-crew-marker > div { width: 48px; height: 48px; margin: -13px 0 0 -18px; background-size: cover; }
 @keyframes ui5Bob { 50% { margin-top: -1px; } }
 
 .ui5-map-left { position: absolute; left: 4px; top: 4px; width: 94px; }

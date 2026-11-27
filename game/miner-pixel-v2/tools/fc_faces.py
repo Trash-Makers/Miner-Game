@@ -102,6 +102,127 @@ GUIDE_MINI = mirror([
 GUIDE_MINI = put(GUIDE_MINI, [(1, 2, 'r'), (0, 3, 'o'), (1, 3, 'R'), (0, 4, 'o'), (13, 6, 'y'), (14, 6, 'o'), (14, 7, 'Y'), (13, 8, 'Y'), (12, 9, 'Y')])
 
 
+# ---------------------------------------------------------------- 四名矿工的小头像（22×22）
+# 和大立绘同一套辨识特征：账本＝宽檐帽 + 单片放大镜 + 八字胡 + 绿马甲；重锤＝矿灯头盔 + 大黑胡子 + 酒红坎肩；
+# 猎脉＝深蓝兜帽 + 黄铜护目镜 + 青色围巾；守灯人＝紫兜帽 + 白眉白胡子。
+# 头像框是 22×22（从 48×48 的 avatar.png 里取 x14..36, y10..32），小框 14×14 取脸中间 (4,3)-(18,17)（CSS margin -13px 0 0 -18px）。
+MINER_PAL = dict(NES,  # 四名矿工补的几种 NES 色：守灯人的紫袍、侦察的护目镜蓝
+    P='#6b2458', Q='#94407c', S='#40143a', K='#2a0e26', j='#6844fc', J='#9878f8', f='#f0d0b0', F='#f87858', k='#a4e4fc', E='#004058', H='#7c0800')
+
+LEDGER = put(mirror([
+    "...........",
+    "......ooooo",
+    ".....ohhhhh",
+    "....ohhhhhh",
+    "....obbbbbb",
+    "..ooohhhhhh",
+    ".ohhhhhhhhh",
+    "ohYYYYYYYYY",
+    ".oobbbbbbbb",
+    "...obbsssbs",
+    "...obsbbsss",
+    "...obswosss",
+    "...odssssss",
+    "...odssssss",
+    "....odssssd",
+    "....odsbbbb",
+    ".....odbssm",
+    "......odsss",
+    "...oowwodss",
+    "..oGGwwwodb",
+    ".oGGGGwwwob",
+    ".oGGGGGwwob",
+]), [(14, 10, 'y'), (15, 10, 'y'), (13, 11, 'y'), (16, 11, 'y'), (14, 12, 'y'), (15, 12, 'y'), (16, 13, 'Y'), (17, 14, 'Y'),
+     (4, 19, 'Y'), (5, 20, 'Y'), (6, 21, 'Y'), (16, 19, 'Y'), (15, 20, 'Y')])
+
+HAMMER = put(mirror([
+    "...........",
+    "......ooooo",
+    "....oolllll",
+    "...ollllLLl",
+    "...olllllll",
+    ".oooolllllll"[:11],
+    "oLLLLLLLLLL",
+    ".oooooooooo",
+    "...obssssss",
+    "...obsbbbbs",
+    "...obssosss",
+    "...obsssssd",
+    "...obbsssdd",
+    "...obbbbbbb",
+    "...obbbbbmm",
+    "...obbYbbbb",
+    "....obbbbbb",
+    ".....obbbbb",
+    "..oooRobbbb",
+    ".oDDRRRobbb",
+    ".oDDRrRRobb",
+    ".oDRRRRRRob",
+]), [(9, 2, 'o'), (10, 2, 'o'), (11, 2, 'o'), (12, 2, 'o'), (9, 3, 'o'), (10, 3, 'y'), (11, 3, 'h'), (12, 3, 'o'), (9, 4, 'o'), (10, 4, 'Y'), (11, 4, 'y'), (12, 4, 'o'),
+     (8, 16, 'Y'), (13, 17, 'Y'), (10, 18, 'Y')])
+
+SCOUT = put(mirror([
+    "...........",
+    "........ooo",
+    "......oojjj",
+    ".....ojjuuu",
+    "....ojuuuuu",
+    "...ojoooooY",
+    "...ojoCCwoY",
+    "...ouoCCCoY",
+    "..ojuuooooo",
+    "..ouubbbbbb",
+    "..oubbbYbbs",
+    "..oubbssbss",
+    "..oubsoosss",
+    "..oubsowsss",
+    "..oubssssss",
+    "..onussssss",
+    "..onuussssF",
+    "...onuussss",
+    "...ontttttt",
+    "..ontTTTTtt",
+    ".ontTTttttt",
+    ".onttttttto",
+]), [])
+
+KEEPER = put(mirror([
+    "...........",
+    ".......oooo",
+    ".....ooPPPP",
+    "....oPPQPPP",
+    "...oPQPPPPP",
+    "...oPPPoooo",
+    "..oPPPoKKKK",
+    "..oPPoKKKKK",
+    "..oPPoKKsss",
+    "..oPPoKwwws",
+    "..oPPoKsosd",
+    "..oPPoKssss",
+    "..oPPoKLLLL",
+    "..oPPoLLLww",
+    "..oPPoLLwww",
+    "..oPPPoLwww",
+    "..oPPPoLLww",
+    ".oSPPPPoLLw",
+    ".oSPPPPoLLL",
+    ".oSPQPPPoLL",
+    ".oSPQPPPPoL",
+    ".oSPPPPPPPo",
+]), [])
+
+MINER_FACES = {'ledger': LEDGER, 'hammer': HAMMER, 'scout': SCOUT, 'keeper': KEEPER}
+AVATAR_AT = (14, 10)
+
+
+def miner_avatar(cid):
+    """48×48 透明底，22×22 的 FC 小脸放在头像框取景的位置（和 CSS 的 margin 对应）。"""
+    im = Image.new('RGBA', (48, 48), (0, 0, 0, 0))
+    face = grid_image(MINER_FACES[cid], MINER_PAL)
+    im.paste(face, AVATAR_AT, face)
+    return im
+
+
 def build(out_dir):
     import os
     os.makedirs(out_dir, exist_ok=True)
