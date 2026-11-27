@@ -68,6 +68,16 @@
   // 竖屏手机（和战斗画面的竖屏排版同一个条件）：支持竖排的画面（路线图、结算、选牌）不再塞进 426×240 的横版舞台，
   // 舞台改成跟屏幕一样大、每格 1 个 CSS 像素，按 .ui5-tall 的竖排样式重新摆放；其它画面照旧。
   const tallQuery = window.matchMedia ? window.matchMedia('(orientation: portrait) and (max-width: 560px)') : { matches: false };
+  /**
+   * 小字档（屏幕真实像素）：舞台每格 unitDev 个屏幕像素时，小字取 12 的整数倍（像素字最清楚）；
+   * 整数倍不到舞台 4.5 格高时（只有 3 倍舞台会这样：12 像素只有 4 格），改用 1.5 倍档 18 像素（6 格）。
+   * 1920×945、125% 缩放的 1536×730 这类非全屏窗口只能放下 3 倍舞台，小字从 12 升到 18。
+   * 4 倍及以上照旧（4、5 倍 24，6 倍 36）；手机由 least（约 12 个 CSS 像素）兜底，不变。
+   */
+  function smallTextDev(unitDev, least) {
+    const whole = 12 * Math.floor(unitDev / 2);
+    return Math.max(12 * least, whole >= 4.5 * unitDev ? whole : 6 * unitDev);
+  }
   function mountStage(container, opts) {
     opts = opts || {};
     let stage = container.querySelector(':scope > .ui5-stage');
@@ -105,8 +115,8 @@
       const px = (426 * pxDev / dpr > w + 1 && pxDev > dpr) ? 1 : pxDev / dpr;
       stage.style.setProperty('--portrait-inset', Math.max(0, Math.floor((426 - w / px) / 2)) + 'px');
       const kb = Math.max(least, Math.floor(pxDev * 2 / 3)) / dpr;
-      // 小字：舞台 3 倍时 12 像素；4 倍起取舞台每格一半（2K 屏 5 倍 → 24 像素），不再一直卡在 12 像素看不清
-      const ks = Math.max(least, Math.floor(pxDev / 2)) / dpr;
+      // 小字：3 倍舞台 18 像素，4、5 倍 24 像素，6 倍 36 像素（见 smallTextDev）
+      const ks = smallTextDev(pxDev, least) / 12 / dpr;
       stage.style.setProperty('--px', px);
       stage.style.setProperty('--kb', kb);
       stage.style.setProperty('--ks', ks);
@@ -1543,6 +1553,7 @@
   }
 
   global.MinerUIv5 = {
+    smallTextDev,
     disableStage,
     renderPager,
     mountStage,

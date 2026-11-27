@@ -471,22 +471,28 @@
   // 全游戏只用两档字：小字 --hud-fs-s、正文 --hud-fs（战斗栏、按钮、画布里的字都用这两档）。
   // 像素字只在 12 个“屏幕真实像素”的整数倍时清晰，所以按设备像素取整：
   // 125%/150% 缩放的电脑和手机上也不会发糊；最小一档不小于约 12 个 CSS 像素。
-  // 小字取每格一半：3 倍时 12 像素，2K 屏（5 倍）24 像素，不再停在 12 像素。
-  const tiers = { unit: 1, small: 12, big: 12 };
+  // 小字和舞台同一规则（MinerUIv5.smallTextDev）：3 倍 18 像素（1920×945 等非全屏窗口），4、5 倍 24 像素，6 倍 36 像素。
+  const tiers = { unit: 1, small: 12, big: 12, touch: 24 };
   function fitViewport() {
     const dpr = window.devicePixelRatio || 1;
     const least = Math.max(1, Math.round(dpr));
     const unitDev = Math.max(least, Math.floor(Math.min(window.innerWidth / 426, window.innerHeight / 240) * dpr + 1e-6));
     tiers.unit = unitDev / dpr;
-    tiers.small = 12 * Math.max(least, Math.floor(unitDev / 2)) / dpr;
+    tiers.small = UI.smallTextDev(unitDev, least) / dpr;
     tiers.big = 12 * Math.max(least, Math.floor(unitDev * 2 / 3)) / dpr;
+    // 触屏大按键：手机上正文还是约 12 像素，按键字用小字的两倍（约 24 像素）；
+    // 平板、触屏电脑正文已到 24 像素以上，按键字就用正文，不再翻倍到 36/48 像素把「甩出」「出钩」撑出按钮
+    tiers.touch = tiers.big >= 24 - 1e-6 ? tiers.big : tiers.small * 2;
     const root = document.documentElement.style;
     root.setProperty('--hud-unit', tiers.unit + 'px');
     root.setProperty('--hud-fs', tiers.big + 'px');
     root.setProperty('--hud-fs-s', tiers.small + 'px');
     root.setProperty('--hud-fs-x', tiers.small * 2 + 'px');
+    root.setProperty('--hud-fs-t', tiers.touch + 'px');
     // 小字相对 12 CSS 像素放大了几倍：底栏宽度、高度按它一起放大，字变大不挤
     root.setProperty('--hud-ks', String(tiers.small / 12));
+    // 像素小图（16/32 格的头像）只能整数倍放大，取 --hud-ks 的整数部分，1.5 倍档时不糊
+    root.setProperty('--hud-ik', String(Math.max(1, Math.floor(tiers.small / 12 + 1e-6))));
     root.setProperty('--dev-px', 1 / dpr + 'px');
   }
 

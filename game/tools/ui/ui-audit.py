@@ -1,7 +1,7 @@
 """Walk the gold-miner UI screen by screen at several viewports, save screenshots
 and report text overflow, clipped/off-screen text, non-pixel fonts and blurry sizes.
 
-usage: python3 ui-audit.py <base-url> <out-dir> [viewport ...]   viewport like 1536x730
+usage: python3 ui-audit.py <base-url> <out-dir> [viewport ...]   viewport like 1536x730 or 1536x730@1.25 (device pixel ratio)
 """
 import json, sys, os
 from playwright.sync_api import sync_playwright
@@ -47,8 +47,9 @@ DIAG = r"""
     if (fam !== 'DeepClaw Pixel' && out.fonts[fam] <= 6) (out.fonts['@' + fam] ||= []).push(path(el) + ' :: ' + n.textContent.trim().slice(0, 30));
     // effective pixel size after transforms
     const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
-    const eff = parseFloat(s.fontSize) * scale;
-    if (fam === 'DeepClaw Pixel' && Math.abs(eff / 12 - Math.round(eff / 12)) > 0.05 && !seen.has('b' + path(el))) {
+    // 按屏幕真实像素量：像素字 12 的整数倍最清楚；3 倍舞台的小字档是 18（1.5 倍），也算合格
+    const eff = parseFloat(s.fontSize) * scale * devicePixelRatio;
+    if (fam === 'DeepClaw Pixel' && Math.abs(eff / 6 - Math.round(eff / 6)) > 0.1 && !seen.has('b' + path(el))) {
       seen.add('b' + path(el));
       out.blurry.push(`${path(el)} :: ${eff.toFixed(1)}px :: ${n.textContent.trim().slice(0, 24)}`);
     }
@@ -103,10 +104,11 @@ def shot(page, view, name, report):
     report[f'{view}/{name}'] = d
 
 def run_view(pw, view, report):
-    w, h = map(int, view.split('x'))
+    size, _, dpr = view.partition('@')
+    w, h = map(int, size.split('x'))
     mobile = w < 700
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1,
+    ctx = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=float(dpr or 1),
                               has_touch=mobile, is_mobile=mobile)
     page = ctx.new_page()
     errors = []
