@@ -542,6 +542,7 @@
 <script src="miner-transitions.js"></script>
 <script src="ui-v5/miner-ui-v5.js"></script>
 <script src="ui-v5/miner-game-ui.js"></script>
+<script src="ui-v5/miner-guide.js"></script>
 <script>
 const headless = globalThis.MINER_SERVER === true;
 const RouteV5 = globalThis.MinerRouteV5;
@@ -2050,6 +2051,24 @@ function ridingLift() {
   return chapter.phase === 'combat' && encounter.liftRemaining > 0;
 }
 
+// 前三段教程开头，铜哨在传声管里说话时（本地游戏）矿场停住；联机时她的话自己翻，不停服务器。
+function guideHold() {
+  return !headless && !online && Boolean(globalThis.MinerGuide?.holding());
+}
+
+function syncGuide() {
+  if (headless || !globalThis.MinerGuide) return;
+  const match = chapter.phase === 'combat' && !(encounter?.liftRemaining > 0) ? /^training-(\d+)$/.exec(chapter.current?.id ?? '') : null;
+  MinerGuide.sync({
+    trainingRound: match ? Number(match[1]) : null,
+    key: match ? `${chapter.runSeed}:${chapter.current.id}` : null,
+    characters: slots.filter(s => s.player).map(s => s.player.character),
+    online: Boolean(online),
+    paused: gamePaused,
+    phase: chapter.phase,
+  });
+}
+
 function returnToMap() {
   if (chapter.phase !== 'report' || Object.keys(chapter.personalRewards).length) return;
   chapter.combatReport = null;
@@ -2564,7 +2583,7 @@ function withinPulse(keeper, x, y) {
 
 function castHook(p) {
   if (!p || p.downed || chapter.phase !== 'combat') return;
-  if (p.hook || ridingLift() || isRescueWalking(p)) return;
+  if (p.hook || ridingLift() || guideHold() || isRescueWalking(p)) return;
   if (whiffLocked(p)) {
     // Empty-hook recovery: the press is swallowed, and the hook head flashes so it doesn't feel dropped.
     p.castDeniedAt = combatTime;
@@ -2648,7 +2667,7 @@ function throwAngle(p, hook) {
 }
 
 function flingOrThrow(p) {
-  if (!p || p.downed || chapter.phase !== 'combat' || ridingLift() || isRescueWalking(p) || combatTime < p.flingReadyAt) return;
+  if (!p || p.downed || chapter.phase !== 'combat' || ridingLift() || guideHold() || isRescueWalking(p) || combatTime < p.flingReadyAt) return;
   const h = p.hook;
   if (h?.state === 'reel' && canFlingReelingOre(p, h)) {
     const type = h.carrying.data.type;
@@ -3545,6 +3564,7 @@ function update(dt) {
     dt -= seconds;
     if (dt <= 0) return;
   }
+  if (guideHold()) return;
   if (encounter.growthMode === 'timed') {
     const remaining = encounter.extractAt === null ? timedRemaining : encounter.extractAt - combatTime;
     dt = Math.min(dt, Math.max(0, remaining));
@@ -4968,6 +4988,7 @@ function loop(now) {
   lastTick = now;
   if (!online || online.hasState) syncAudio();
   touchPadTick?.();
+  syncGuide();
   if (online) {
     if (online.hasState && chapter.phase === 'combat') draw(now);
     updateLift();

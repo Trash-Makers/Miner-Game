@@ -308,7 +308,7 @@ const assets = new Map([
   // 像素美术 v2：角色小人、立绘、头像和矿场图集（由 miner-pixel-v2/tools/build_all.py 生成）
   ['/miner-pixel-v2/manifest.json', ['application/json; charset=utf-8', readFileSync(new URL('./miner-pixel-v2/manifest.json', import.meta.url))]],
   ...[
-    'miners.png', 'world.png',
+    'miners.png', 'world.png', 'guide/tongshao.png', 'guide/tongshao-mini.png',
     ...['ledger', 'hammer', 'scout', 'keeper'].flatMap(id =>
       ['portrait', 'avatar', 'idle', 'walk', 'cast', 'reel', 'hit', 'collect', 'victory', 'down'].map(pose => `characters/${id}/${pose}.png`)),
   ].map(file => {
@@ -319,6 +319,7 @@ const assets = new Map([
   ['/ui-v5/miner-ui-v5.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-ui-v5.js', import.meta.url), 'utf8')]],
   ['/ui-v5/game.css', ['text/css; charset=utf-8', readFileSync(new URL('./ui-v5/game.css', import.meta.url), 'utf8')]],
   ['/ui-v5/miner-game-ui.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-game-ui.js', import.meta.url), 'utf8')]],
+  ['/ui-v5/miner-guide.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-guide.js', import.meta.url), 'utf8')]],
   ['/ui-v5/fonts/OFL.txt', ['text/plain; charset=utf-8', readFileSync(new URL('./ui-v5/fonts/OFL.txt', import.meta.url), 'utf8')]],
   ['/ui-v5/fonts/deepclaw-pixel-12.woff2', ['font/woff2', readFileSync(new URL('./ui-v5/fonts/deepclaw-pixel-12.woff2', import.meta.url))]],
   ...[

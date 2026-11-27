@@ -307,7 +307,7 @@ function applyDeckEvents(p, events) {
 }
 
 function canActWithCards(p) {
-  return p?.deckState?.inCombat && !p.downed && chapter.phase === 'combat' && !ridingLift() && !isRescueWalking(p);
+  return p?.deckState?.inCombat && !p.downed && chapter.phase === 'combat' && !ridingLift() && !guideHold() && !isRescueWalking(p);
 }
 
 function rollBuildSlot(p, kind, index, expected) {
@@ -1318,7 +1318,7 @@ function renderBuildHUD() {
         localCrew ? `${BUILD_KEY_LABELS[p.slot]} 短按打首牌，长按轮转，也可点牌。` : '按 1/2/3 或点卡牌打出。');
     return `<div class="tutorial-lane" ${lane.done ? 'data-done' : ''} style="--miner-accent:${p.color}">
       <div><strong>${p.id} · ${spec.name}</strong>${lane.done ? '已完成 · 等待队友' : goal}</div>
-      ${lane.done ? '' : `<div class="ui5-tutorial-hint">${hint}</div>`}
+      ${lane.done ? '' : `<div class="ui5-tutorial-hint"><img class="guide-mini" src="miner-pixel-v2/guide/tongshao-mini.png" alt="铜哨">${hint}</div>`}
     </div>`;
   }).join('') : '';
 

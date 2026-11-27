@@ -1,11 +1,11 @@
-"""一键导出 miner-pixel-v2 的全部图：miners.png、world.png、characters/、manifest.json。
+"""一键导出 miner-pixel-v2 的全部图：miners.png、world.png、characters/、guide/、manifest.json。
 
     python3 miner-pixel-v2/tools/build_all.py
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
-import build_miners, build_chars
+import build_miners, build_chars, fc_faces
 import monsters as MO
 import world_art as WA
 
@@ -85,6 +85,7 @@ def build_world():
 if __name__ == '__main__':
     clips = build_miners.build()
     build_chars.build()
+    fc_faces.build(os.path.join(OUT, 'guide'))
     world = build_world()
     manifest = {
         'version': 2,

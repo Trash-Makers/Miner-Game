@@ -1065,3 +1065,47 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .ui5-shop-row.items .info > .name { grid-area: 1 / 1; padding-right: 0; }
 .ui5-game .ui5-shop-row.items .info > .ui5-tag.price { position: relative; grid-area: 1 / 2; top: auto; right: auto; transform: none; }
 .ui5-game .ui5-shop-row.items .info > .desc { grid-column: 1 / -1; padding-right: 0; }
+
+/* ---- 引导人物「铜哨」的传声管对话框（claude 2026-11-27）----
+   FC 日式 RPG 的对话窗：黑底、白色双线框、左边方头像、逐字出字、右下角 ▼ 翻页。
+   头像是 32×32 的原画，按 --hud-ks 的整数倍放大（桌面 2 倍档就是 128px），不糊。 */
+.guide-talk {
+  --gk: var(--hud-ks, 1);
+  position: absolute; z-index: 3; left: 50%; bottom: 3%; transform: translateX(-50%);
+  /* 一行约 19 个字 + 头像；字号随屏幕档位走，所以宽度也跟字号走 */
+  width: min(96%, calc(var(--hud-fs, 12px) * 19 + 96px * var(--gk))); box-sizing: border-box;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: calc(6px * var(--gk));
+  padding: calc(5px * var(--gk)) calc(7px * var(--gk)) calc(9px * var(--gk));
+  background: #000; color: #fcfcfc; border: calc(2px * var(--gk)) solid #fcfcfc; border-radius: calc(4px * var(--gk));
+  box-shadow: 0 0 0 calc(2px * var(--gk)) #000, 0 calc(3px * var(--gk)) 0 calc(2px * var(--gk)) rgb(0 0 0 / .45);
+  font: var(--hud-fs, 12px)/1.5 var(--pixel-font); text-align: left; cursor: pointer; touch-action: manipulation;
+}
+.guide-talk[hidden] { display: none; }
+.guide-talk-face { width: calc(32px * var(--gk) * 2); height: calc(32px * var(--gk) * 2); margin: calc(1px * var(--gk)); box-shadow: 0 0 0 calc(1px * var(--gk)) #fcfcfc; background: #3cbcfc; }
+.guide-talk-face img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.guide-talk-body { min-width: 0; }
+.guide-talk-name { display: block; color: #f8b800; font-weight: normal; font-size: var(--hud-fs, 12px); line-height: 1.3; }
+.guide-talk-name small { margin-left: .6em; color: #bcbcbc; font-size: var(--hud-fs-s, 12px); }
+.guide-talk-text { margin: calc(2px * var(--gk)) 0 0; min-height: 3em; overflow-wrap: anywhere; }
+.guide-talk-next { position: absolute; right: calc(8px * var(--gk)); bottom: calc(2px * var(--gk)); font-size: var(--hud-fs-s, 12px); line-height: 1; visibility: hidden; }
+.guide-talk.is-done:not(.is-auto) .guide-talk-next { visibility: visible; animation: guide-blink 0.8s steps(1) infinite; }
+@keyframes guide-blink { 50% { visibility: hidden; } }
+.guide-talk-skip {
+  position: absolute; right: calc(6px * var(--gk)); top: calc(-1 * (var(--hud-fs-s, 12px) * 1.4 + 6px * var(--gk)));
+  margin: 0; padding: 1px calc(4px * var(--gk)); min-height: 0; height: auto; width: auto;
+  font: var(--hud-fs-s, 12px)/1.3 var(--pixel-font); color: #fcfcfc; background: #000; border: calc(1px * var(--gk)) solid #fcfcfc; border-radius: 2px; cursor: pointer;
+}
+.guide-talk.is-auto { cursor: default; pointer-events: none; opacity: .94; }
+.guide-talk.is-auto .guide-talk-skip { display: none; }
+.guide-talk.is-auto .guide-talk-face { width: calc(32px * var(--gk)); height: calc(32px * var(--gk)); }
+.guide-talk.is-auto .guide-talk-text { min-height: 1.5em; }
+/* 手机：对话框占满矿场宽度，贴着底边放 */
+@media (max-width: 700px), (max-height: 500px) {
+  .guide-talk { width: calc(100% - 8px); bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .guide-talk.is-done .guide-talk-next { animation: none; } }
+/* 底栏教程提示前面的小头像：表示这句是铜哨在传声管里说的 */
+.ui5-game .ui5-tutorial-hint .guide-mini { width: calc(16px * var(--hud-ks, 1)); height: calc(16px * var(--hud-ks, 1)); margin: calc(-1.1px * var(--hud-ks, 1)) 3px calc(-1.1px * var(--hud-ks, 1)) 0; vertical-align: top; image-rendering: pixelated; }
+.guide-talk-skip .ui5-key { height: auto; min-width: 0; font: inherit; line-height: 1.1; padding: 0 2px; vertical-align: baseline; }
+/* 路线图上的告别语：固定在屏幕下方正中，不挡点击 */
+.guide-talk.is-toast { position: fixed; z-index: 30; left: 50%; bottom: max(12svh, 60px); width: min(94vw, calc(var(--hud-fs, 12px) * 22 + 64px * var(--gk))); }
