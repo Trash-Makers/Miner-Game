@@ -120,7 +120,7 @@ for (let k = 0; k < 30; k++) for (const pool of ['treasure', 'shop', 'boss', 'de
 }
 ok(B.removeCardPrice(0, ['it_pickaxe']) === 30, 'pickaxe halves remove');
 
-// 7) 教学关：每个角色 3 关，牌和道具都存在，第 1 关不给牌，第 3 关是完整起始牌组 + 展台道具 + 选牌
+// 7) 教学关：每个角色 3 关，牌和道具都存在，第 1 关是共用基础课、不给牌，第 3 关是完整起始牌组 + 展台道具 + 选牌
 for (const ch of CHARS) {
   const T = B.TUTORIALS[ch];
   ok(T?.length === 3, `${ch} has 3 tutorials`);
@@ -131,7 +131,13 @@ for (const ch of CHARS) {
   ok(B.tutorialDeck(ch, 2).length === 6, `${ch} L3 starter deck`);
   ok(B.ITEMS[T[2].pedestal], `${ch} L3 pedestal item`);
   ok(T[2].reward.cardReward, `${ch} L3 first card reward`);
-  for (const t of T) ok(t.monsters.length && t.ores.length && t.hints.length, `${ch} ${t.name} complete`);
+  for (const t of T.slice(1)) ok(t.monsters.length && t.ores.length && t.hints.length, `${ch} ${t.name} complete`);
+  // 第 1 关：四个角色共用的基础课，按顺序教出钩、矿袋、甩矿、收钩途中甩、打断、挡弹，矿只放大家都拉得动的
+  const steps = T[0].steps?.map(step => step.id).join(',');
+  ok(steps === 'cast,bag,throw,reelFling,interrupt,block', `${ch} L1 basics steps ${steps}`);
+  ok(T[0].steps === B.TUTORIALS.ledger[0].steps, `${ch} L1 shares the basics`);
+  ok(T[0].ores.length >= 3 && T[0].ores.every(ore => ore.size !== 'large'), `${ch} L1 ores everyone can pull`);
+  ok(T[0].steps.every(step => step.text && step.goal && Object.keys(step.need).length), `${ch} L1 step text and goals`);
 }
 ok(new Set(['ledger', 'hammer', 'scout', 'keeper'].map(c => B.TUTORIALS[c][0].name)).size === 4, 'L1 differs per character');
 

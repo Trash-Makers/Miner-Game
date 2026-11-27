@@ -442,12 +442,19 @@ function setupTraining() {
   encounter.trainingSpawns = [];
   for (const p of getAliveOccupiedPlayers()) {
     const spec = trainingSpec(p);
-    encounter.training[p.slot] = { kills: 0, interrupts: 0, shieldBlock: 0, pedestal: false, done: false, hint: '', seen: [] };
+    const lane = encounter.training[p.slot] = {
+      kills: 0, interrupts: 0, shieldBlock: 0, pedestal: false, done: false, hint: '', seen: [],
+      reels: 0, reelFlings: 0, oreBlocks: 0, step: 0, base: null, oreAt: 0,
+    };
     tutorialHint(p, 'start');
     for (const ore of spec.ores) {
       const type = ore.size === 'slag' ? SLAG :
         makeOreType(ORE_SIZES.find(size => size.id === ore.size), ORE_RARITIES.find(rarity => rarity.id === ore.rarity));
       placeOre(p.x + ore.dx, p.y + ore.depth, type);
+    }
+    if (spec.steps) {
+      startTrainingStep(p, lane, 0);
+      continue;
     }
     for (const enemy of spec.monsters) {
       for (let i = 0; i < (enemy.count ?? 1); i++) {
@@ -457,8 +464,73 @@ function setupTraining() {
     if (spec.pedestal) placePedestal(p, spec.pedestal);
   }
   encounter.trainingSpawns.sort((a, b) => a.at - b.at);
-  encounter.total = encounter.trainingSpawns.length;
+  encounter.total = getAliveOccupiedPlayers().reduce((sum, p) => sum + trainingSpec(p).monsters
+    .reduce((count, enemy) => count + (enemy.count ?? 1), 0), 0);
   encounter.nextSlagAt = 0;
+}
+
+// 基础课：每一步开头记下当时的计数，做够 need 里的数就进下一步；有怪的步骤这时才放怪。
+const TRAINING_COUNTERS = ['kills', 'interrupts', 'reels', 'reelFlings', 'oreBlocks'];
+
+function trainingStep(p, lane = encounter?.training?.[p?.slot]) {
+  return lane && trainingSpec(p)?.steps?.[lane.step];
+}
+
+function startTrainingStep(p, lane, index) {
+  lane.step = index;
+  lane.base = Object.fromEntries(TRAINING_COUNTERS.map(key => [key, lane[key]]));
+  const step = trainingStep(p, lane);
+  lane.hint = step.text;
+  if (step.monster) {
+    encounter.trainingSpawns.push({ ...step.monster, at: combatTime + 1.2, ownerSlot: p.slot });
+    encounter.trainingSpawns.sort((a, b) => a.at - b.at);
+  }
+  if (step.oreRange) {
+    // 这一步要的是远处的矿：两侧各补一块中矿
+    for (const side of [-1, 1]) {
+      spawnReachableOre(slots[p.slot], makeOreType(ORE_SIZES[1], ORE_RARITIES[0]), pitPoint(slots[p.slot], side * 0.22, step.oreRange), step.oreRange - 40, Math.random);
+    }
+  }
+  if (index > 0) {
+    showBuildEffect(p, `第 ${index + 1} 步 · ${step.goal}`, '#ffdf91');
+    playSound('stinger', p, 'clear');
+  }
+}
+
+function trainingStepCount(p, lane, key) {
+  return key === 'bag' ? p.oreBag?.length ?? 0 : lane[key] - lane.base[key];
+}
+
+function trainingStepDone(p, lane) {
+  const step = trainingStep(p, lane);
+  return Object.entries(step.need).every(([key, value]) => trainingStepCount(p, lane, key) >= value);
+}
+
+// 计数：拉回矿、收钩途中甩、矿石挡弹。不在教程里时什么也不做。
+function trainingCount(p, key) {
+  const lane = encounter?.training?.[p?.slot];
+  if (lane && key in lane) lane[key]++;
+}
+
+// 基础课里矿用完了就补：自己这条道上能钩到的矿少于两块时，隔一会儿冒一块（中矿和矿渣轮着来）。
+function resupplyTrainingOres(p, lane) {
+  if (combatTime < lane.oreAt) return;
+  const range = trainingStep(p, lane)?.oreRange;
+  const free = reachableOres(slots[p.slot], ores.filter(ore => ore.alive && !ore.pedestal &&
+    (!range || Math.hypot(ore.x - p.x, ore.y - p.y) >= range - 60)), 330);
+  if (free.length >= 2) return;
+  lane.oreAt = combatTime + 1.4;
+  lane.refills = (lane.refills ?? 0) + 1;
+  const type = range ? makeOreType(ORE_SIZES[1], ORE_RARITIES[0]) :
+    lane.refills % 3 === 0 ? SLAG : makeOreType(ORE_SIZES[lane.refills % 2 ? 1 : 0], ORE_RARITIES[0]);
+  spawnReachableOre(slots[p.slot], type, pitPoint(slots[p.slot], (lane.refills % 2 ? -1 : 1) * (range ? 0.22 : 0.3), range ?? 175), range ? range - 40 : 0, Math.random);
+}
+
+// 这一下打死怪之前还差什么（差的话怪留 1 滴血并提醒）
+function trainingKillGoal(p, lane) {
+  const step = trainingStep(p, lane);
+  if (step) return lane.base.kills + (step.need.kills ?? Infinity);
+  return trainingSpec(p).objective.kills;
 }
 
 function advanceTrainingSpawns() {
@@ -489,6 +561,13 @@ function tutorialChallengeMissing(p) {
   const lane = encounter.training?.[p.slot];
   const target = trainingSpec(p)?.objective;
   if (!lane || lane.done) return '';
+  const step = trainingStep(p, lane);
+  if (step) {
+    if (trainingStepCount(p, lane, 'reelFlings') < (step.need.reelFlings ?? 0)) return '先在收钩途中甩一次';
+    if (trainingStepCount(p, lane, 'interrupts') < (step.need.interrupts ?? 0)) return '先用空钩打断一次蓄力';
+    if (trainingStepCount(p, lane, 'oreBlocks') < (step.need.oreBlocks ?? 0)) return '先用矿袋里的矿挡一发';
+    return '';
+  }
   if (lane.interrupts < (target.interrupts ?? 0)) return '先打断一次蓄力';
   if (lane.shieldBlock < (target.shieldBlock ?? 0)) return '先用灯罩挡一次伤害';
   return '';
@@ -497,9 +576,24 @@ function tutorialChallengeMissing(p) {
 function checkTrainingResult() {
   const miners = getOccupiedPlayers();
   for (const p of miners) {
-    const objective = trainingSpec(p).objective;
+    const spec = trainingSpec(p);
+    const objective = spec.objective;
     const lane = encounter.training[p.slot];
-    if (lane.done || lane.kills < objective.kills || (objective.pedestal && !lane.pedestal) || tutorialChallengeMissing(p)) continue;
+    if (lane.done) continue;
+    if (spec.steps) {
+      let finished = false;
+      while (trainingStepDone(p, lane)) {
+        if (lane.step + 1 >= spec.steps.length) {
+          finished = true;
+          break;
+        }
+        startTrainingStep(p, lane, lane.step + 1);
+      }
+      if (!finished) {
+        resupplyTrainingOres(p, lane);
+        continue;
+      }
+    } else if (lane.kills < objective.kills || (objective.pedestal && !lane.pedestal) || tutorialChallengeMissing(p)) continue;
     tutorialHint(p, 'clear');
     lane.done = true;
     if (miners.length > 1) {
@@ -615,7 +709,7 @@ function damageMonster(m, amount, p, volley = null, impact = {}) {
   if (lane && m.hp <= damage) {
     const trainee = slots[m.ownerSlot].player;
     const required = tutorialChallengeMissing(trainee);
-    if (required && lane.kills + 1 >= trainingSpec(trainee).objective.kills) {
+    if (required && lane.kills + 1 >= trainingKillGoal(trainee, lane)) {
       damage = m.hp - 1;
       if (combatTime >= (lane.remindAt ?? 0)) {
         showBuildEffect(trainee, required);
@@ -1299,6 +1393,14 @@ function resonanceBadges(p) {
   }).join('');
 }
 
+function trainingStepGoal(p, lane, step) {
+  const counts = Object.entries(step.need).map(([key, value]) => {
+    const label = { reels: '拉回', bag: '矿袋', reelFlings: '途中甩', interrupts: '打断', oreBlocks: '挡弹', kills: '击败' }[key];
+    return `${label} ${Math.min(value, trainingStepCount(p, lane, key))}/${value}`;
+  });
+  return `第 ${lane.step + 1}/${trainingSpec(p).steps.length} 步 · ${step.goal} · ${counts.join(' · ')}`;
+}
+
 function renderBuildHUD() {
   const dock = document.getElementById('buildDock');
   const miners = online ? [slots[online.slot]?.player].filter(Boolean) : getOccupiedPlayers();
@@ -1307,17 +1409,18 @@ function renderBuildHUD() {
     const spec = trainingSpec(p);
     const lane = encounter.training[p.slot];
     const objective = spec.objective;
-    const goal = [
+    const step = trainingStep(p, lane);
+    const goal = step ? trainingStepGoal(p, lane, step) : [
       `击败 ${lane.kills}/${objective.kills}`,
       objective.interrupts && `打断 ${Math.min(lane.interrupts, objective.interrupts)}/${objective.interrupts}`,
       objective.shieldBlock && `灯罩挡伤 ${Math.min(lane.shieldBlock, objective.shieldBlock)}/${objective.shieldBlock}`,
       objective.pedestal && (lane.pedestal ? '已取道具' : '钩取展台'),
     ].filter(Boolean).join(' · ');
-    const hint = lane.hint.replace(/^(每)?收回一块矿 \+1 矿能[^。]*。/, '收回矿石点亮矿能灯。')
+    const hint = controlText(p, lane.hint).replace(/^(每)?收回一块矿 \+1 矿能[^。]*。/, '收回矿石点亮矿能灯。')
       .replace('按 1/2/3 或点卡牌打出。',
         localCrew ? `${BUILD_KEY_LABELS[p.slot]} 短按打首牌，长按轮转，也可点牌。` : '按 1/2/3 或点卡牌打出。');
     return `<div class="tutorial-lane" ${lane.done ? 'data-done' : ''} style="--miner-accent:${p.color}">
-      <div><strong>${p.id} · ${spec.name}</strong>${lane.done ? '已完成 · 等待队友' : goal}</div>
+      <div><strong>${p.id} · ${spec.name} ·</strong>${lane.done ? '已完成 · 等待队友' : goal}</div>
       ${lane.done ? '' : `<div class="ui5-tutorial-hint"><img class="guide-mini" src="miner-pixel-v2/guide/tongshao-mini.png" alt="铜哨">${hint}</div>`}
     </div>`;
   }).join('') : '';

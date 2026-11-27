@@ -31,7 +31,9 @@ const game = new Script([
       configureMiner(p, 'character', 'scout');
       startRun();
       while (ridingLift()) ticks(1);
-      const large = ores.find(ore => ore.x === p.x && ore.type.size.id === 'large');
+      // 第一段是共用基础课，没有大矿：在正下方放一块，验证猎脉拉不动大矿时空钩收回
+      for (const ore of ores) if (Math.abs(ore.x - p.x) < 40) ore.alive = false;
+      const large = placeOre(p.x, p.y + 125, makeOreType(ORE_SIZES.find(size => size.id === 'large'), ORE_RARITIES[0]));
       for (let attempt = 0; attempt < 2; attempt++) {
         aimAt(p, large);
         for (let i = 0; p.hook?.state === 'cast' && i < 90; i++) ticks(1);

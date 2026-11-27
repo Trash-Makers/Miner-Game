@@ -947,6 +947,20 @@ const CHARACTERS = {
 const DEFAULT_CHARACTERS = Object.keys(CHARACTERS);
 const BUILD_KEYS = ['KeyQ', 'Period', 'KeyU', 'KeyR'];
 const BUILD_KEY_LABELS = ['Q', '.', 'U', 'R'];
+// 教程提示里的按键说法：触屏、联机（大家都用 WASD / 鼠标）、单人和同屏各自的键位
+const CONTROL_WORDS = [
+  { aim: '鼠标（或 A/D）', cast: '左键（或 W）', fling: '右键（或 S / 空格）' },
+  { aim: ' ←/→ ', cast: ' ↑ ', fling: ' ↓ ' },
+  { aim: ' J/L ', cast: ' I ', fling: ' K ' },
+  { aim: ' F/H ', cast: ' T ', fling: ' G ' },
+];
+const TOUCH_CONTROL_WORDS = { aim: ' ◀ ▶ ', cast: '「出钩」', fling: '「甩出」' };
+
+function controlText(p, text) {
+  const touch = !headless && document.body.classList.contains('touch-play');
+  const words = touch ? TOUCH_CONTROL_WORDS : CONTROL_WORDS[online ? 0 : p?.slot ?? 0] ?? CONTROL_WORDS[0];
+  return text.replace(/\{(aim|cast|fling)\}/g, (_, key) => words[key]);
+}
 const DEPARTURE_SECONDS = 1.8;
 
 const CONSUMABLES = [
@@ -1296,6 +1310,7 @@ function finishReel(p, ore) {
   if (s && field) Deck.addEnergy(s, field.energy);
   if (info.gold) addBuildGold(p, info.gold);
   stashOre(p, bankOre(p, ore, info.oreValue ?? 0));
+  trainingCount(p, 'reels');
   const events = emitGear(p, 'reel', oreBuildInfo(ore.type));
   if (field && events.some(event => event.type === 'summon') && helperCap(p) > 0) dropHeldOre(p);
   if (info.doubleCatch) {
@@ -1326,7 +1341,8 @@ function addEffect(ef) {
 }
 
 // ---------- Init / Reset ----------
-function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
+// soloSlot：联机教程房（服务器给每个座位开的单人教程）里，这一个座位单独站在顶台中央。
+function initGame(playerCount, atTitle = false, runSeed = readRunSeed(), { soloSlot = null } = {}) {
   if (!headless) {
     togglePause(false);
     showingTitle = atTitle;
@@ -1334,8 +1350,12 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
   const count = DIFFICULTY_PRESETS[playerCount] ? playerCount : 2;
   currentPlayerCount = count;
   activePreset = DIFFICULTY_PRESETS[count];
+  tutorialTurn = null;
+  remoteGuideHold = false;
+  tutorialSandbox = count === 1 && MINER_CONTROLS.some(pit => pit.slot === soloSlot);
 
-  const occupiedSet = new Set(activePreset.occupiedSlots);
+  const occupiedSet = new Set(tutorialSandbox ? [soloSlot] : activePreset.occupiedSlots);
+  const occupiedOrder = [...occupiedSet].sort((a, b) => a - b);
   slots = MINER_CONTROLS.map(controls => {
     const occupied = occupiedSet.has(controls.slot);
     const pit = {
@@ -1344,7 +1364,7 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed()) {
         posLabel: '顶台中央',
         keysLabel: '左键/W 出钩 · 右键/S/空格 甩出 · A/D 转向',
       } : {}),
-      x: occupied ? W / 2 + (controls.slot - (count - 1) / 2) * PIT_SPACING[count] : null,
+      x: occupied ? W / 2 + (occupiedOrder.indexOf(controls.slot) - (count - 1) / 2) * PIT_SPACING[count] : null,
       y: PLATFORM_Y,
       side: 'top',
       baseAngle: Math.PI / 2,
@@ -1651,7 +1671,7 @@ function entryCharges(node) {
 }
 
 function nodeName(node, bossTitle = true) {
-  const viewer = slots[online?.slot ?? 0]?.player;
+  const viewer = slots[online?.slot ?? 0]?.player ?? getOccupiedPlayers()[0];
   const training = trainingSpec(viewer, node.training);
   if (node.training != null && training) return training.name;
   if (node.type === 'event') return MineEvents.get(node.eventId)?.name ?? ROOM_NAMES.event;
@@ -2038,35 +2058,186 @@ function startRun() {
   if (chapter.phase !== 'setup') return;
   for (const p of getOccupiedPlayers()) giveItem(p, p.starterPick ?? p.starterChoices[0]);
   playSound('elevatorDescend');
+  if (!headless && !online && currentPlayerCount > 1) beginTutorialTurns();
   startTrainingRound(0);
 }
 
 function startTrainingRound(round) {
   chapter.current = { id: `training-${round}`, type: 'growth', growthMode: 'hunt', training: round };
   chapter.notice = '';
+  remoteGuideHold = false;
   startEncounter('growth', 'hunt', round === 0 ? DEPARTURE_SECONDS : 0);
+}
+
+// ---------- 每个人的教程各走各的 ----------
+// 同屏多人：轮流下井。轮到谁，谁一个人站在顶台中央走完三段，其他人先坐在井口；最后一人走完，大家一起去采矿区。
+// 联机：服务器给每个座位开一个单人教程房（tutorialSandbox），主房间在「井底集合」等着，全员走完再合流。
+let tutorialTurn = null; // { order, index, count, bench: { slot: player }, homeX: { slot: x } }
+let tutorialSandbox = false;
+let remoteGuideHold = false;
+
+function beginTutorialTurns() {
+  const order = getOccupiedPlayers().map(p => p.slot);
+  tutorialTurn = { order, index: 0, count: currentPlayerCount, bench: {}, homeX: Object.fromEntries(order.map(slot => [slot, slots[slot].x])) };
+  seatTrainee(order[0]);
+}
+
+function seatTrainee(slot) {
+  for (const seat of tutorialTurn.order) {
+    const pit = slots[seat];
+    if (seat === slot) {
+      pit.player ??= tutorialTurn.bench[seat];
+      delete tutorialTurn.bench[seat];
+      pit.occupied = true;
+      pit.x = W / 2;
+    } else {
+      if (pit.player) tutorialTurn.bench[seat] = pit.player;
+      pit.player = null;
+      pit.occupied = false;
+    }
+  }
+  keysHeld.clear();
+  currentPlayerCount = 1;
+  activePreset = DIFFICULTY_PRESETS[1];
+}
+
+function endTutorialTurns() {
+  for (const seat of tutorialTurn.order) {
+    const pit = slots[seat];
+    pit.player ??= tutorialTurn.bench[seat];
+    pit.occupied = true;
+    pit.x = tutorialTurn.homeX[seat];
+  }
+  currentPlayerCount = tutorialTurn.count;
+  activePreset = DIFFICULTY_PRESETS[currentPlayerCount];
+  tutorialTurn = null;
+}
+
+function currentTrainee() {
+  return tutorialTurn ? slots[tutorialTurn.order[tutorialTurn.index]]?.player ?? null : null;
+}
+
+// 第三段结算页的按钮：还有人没下井时写「换 P2 下井」
+function nextTraineeLabel() {
+  const next = tutorialTurn?.order[tutorialTurn.index + 1];
+  return next == null ? '' : MINER_CONTROLS[next].id;
+}
+
+// 联机主房间：开局刚进第一段教程、还是多人分道时，服务器把它换成各自的教程房
+function tutorialReady() {
+  return chapter.phase === 'combat' && chapter.current?.id === 'training-0' && currentPlayerCount > 1 && !tutorialSandbox;
+}
+
+function beginMuster() {
+  resetArena();
+  encounter = null;
+  chapter.current = null;
+  chapter.notice = '';
+  chapter.phase = 'muster';
+  chapter.muster = Object.fromEntries(getOccupiedPlayers().map(p => [p.slot, { round: 0, step: 0, steps: 0, done: false }]));
+  renderChapter();
+}
+
+// 只搬「这个人是谁、带着什么」，座位、键位、站位留在各自房间里
+const TUTORIAL_SEAT_FIELDS = ['slot', 'id', 'posLabel', 'x', 'y', 'side', 'baseAngle', 'facing', 'color', 'keys', 'keysLabel',
+  'mouseEnabled', 'aimSource', 'rescueKey', 'rescueTarget', 'hook', 'deckState', 'pointer', 'summons', 'returnedOres', 'oreBag', 'holding'];
+
+function exportTutorialPlayer(slot) {
+  const p = slots[slot]?.player;
+  if (!p) return null;
+  const data = { ...p };
+  for (const key of TUTORIAL_SEAT_FIELDS) delete data[key];
+  return JSON.stringify(data);
+}
+
+function importTutorialPlayer(slot, json) {
+  const p = slots[slot]?.player;
+  if (!p || typeof json !== 'string') return;
+  const data = JSON.parse(json);
+  for (const key of TUTORIAL_SEAT_FIELDS) delete data[key];
+  Object.assign(p, data, { downed: false, hook: null, deckState: null, rescueTarget: null, pointer: null, summons: [], returnedOres: [] });
+  clearOreBag(p);
+  refreshStats(p);
+  p.oil = p.maxOil;
+  stateRevision++;
+}
+
+function startTutorialSeat() {
+  if (!tutorialSandbox || chapter.phase !== 'setup') return;
+  playSound('elevatorDescend');
+  startTrainingRound(0);
+}
+
+function tutorialProgress() {
+  const p = getOccupiedPlayers()[0];
+  const lane = encounter?.training?.[p?.slot];
+  const steps = trainingSpec(p)?.steps?.length ?? 0;
+  return {
+    round: chapter.phase === 'trained' ? 3 : chapter.current?.training ?? 0,
+    step: steps ? lane?.step ?? 0 : 0,
+    steps,
+    finished: chapter.phase === 'trained',
+    kills: chapter.runKills,
+  };
+}
+
+function setMusterProgress(slot, progress) {
+  const entry = chapter.muster?.[slot];
+  if (!entry || entry.done) return;
+  const { round, step, steps } = progress;
+  if (entry.round === round && entry.step === step && entry.steps === steps) return;
+  Object.assign(entry, { round, step, steps });
+  stateRevision++;
+}
+
+function finishTutorialSeat(slot, json, kills = 0) {
+  const entry = chapter.muster?.[slot];
+  if (chapter.phase !== 'muster' || !entry || entry.done) return;
+  importTutorialPlayer(slot, json);
+  entry.done = true;
+  chapter.runKills += kills;
+  stateRevision++;
+  if (!Object.values(chapter.muster).every(seat => seat.done)) return;
+  chapter.muster = null;
+  for (let round = 0; round < TUTORIALS.ledger.length; round++) {
+    chapter.history.push({ id: `training-${round}`, type: 'growth', stage: 0, growthMode: 'hunt' });
+  }
+  chapter.notice = '全员到齐，升降台抵达采矿区。';
+  openRouteMap();
 }
 
 function ridingLift() {
   return chapter.phase === 'combat' && encounter.liftRemaining > 0;
 }
 
-// 前三段教程开头，铜哨在传声管里说话时（本地游戏）矿场停住；联机时她的话自己翻，不停服务器。
+// 前三段教程开头，铜哨在传声管里说话时矿场停住。本地游戏看对话框；联机时每人在自己的教程房里，
+// 客户端把「正在听」告诉服务器（remoteGuideHold），只停这个人自己的房间。
 function guideHold() {
-  return !headless && !online && Boolean(globalThis.MinerGuide?.holding());
+  if (headless) return tutorialSandbox && remoteGuideHold;
+  return !online && Boolean(globalThis.MinerGuide?.holding());
 }
 
+let sentGuideHold = false;
 function syncGuide() {
   if (headless || !globalThis.MinerGuide) return;
   const match = chapter.phase === 'combat' && !(encounter?.liftRemaining > 0) ? /^training-(\d+)$/.exec(chapter.current?.id ?? '') : null;
+  const trainee = currentTrainee();
+  const solo = online ? currentPlayerCount === 1 : true;
   MinerGuide.sync({
     trainingRound: match ? Number(match[1]) : null,
-    key: match ? `${chapter.runSeed}:${chapter.current.id}` : null,
+    key: match ? `${chapter.runSeed}:${trainee?.slot ?? online?.slot ?? ''}:${chapter.current.id}` : null,
+    run: chapter.runSeed,
     characters: slots.filter(s => s.player).map(s => s.player.character),
-    online: Boolean(online),
+    trainee: trainee && tutorialTurn.index > 0 ? `${trainee.id} ${trainee.role}` : '',
+    online: Boolean(online) && !solo,
     paused: gamePaused,
     phase: chapter.phase,
   });
+  const hold = Boolean(online) && MinerGuide.holding();
+  if (online && hold !== sentGuideHold) {
+    sentGuideHold = hold;
+    online.send({ type: 'guide', hold });
+  }
 }
 
 function returnToMap() {
@@ -2080,8 +2251,24 @@ function returnToMap() {
     }
     chapter.current = null;
     encounter = null;
+    if (nextTraineeLabel()) {
+      // 换下一个人：前一个人的三段记录只是他自己的，不算进全队的路线
+      tutorialTurn.index++;
+      chapter.history = chapter.history.filter(entry => !entry.id.startsWith('training-'));
+      seatTrainee(tutorialTurn.order[tutorialTurn.index]);
+      playSound('elevatorDescend');
+      startTrainingRound(0);
+      return;
+    }
+    if (tutorialTurn) endTutorialTurns();
     resetArena();
-    chapter.notice = '升降台抵达采矿区。';
+    if (tutorialSandbox) {
+      chapter.phase = 'trained';
+      chapter.notice = '教程走完了，去井底和队友会合。';
+      renderChapter();
+      return;
+    }
+    chapter.notice = getOccupiedPlayers().length > 1 ? '全员到齐，升降台抵达采矿区。' : '升降台抵达采矿区。';
     openRouteMap();
     return;
   }
@@ -2184,7 +2371,7 @@ function paintChapter(moveFocus) {
     }
     panel.hidden = !visible;
   }
-  room.hidden = memorial || (phase !== 'room' && (!reportPhase || Boolean(reward || report)));
+  room.hidden = memorial || (!['room', 'muster', 'trained'].includes(phase) && (!reportPhase || Boolean(reward || report)));
   if (title || memorial) return;
   if (fighting) {
     updateHUD();
@@ -2648,7 +2835,8 @@ function catchHookOre(p, h, ore, reelMult = 1) {
   h.carrying = { kind: 'ore', data: ore };
   h.state = 'reel';
   h.reelTime = 0;
-  h.reelMult = reelMult;
+  // 基础课「收钩途中甩」那一步收钩放慢，新手有时间按甩出
+  h.reelMult = reelMult * (trainingStep(p)?.slowReel ?? 1);
   if (ore.type.fieldKind) playSound('catchFieldItem', p, ore.type.critterId);
   else playSound('catchMineral', p, ore.type.rarity.id);
   addEffect({ kind: 'spark', x: ore.x, y: ore.y, r: ore.r / 2, color: ore.type.color,
@@ -2672,6 +2860,7 @@ function flingOrThrow(p) {
   if (h?.state === 'reel' && canFlingReelingOre(p, h)) {
     const type = h.carrying.data.type;
     p.hook = null;
+    trainingCount(p, 'reelFlings');
     launchMine(p, type, null, throwAngle(p, h), h.x, h.y, h.reelTime < REEL_BEFORE_FLING);
   } else if (!h && (p.holding || p.returnedOres.length)) {
     const returned = p.returnedOres.length > 0;
@@ -3638,6 +3827,7 @@ function update(dt) {
           encounter.minerStats[p.slot].blocks++;
           playSound('shieldBlock', p);
           blockWithHeldOre(p);
+          trainingCount(p, 'oreBlocks');
           addEffect({ kind: 'text', x: p.x, y: p.y - 24, text: '矿石挡弹！', color: '#80e5ff', life: 0.45, maxLife: 0.45 });
         } else {
           losePlayerOil(p, proj.damage, true, attacker);
@@ -4609,7 +4799,9 @@ function draw(now) {
 
 function updateHUD() {
   const players = getOccupiedPlayers();
-  const name = encounter.training ? (currentPlayerCount > 1 && !online ? `分道作业 · 第 ${chapter.current.training + 1} 段` : nodeName(chapter.current))
+  const trainee = currentTrainee();
+  const name = encounter.training ? (currentPlayerCount > 1 && !online ? `分道作业 · 第 ${chapter.current.training + 1} 段`
+    : (trainee ? `${trainee.id} · ` : '') + nodeName(chapter.current))
     : encounter.type === 'boss' ? STAGES[chapter.stage].boss : encounter.growthMode ? GROWTH_MODES[encounter.growthMode] : ROOM_NAMES[encounter.type];
   const world = encounter.world;
   const room = [name,
@@ -4630,7 +4822,8 @@ function updateHUD() {
   let objective;
   if (encounter.training) {
     const done = Object.values(encounter.training).filter(lane => lane.done).length;
-    objective = `分道 ${done}/${currentPlayerCount}`;
+    // 第几步写在下面的提示条里；这里只写第几段，手机顶栏放得下一行
+    objective = players.length > 1 ? `分道 ${done}/${players.length}` : `教程 ${chapter.current.training + 1}/${TUTORIALS.ledger.length} 段`;
   } else if (encounter.pedestals) {
     const pedestals = Object.values(encounter.pedestals);
     objective = `展台 ${pedestals.filter(pedestal => pedestal.done).length}/${pedestals.length}`;

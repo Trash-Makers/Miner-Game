@@ -198,7 +198,10 @@
   function nextLabel() {
     const node = chapter.current;
     if (chapter.phase === 'won') return '出井';
-    if (node.training != null) return node.training < 2 ? '下一段' : '去采矿区';
+    if (node.training != null) {
+      const next = node.training === 2 && globalThis.nextTraineeLabel?.();
+      return node.training < 2 ? '下一段' : next ? `换 ${next} 下井` : '去采矿区';
+    }
     return node.type === 'boss' ? '深入下一章' : '返回矿井图';
   }
 
@@ -400,11 +403,31 @@
     };
   }
 
+  // 联机开局：每人在自己的教程房里走完三段，先走完的人在这里等队友，到齐自动去采矿区（没有按钮）
+  function renderMuster(panel) {
+    const crew = miners();
+    if (chapter.phase === 'trained' || !chapter.muster) {
+      roomSign(panel, '教程完成', chapter.notice || '去井底和队友会合。', '', null, null, true);
+      return;
+    }
+    const lines = crew.map(p => {
+      const seat = chapter.muster[p.slot];
+      if (!seat) return '';
+      const status = seat.done ? '已到井底' : `教程第 ${seat.round + 1}/3 段` + (seat.steps && seat.round === 0 ? ` · 第 ${seat.step + 1}/${seat.steps} 步` : '');
+      return `${p.id} ${p.role}：${status}`;
+    }).filter(Boolean);
+    const waiting = crew.filter(p => chapter.muster[p.slot] && !chapter.muster[p.slot].done).length;
+    roomSign(panel, '井底集合', `每个人先在自己的井道里走完三段教程，到齐后一起坐升降台去采矿区。还差 ${waiting} 人。\n` + lines.join('\n'),
+      '', null, null, true);
+  }
+
   function renderRoom() {
     const panel = el('roomScene');
     const active = document.activeElement;
     const activeAction = panel.contains(active) && active.dataset.action;
-    if (chapter.phase === 'room') {
+    if (['muster', 'trained'].includes(chapter.phase)) {
+      renderMuster(panel);
+    } else if (chapter.phase === 'room') {
       const { type, growthMode, preview } = chapter.current;
       if (type === 'shop') shop(panel);
       else if (type === 'camp') camp(panel);

@@ -2,7 +2,9 @@
 Solo / same-screen play: the mine holds still while she talks (no clock, no hook, no cards), any cast / fling key or a tap
 pages on, Esc or 跳过 skips; the closing tap does not throw a hook. After round 3 the route map farewell.
 A second run (tutorial seen) shows one short line per round that goes away by itself and does not stop play.
-Online: her lines page by themselves and never stop the room (two browsers in one room).
+Same-screen 2P: miners take turns; P1 goes down alone, the round-3 report says 换 P2 下井, then P2 alone hears the full talk.
+Online: each miner has their own tutorial room; her talk holds only that miner's room (two browsers in one room).
+Round 1 is the basics: the dock hint is step 1 of 6 and names this device's keys (mouse / keyboard / touch buttons).
 
 usage: python3 tools/ui/guide-check.py <base-url> [out-dir] [viewport ...]   viewport like 1536x730
 Prints one line per check and GUIDE CHECK ALL OK / FAILED; screenshots go to out-dir.
@@ -69,7 +71,7 @@ def solo(pw, view):
     page.wait_for_function(LIFT_DONE, timeout=15000)
     page.wait_for_timeout(250)
     s = st()
-    check(view, 'r1: talk box opens after the lift, 3 lines', s['shown'] and s['lines'] == 3 and s['blocking'], f"lines={s['lines']} text={s['text'][:12]}")
+    check(view, 'r1: talk box opens after the lift, 4 lines', s['shown'] and s['lines'] == 4 and s['blocking'], f"lines={s['lines']} text={s['text'][:12]}")
     check(view, 'r1: box inside the mine view, face 32px art at integer scale', s['inView'] and s['inCanvas'] and s['faceOk'] and
           s['face'] and (s['face'][0] * s['dpr']) % 32 == 0, f"box={s['box']} canvas={s['canvas']} face={s['face']} dpr={s['dpr']}")
     check(view, 'r1: text >= 12px and readable size', s['fontPx'] >= 12, f"{s['fontPx']}px")
@@ -116,6 +118,11 @@ def solo(pw, view):
     s7 = st()
     check(view, 'r1: mine clock runs again', s7['time'] > s6['time'], f"t {s6['time']:.3f}->{s7['time']:.3f}")
     check(view, 'r1: dock hint shows the 16px guide face', all(s7['mini']) and len(s7['mini']) >= 1, str(s7['mini']))
+    hint = page.evaluate("""() => ({ goal: document.querySelector('.tutorial-lane strong')?.parentElement.textContent ?? '',
+      hint: document.querySelector('.ui5-tutorial-hint')?.textContent ?? '' })""")
+    keys = '「出钩」' if mobile else '左键'
+    check(view, 'r1: basics step 1/6 with this device\'s keys', '第 1/6 步' in hint['goal'] and keys in hint['hint'] and '{' not in hint['hint'],
+          f"{hint['goal'][:40]} | {hint['hint'][:40]}")
     if mobile:
         page.tap('#game')
     else:
@@ -186,26 +193,63 @@ def local_two(pw, view):
     browser = pw.chromium.launch()
     ctx, page, errors, mobile = open_page(browser, view)
     st = lambda: page.evaluate(STATE)
+    seated = lambda: page.evaluate("[currentPlayerCount, getOccupiedPlayers().map(p => p.slot), getOccupiedPlayers()[0]?.x === W / 2]")
     page.evaluate("localStorage.removeItem('deepclaw.guide.v1')")
     page.evaluate("chooseLocal(2)")
     page.wait_for_timeout(800)
-    count = page.evaluate("currentPlayerCount")
     page.evaluate("startRun()")
     page.wait_for_function(LIFT_DONE, timeout=15000)
     page.wait_for_timeout(250)
     s = st()
-    check(view, f'local {count}P: talk opens with the shared 3rd line', s['shown'] and s['blocking'] and s['lines'] == 3, s['text'][:16])
-    page.screenshot(path=f"{OUT}/{view}-local2p-talk.png")
-    page.keyboard.press('ArrowUp')  # P2 cast key
+    check(view, 'local 2P: P1 goes down alone, centered', seated() == [1, [0], True], json.dumps(seated()))
+    check(view, 'local 2P: P1 hears the full talk with their own line', s['shown'] and s['blocking'] and s['lines'] == 4, s['text'][:16])
+    page.screenshot(path=f"{OUT}/{view}-local2p-p1.png")
+    page.keyboard.press('KeyW')
     page.wait_for_timeout(80)
-    page.keyboard.press('ArrowUp')
+    page.keyboard.press('KeyW')
     page.wait_for_timeout(80)
     s2 = st()
-    p2hook = page.evaluate("Boolean(getOccupiedPlayers()[1]?.hook)")
-    check(view, f'local {count}P: P2 cast key pages on, no P2 hook', s2['index'] == 1 and not p2hook, f"index={s2['index']} hook={p2hook}")
+    check(view, 'local 2P: P1 cast key pages on, no hook', s2['index'] == 1 and not s2['hook'], f"index={s2['index']} hook={s2['hook']}")
     page.keyboard.press('Escape')
     page.wait_for_timeout(200)
-    check(view, f'local {count}P: Esc skips', not st()['shown'] and not page.evaluate("gamePaused"))
+    check(view, 'local 2P: Esc skips', not st()['shown'] and not page.evaluate("gamePaused"))
+    # 快进 P1 的三段；第三段的结算页按钮写「换 P2 下井」
+    for rnd in range(3):
+        page.evaluate("() => { completeNode('check'); for (const p of getOccupiedPlayers()) claimReward(p, 'skip'); renderChapter(); }")
+        page.wait_for_timeout(250)
+        if rnd == 2:
+            label = page.evaluate("[...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.textContent).join('|')")
+            check(view, 'local 2P: round-3 report button says 换 P2 下井', '换 P2 下井' in label, label[:60])
+            page.screenshot(path=f"{OUT}/{view}-local2p-handover.png")
+        page.evaluate("returnToMap()")
+        page.wait_for_function(LIFT_DONE, timeout=15000)
+        page.wait_for_timeout(300)
+        if rnd < 2:
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(150)
+    s = st()
+    check(view, 'local 2P: P2 goes down alone, centered', seated() == [1, [1], True], json.dumps(seated()))
+    check(view, 'local 2P: P2 hears the full talk, told it is their turn', s['shown'] and s['blocking'] and s['lines'] == 5 and s['text'].startswith('换人了'),
+          f"lines={s['lines']} {s['text'][:16]}")
+    page.screenshot(path=f"{OUT}/{view}-local2p-p2.png")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(200)
+    hint = page.evaluate("document.querySelector('.ui5-tutorial-hint')?.textContent ?? ''")
+    check(view, 'local 2P: P2 hint names P2 keys', '↑' in hint and '左键' not in hint, hint[:40])
+    page.keyboard.down('ArrowUp')
+    page.wait_for_timeout(60)
+    page.keyboard.up('ArrowUp')
+    page.wait_for_timeout(60)
+    check(view, 'local 2P: P2 casts with their own key', page.evaluate("Boolean(slots[1].player?.hook)"))
+    for rnd in range(3):
+        page.evaluate("() => { completeNode('check'); for (const p of getOccupiedPlayers()) claimReward(p, 'skip'); returnToMap(); }")
+        if rnd < 2:
+            page.wait_for_function(LIFT_DONE, timeout=15000)
+            page.wait_for_timeout(200)
+            page.keyboard.press('Escape')
+    page.wait_for_function("chapter.phase === 'map'", timeout=10000)
+    after = page.evaluate("[currentPlayerCount, getOccupiedPlayers().map(p => p.slot), chapter.history.map(h => h.id).join(',')]")
+    check(view, 'local 2P: both back together on the route map', after == [2, [0, 1], 'training-0,training-1,training-2'], json.dumps(after))
     check(view, 'no page errors (local)', not errors, '; '.join(errors[:3]))
     browser.close()
 
@@ -226,22 +270,49 @@ def online_two(pw, view):
     a.evaluate("online.send({ type: 'action', id: 'start-run' })")
     for p in (a, b):
         p.wait_for_function("chapter.phase === 'combat' && encounter && !(encounter.liftRemaining > 0)", timeout=15000)
-    a.wait_for_timeout(400)
+    a.wait_for_timeout(500)
     sa, sb = a.evaluate(STATE), b.evaluate(STATE)
-    check(view, 'online: both players see her line, auto, not blocking',
-          sa['shown'] and sb['shown'] and sa['auto'] and sb['auto'] and not sa['blocking'] and not sb['blocking'], f"{sa['text'][:10]} | {sb['text'][:10]}")
-    check(view, 'online: room has 3 full lines (first run)', sa['lines'] == 3 and sb['lines'] == 3, f"{sa['lines']} {sb['lines']}")
+    own = lambda p: p.evaluate("getOccupiedPlayers().map(p => p.slot)")
+    check(view, 'online: each player is alone in their own tutorial room', own(a) == [0] and own(b) == [1], f"{own(a)} {own(b)}")
+    check(view, 'online: both hear the full talk, it holds their own room', sa['shown'] and sb['shown'] and sa['blocking'] and sb['blocking'] and
+          sa['lines'] == 4 and sb['lines'] == 4, f"{sa['lines']} {sb['lines']} {sa['text'][:10]}")
     a.screenshot(path=f"{OUT}/{view}-online-a.png")
-    t0 = a.evaluate("combatTime")
+    ta0, tb0 = a.evaluate("combatTime"), b.evaluate("combatTime")
     a.keyboard.press('KeyW') if not mobile else a.tap('#game')
-    a.wait_for_timeout(700)
-    t1 = a.evaluate("combatTime")
+    a.wait_for_timeout(500)
+    sa2 = a.evaluate(STATE)
+    check(view, 'online: A\'s cast pages her talk, no hook, A\'s room holds', sa2['index'] >= 0 and not sa2['hook'] and
+          abs(a.evaluate("combatTime") - ta0) < 0.05, f"t {ta0:.2f}->{a.evaluate('combatTime'):.2f} hook={sa2['hook']}")
+    b.keyboard.press('Escape')
+    b.wait_for_timeout(700)
+    tb1, ta1 = b.evaluate("combatTime"), a.evaluate("combatTime")
+    check(view, 'online: B skips; B\'s room runs while A still listens', tb1 > tb0 + 0.3 and abs(ta1 - ta0) < 0.05, f"B {tb0:.2f}->{tb1:.2f} A {ta0:.2f}->{ta1:.2f}")
+    a.keyboard.press('Escape')
+    a.wait_for_timeout(500)
+    a.keyboard.press('KeyW') if not mobile else a.tap('#game')
+    a.wait_for_timeout(300)
     hook = a.evaluate("Boolean(slots[online.slot]?.player?.hook)")
-    check(view, 'online: room clock keeps running, cast works during her line', t1 > t0 and hook, f"t {t0:.2f}->{t1:.2f} hook={hook}")
-    a.wait_for_timeout(5000)
-    i = a.evaluate("MinerGuide.talking?.index ?? -1")
-    check(view, 'online: lines page by themselves', i >= 1 or not a.evaluate(STATE)['shown'], f"index={i}")
+    check(view, 'online: after A skips, A\'s room runs and A casts', a.evaluate("combatTime") > ta1 and hook, f"hook={hook}")
+    hint = a.evaluate("document.querySelector('.ui5-tutorial-hint')?.textContent ?? ''")
+    check(view, 'online: basics hint shows step text with real keys', '{' not in hint and ('「出钩」' in hint if mobile else '左键' in hint), hint[:40])
     check(view, 'no page errors (online)', not err_a and not err_b, '; '.join((err_a + err_b)[:3]))
+    browser.close()
+
+
+def muster_panel(pw, view):
+    browser = pw.chromium.launch()
+    ctx, page, errors, mobile = open_page(browser, view)
+    page.evaluate("chooseLocal(3)")
+    page.wait_for_timeout(500)
+    page.evaluate("""() => { beginMuster(); chapter.muster[0].done = true;
+      Object.assign(chapter.muster[1], { round: 0, step: 3, steps: 6 }); Object.assign(chapter.muster[2], { round: 2 }); renderChapter(); }""")
+    page.wait_for_timeout(400)
+    info = page.evaluate("""() => { const p = document.getElementById('roomScene'); const r = p.getBoundingClientRect();
+      return { text: p.innerText, visible: !p.hidden && r.width > 0, inView: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 };""" + "}")
+    check(view, 'muster: shows who is at the bottom and who is still training', info['visible'] and '井底集合' in info['text'] and '已到井底' in info['text'] and
+          '第 4/6 步' in info['text'] and '第 3/3 段' in info['text'] and '还差 2 人' in info['text'], info['text'].replace('\n', ' / ')[:120])
+    page.screenshot(path=f"{OUT}/{view}-muster.png")
+    check(view, 'no page errors (muster)', not errors, '; '.join(errors[:3]))
     browser.close()
 
 
@@ -252,6 +323,8 @@ with sync_playwright() as pw:
     online_two(pw, VIEWS[0])
     if len(VIEWS) > 2:
         online_two(pw, VIEWS[-1])
+    for view in (VIEWS[0], VIEWS[-1]):
+        muster_panel(pw, view)
 
 bad = [r for r in results if not r[2]]
 json.dump([dict(view=v, name=n, ok=o, detail=d) for v, n, o, d in results], open(f"{OUT}/results.json", 'w'), ensure_ascii=False, indent=1)

@@ -1,8 +1,9 @@
 // 前三段教程的引导人物「铜哨」：井口摇绞车的老矿工，顺着传声铜管给新来的人指路。
 // 每段开头弹一个 FC 风对话框（头像 + 名字 + 逐字出现的台词）：
-//   单机/本地多人：她说话时矿场停住（怪不出、钩子不动），点一下 / 空格 / 回车翻页，Esc 或「跳过」直接开打；
-//   联机：不能让大家等一个人，台词自己往下翻，不挡操作。
-// 教程打完过一次以后，再开局每段只留一句，自己消失，不停游戏。
+//   单机/同屏多人/联机：教程每人各走各的（同屏轮流下井，联机每人一个教程房），她说话时只停这个人的矿场
+//   （怪不出、钩子不动），点一下 / 空格 / 回车翻页，Esc 或「跳过」直接开打；
+//   还在多人分道的旧场景（state.online）里不能让大家等一个人，台词自己往下翻，不挡操作。
+// 教程打完过一次以后，再开局每段只留一句，自己消失，不停游戏。同一局里后下井的人照样听完整的。
 (() => {
   const FACE = 'miner-pixel-v2/guide/tongshao.png';
   const SEEN_KEY = 'deepclaw.guide.v1';
@@ -20,6 +21,7 @@
       '喂——听得见吗？我是铜哨，井口摇绞车的。往下这三段，我顺着传声管给你们指路。',
       '熄灯之夜那晚，我在上面摇了一宿绞车，一个人也没拉上来。所以井口就一条规矩：活着回来。',
       chars.length === 1 && FIRST_LINE[chars[0]] ? FIRST_LINE[chars[0]] : '先练手：瞄准、出钩、把矿拉回来。空钩甩出去，可打不疼谁。',
+      '这一段只练最基本的：出钩、装矿袋、甩矿、收钩途中甩、打断、挡弹。照着提示条，一步一步来。',
     ],
     () => [
       '第二段。从这儿起，拉回来的矿会攒成「矿能」，攒够了就能打出手里的牌。',
@@ -35,6 +37,7 @@
 
   let box = null, textEl = null, toast = null, toastTimer = 0;
   let lastRound = null, farewellDue = false;
+  let lastRun = null, freshRun = false;
   let talk = null; // { lines, index, shown, blocking, auto, lastT, waitUntil, round }
   let lastKey = null;
   let swallowUntil = 0;
@@ -138,6 +141,11 @@
   // 每帧调用：发现进了新一段教程就开口；离开战斗就收起。
   function sync(state) {
     paused = Boolean(state.paused);
+    // 这一局开始时还没听过完整教程，那这一局里每个下井的人都听完整版
+    if (state.run !== lastRun) {
+      lastRun = state.run;
+      freshRun = !seen();
+    }
     const key = state.trainingRound != null ? state.key : null;
     if (key !== lastKey) {
       lastKey = key;
@@ -148,8 +156,9 @@
       if (key != null) {
         if (toast) toast.hidden = true;
         const round = state.trainingRound;
-        const repeat = seen();
+        const repeat = seen() && !freshRun;
         const lines = repeat ? [REPEAT[round]] : TALKS[round](state.characters);
+        if (state.trainee && round === 0) lines.unshift(`换人了。${state.trainee}，轮到你下井。`);
         const auto = repeat || state.online;
         open(lines, { blocking: !auto, auto });
         talk.round = round;

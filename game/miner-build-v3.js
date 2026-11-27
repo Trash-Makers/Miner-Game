@@ -693,7 +693,39 @@
     shop: { shop: true },
   };
 
-  // ---------------------------------------------------------------- 隐性教学关（每个角色自己的前三关）
+  // ---------------------------------------------------------------- 第一段：四个角色共用的基础课
+  // 一步一步来：上一步做完，下一步的提示和怪才出来。教的是所有人都要会的最基本操作：
+  //   出钩 → 矿袋 → 甩矿 → 收钩途中甩 → 空钩打断（顺带讲灯油）→ 矿石挡弹
+  // need：完成这一步要的计数（reels 拉回、bag 矿袋块数、kills 击败、reelFlings 收钩途中甩、interrupts 打断）
+  // 文字里的 {aim}/{cast}/{fling} 按设备换成对应按键（键盘、鼠标、触屏、同屏各自的键位）
+  const BASICS_STEPS = [
+    { id: 'cast', goal: '拉回一块矿', need: { reels: 1 },
+      text: '用{aim}对准一块矿，按{cast}出钩，钩到就会自己拉回来。钩空了要缓半秒才能再出钩。' },
+    { id: 'bag', goal: '把矿袋装满', need: { bag: 3 },
+      text: '拉回的矿进矿袋，最多装 3 块（矿渣最多 2 块），袋里的矿已经算进金库。再拉两块，把矿袋装满。' },
+    { id: 'throw', goal: '甩矿打倒它', need: { kills: 1 }, monster: { kind: 'melee', hp: 10, dmg: 1, speed: 0.55 },
+      text: '有东西爬上来了！按{fling}把袋里最上面那块矿砸过去。甩出去的矿要从金库扣掉它的钱；空钩打怪不疼。' },
+    // 收钩要先拉 0.4 秒才能甩，近处的矿一下就到手了：这一步在深处放矿，收钩也放慢一半，留够按键的时间
+    { id: 'reelFling', goal: '收钩途中甩一次', need: { reelFlings: 1, kills: 1 }, monster: { kind: 'melee', hp: 12, dmg: 1, speed: 0.45 },
+      slowReel: 0.5, oreRange: 290,
+      text: '不用等矿进袋：钩住深处的矿，往回拉一小段后按{fling}，矿直接从钩子上飞出去。这一步收钩会慢一些，用这招打倒它。' },
+    { id: 'interrupt', goal: '空钩打断蓄力', need: { interrupts: 1, kills: 1 }, monster: { kind: 'charger', hp: 14, dmg: 1, windup: 2.6, speed: 0.8 },
+      text: '它停下来蓄力了！对着它出空钩能打断（空钩没伤害，但能救命）。被打中掉的是灯油，灯油见底就倒下。' },
+    { id: 'block', goal: '挡一发再打倒它', need: { oreBlocks: 1, kills: 1 }, monster: { kind: 'ranged', hp: 14, dmg: 1, windup: 1.8 },
+      text: '远程怪在瞄你。矿袋里有矿时，飞来的弹会先砸碎最上面那块，替你挡下这一发。袋里留着矿先挡一发，再砸倒它。' },
+  ];
+  const BASICS_ORES = [
+    { size: 'medium', rarity: 'common', dx: 0, depth: 135 }, { size: 'small', rarity: 'common', dx: -75, depth: 165 },
+    { size: 'slag', rarity: 'common', dx: 75, depth: 150 }, { size: 'medium', rarity: 'common', dx: -35, depth: 225 },
+    { size: 'small', rarity: 'common', dx: 50, depth: 230 },
+  ];
+  const basics = name => ({
+    name, teaches: '出钩、矿袋、甩矿、收钩途中甩、打断、挡弹', deck: null, steps: BASICS_STEPS,
+    ores: BASICS_ORES, monsters: BASICS_STEPS.filter(step => step.monster).map(step => step.monster),
+    objective: { steps: BASICS_STEPS.length }, hints: [], reward: { gold: 4 },
+  });
+
+  // ---------------------------------------------------------------- 隐性教学关（每个角色自己的第二、三关）
   // 联机：每人一条「自己的道」（顶台正下方一列），教学怪 ownerSlot = 本人，只追本人；队友可以帮打。
   //       每条道的目标完成 = 该玩家完成；全员完成才清房。先完成的人显示「已完成 · 等待队友」，并在自己的道上冒一块金矿奖励。
   //       训练期间灯油最低 1（沿用 oilFloor），不会死。
@@ -701,19 +733,7 @@
   // deck: null = 本关不显示卡牌栏；hints: 按 when 触发的提示条（start / event 名）
   const TUTORIALS = {
     ledger: [
-      {
-        name: '验矿台', teaches: '出钩、收钩、估价、卖还是砸', deck: null,
-        ores: [{ size: 'slag', rarity: 'common', dx: -60, depth: 120 }, { size: 'medium', rarity: 'common', dx: 0, depth: 170 }, { size: 'small', rarity: 'crystal', dx: 70, depth: 210 }],
-        monsters: [{ kind: 'melee', hp: 14, dmg: 1, delay: 6 }],
-        objective: { kills: 1 },
-        hints: [
-          { when: 'start', text: '账本：你收回来的矿会先「估价」。看清售价再决定——' },
-          { when: 'reel', text: '留着卖钱（存进金库），还是甩出去砸怪？矿渣不值钱，最适合砸。' },
-          { when: 'monster', text: '有东西爬上来了。甩一块矿过去，空钩打不疼它。' },
-          { when: 'whiff', text: '空钩收回后要缓半秒才能再出钩，钩头会变暗——看准矿再按。' },
-        ],
-        reward: { gold: 4 },
-      },
+      basics('验矿台'),
       {
         name: '矿票', teaches: '矿能、手牌、标价；矿渣能挡远程', deck: ['strike', 'strike', 'l_assay', 'guard'],
         ores: [{ size: 'medium', rarity: 'common', dx: -40, depth: 160 }, { size: 'slag', rarity: 'common', dx: 50, depth: 110 }, { size: 'medium', rarity: 'common', dx: 90, depth: 200 }],
@@ -742,18 +762,7 @@
       },
     ],
     hammer: [
-      {
-        name: '塌方口', teaches: '出钩收钩；大矿慢但痛；空钩 0 伤害', deck: null,
-        ores: [{ size: 'large', rarity: 'common', dx: 0, depth: 110 }, { size: 'medium', rarity: 'common', dx: -80, depth: 190 }],
-        monsters: [{ kind: 'melee', hp: 30, dmg: 1, speed: 0.6, delay: 5 }],
-        objective: { kills: 1 },
-        hints: [
-          { when: 'start', text: '重锤：你拉得动最大的矿。离你最近那块大矿，钩它。' },
-          { when: 'reel', text: '大矿收得慢，但砸下去是普通人的两倍疼。' },
-          { when: 'whiff', text: '空钩打不疼怪，收回后还要缓半秒才能再出钩——一定要先钩到矿再甩。' },
-        ],
-        reward: { gold: 4 },
-      },
+      basics('塌方口'),
       {
         name: '爆破间', teaches: '矿能、手牌、蓄力；空钩打断蓄力', deck: ['strike', 'strike', 'h_prime', 'guard'],
         ores: [{ size: 'large', rarity: 'common', dx: -50, depth: 160 }, { size: 'medium', rarity: 'common', dx: 60, depth: 140 }, { size: 'large', rarity: 'common', dx: 90, depth: 230 }],
@@ -781,19 +790,7 @@
       },
     ],
     scout: [
-      {
-        name: '回声坑道', teaches: '出钩收钩；小矿快、连着甩；大矿拉不动', deck: null,
-        ores: [{ size: 'small', rarity: 'common', dx: -70, depth: 150 }, { size: 'small', rarity: 'common', dx: -20, depth: 200 }, { size: 'small', rarity: 'common', dx: 40, depth: 170 }, { size: 'small', rarity: 'common', dx: 90, depth: 220 }, { size: 'large', rarity: 'common', dx: 0, depth: 120 }],
-        monsters: [{ kind: 'melee', hp: 10, dmg: 1, speed: 1.4, delay: 5, count: 3, stagger: 2 }],
-        objective: { kills: 3 },
-        hints: [
-          { when: 'start', text: '猎脉：你的钩子最快。小矿一勾就回，连着甩。' },
-          { when: 'heavyFail', text: '大矿拉不动——猎脉靠速度，不靠蛮力。' },
-          { when: 'monster', text: '三只小东西冲上来了，快钩快甩！' },
-          { when: 'whiff', text: '钩空了要缓半秒才能再出钩。猎脉快，但也得钩准。' },
-        ],
-        reward: { gold: 4 },
-      },
+      basics('回声坑道'),
       {
         name: '截击', teaches: '矿能、手牌、截击；打断远程蓄力', deck: ['strike', 'strike', 's_snap', 'guard'],
         ores: [{ size: 'small', rarity: 'common', dx: -50, depth: 140 }, { size: 'medium', rarity: 'common', dx: 30, depth: 180 }, { size: 'small', rarity: 'common', dx: 80, depth: 130 }],
@@ -821,19 +818,7 @@
       },
     ],
     keeper: [
-      {
-        name: '灯房', teaches: '出钩收钩；灯油就是血；出钩脉冲拖慢蓄力', deck: null,
-        ores: [{ size: 'medium', rarity: 'common', dx: -40, depth: 150 }, { size: 'medium', rarity: 'common', dx: 60, depth: 190 }],
-        monsters: [{ kind: 'ranged', hp: 14, dmg: 1, windup: 2.0, delay: 5 }],
-        objective: { kills: 1 },
-        hints: [
-          { when: 'start', text: '炉心：头顶那盏灯就是你的命。灯油见底就倒下。' },
-          { when: 'windup', text: '每次出钩会放一圈暖光，附近的怪蓄力会变慢。' },
-          { when: 'damaged', text: '挨打掉的是灯油。炉心最擅长让大家的灯一直亮着。' },
-          { when: 'whiff', text: '空钩收回后要缓半秒才能再出钩，钩头会变暗——看准矿再按。' },
-        ],
-        reward: { gold: 4 },
-      },
+      basics('灯房'),
       {
         name: '急救手册', teaches: '矿能、手牌、急救输油；灯罩挡伤', deck: ['strike', 'guard', 'k_aid', 'guard'],
         ores: [{ size: 'medium', rarity: 'common', dx: -60, depth: 150 }, { size: 'medium', rarity: 'common', dx: 20, depth: 190 }, { size: 'small', rarity: 'common', dx: 80, depth: 140 }],

@@ -67,7 +67,8 @@
     }
 
     online.hasState = true;
-    if (!first) {
+    // 开局教程每人在自己的教程房里，走完回到主房间时声音序号会换一套：倒退了就从新的序号重新数，不补放旧声音
+    if (!first && (state.soundSequence ?? 0) >= lastSound) {
       for (const event of state.soundEvents ?? []) {
         if (event.sequence > lastSound) globalThis.minerAudio?.play(event, online.slot);
       }

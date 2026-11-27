@@ -65,6 +65,10 @@ function command(slot, lead, full, message) {
   const p = slots[slot]?.player;
   if (!p) return;
   if (message.type === 'release') return releaseKeys(p);
+  if (message.type === 'guide') {
+    remoteGuideHold = tutorialSandbox && message.hold === true;
+    return;
+  }
   if (message.scope !== scene()) return;
   if (ridingLift()) return;
   if (message.type === 'vote') return voteCommand(p, message.action, message.id);
@@ -129,11 +133,13 @@ function scene() {
 }
 
 let requestedRunSeed;
+let requestedOptions;
 let runNumber = 0;
-const startGame = (count, seed) => {
+const startGame = (count, seed, options = requestedOptions) => {
   runNumber++;
   requestedRunSeed = seed;
-  initGame(count, false, seed);
+  requestedOptions = options;
+  initGame(count, false, seed, options ?? {});
 };
 
 // 断线先留 5 秒再算离开：刷新页面或网络抖一下就能回来，选路的绳子不撤、
@@ -192,6 +198,10 @@ function tickRouteVote(vote, dt) {
   scene,
   revision: () => stateRevision,
   phase: () => chapter.phase,
+  runSeed: () => chapter.runSeed,
+  seats: () => getOccupiedPlayers().map(p => p.slot),
+  tutorialReady, beginMuster, exportTutorialPlayer, importTutorialPlayer, startTutorialSeat,
+  tutorialProgress, setMusterProgress, finishTutorialSeat,
   release(slot) {
     const p = slots[slot]?.player;
     if (p) releaseKeys(p);
@@ -260,10 +270,53 @@ function tickRouteVote(vote, dt) {
 });
 `, { filename: 'miner-game.js' });
 
-export function createMinerGame(count, seed) {
+export function createMinerGame(count, seed, options) {
   const game = gameScript.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance }));
-  game.initGame(count, seed);
+  game.initGame(count, seed, options);
   return game;
+}
+
+// 开局教程每人各走各的：主房间刚进第一段教程时，给每个座位开一个单人教程房（同一颗种子，
+// 人物、牌组、起始装备照搬），主房间换成「井底集合」。谁走完三段，就把人带回主房间；到齐自动去采矿区。
+export function startSeatTutorials(room) {
+  const game = room.game;
+  if (!game.tutorialReady()) return false;
+  room.tutorials = {};
+  for (const slot of game.seats()) {
+    const tutorial = createMinerGame(1, game.runSeed(), { soloSlot: slot });
+    tutorial.importTutorialPlayer(slot, game.exportTutorialPlayer(slot));
+    tutorial.startTutorialSeat();
+    room.tutorials[slot] = { game: tutorial, revision: -1, done: false };
+  }
+  game.beginMuster();
+  return true;
+}
+
+export function seatTutorial(room, slot) {
+  const tutorial = room.tutorials?.[slot];
+  return tutorial && !tutorial.done && room.game.phase() === 'muster' ? tutorial : null;
+}
+
+export function finishSeatTutorial(room, slot) {
+  const tutorial = seatTutorial(room, slot);
+  if (!tutorial) return;
+  tutorial.done = true;
+  room.game.finishTutorialSeat(slot, tutorial.game.exportTutorialPlayer(slot), tutorial.game.tutorialProgress().kills);
+}
+
+export function syncSeatTutorials(room) {
+  startSeatTutorials(room);
+  for (const slot of Object.keys(room.tutorials ?? {}).map(Number)) {
+    const tutorial = seatTutorial(room, slot);
+    if (!tutorial) continue;
+    const progress = tutorial.game.tutorialProgress();
+    room.game.setMusterProgress(slot, progress);
+    if (progress.finished) finishSeatTutorial(room, slot);
+  }
+}
+
+function activeTutorials(room) {
+  return Object.keys(room.tutorials ?? {}).map(Number).map(slot => [slot, seatTutorial(room, slot)]).filter(([, tutorial]) => tutorial);
 }
 
 const assets = new Map([
@@ -379,14 +432,19 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
     room.lastSend = performance.now();
     room.revision = room.game.revision();
     const players = room.seats.map(seat => Boolean(seat?.ws));
-    const state = room.game.snapshot();
-    const pendingCount = room.game.pending();
-    const shared = JSON.stringify({ state, pendingCount, players, leader: players.indexOf(true), code: room.code });
+    let shared;
     room.seats.forEach((seat, slot) => {
       const ws = seat?.ws;
+      const tutorial = seatTutorial(room, slot);
+      if (tutorial) tutorial.revision = tutorial.game.revision();
       if (ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 256_000) return;
-      const own = JSON.stringify(room.game.privateState(slot));
-      ws.send('{"type":"state","shared":' + shared + ',"own":' + own + '}');
+      // 还在自己教程房里的人只看自己的房间，自己就是房主（翻段不用等别人）
+      const game = tutorial?.game ?? room.game;
+      const packet = tutorial
+        ? JSON.stringify({ state: game.snapshot(), pendingCount: game.pending(), players, leader: slot, code: room.code })
+        : shared ??= JSON.stringify({ state: room.game.snapshot(), pendingCount: room.game.pending(), players, leader: players.indexOf(true), code: room.code });
+      const own = JSON.stringify(game.privateState(slot));
+      ws.send('{"type":"state","shared":' + packet + ',"own":' + own + '}');
     });
   }
 
@@ -394,6 +452,7 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
     const seat = room.seats[slot];
     if (seat.ws) {
       room.game.release(slot);
+      seatTutorial(room, slot)?.game.release(slot);
       seat.ws.close(4001, 'reconnected');
     }
     seat.ws = ws;
@@ -412,8 +471,11 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
     const seat = room?.seats[slot];
     if (!seat || seat.ws !== ws) return;
     room.game.release(slot);
+    seatTutorial(room, slot)?.game.release(slot);
     seat.ws = null;
     room.game.setConnected(slot, false, permanent);
+    // 教程没走完就退出房间：带着现在的样子算到齐，不让队友一直等
+    if (permanent) finishSeatTutorial(room, slot);
     seat.disconnectedAt = Date.now();
     ws.room = null;
     room.touched = Date.now();
@@ -473,11 +535,20 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
       if (!room) return connect(ws, message);
       if (room.seats[ws.slot]?.ws !== ws) return;
       if (message.type === 'leave') return detach(ws, true);
-      const leader = room.seats.findIndex(seat => seat?.ws);
-      room.game.command(ws.slot, leader === ws.slot, room.seats.every(seat => seat?.ws), message);
-      if (room.revision !== room.game.revision()) broadcast(room);
+      const tutorial = seatTutorial(room, ws.slot);
+      if (tutorial) tutorial.game.command(ws.slot, true, true, message);
+      else {
+        const leader = room.seats.findIndex(seat => seat?.ws);
+        room.game.command(ws.slot, leader === ws.slot, room.seats.every(seat => seat?.ws), message);
+      }
+      syncSeatTutorials(room);
+      if (roomChanged(room)) broadcast(room);
     });
   });
+
+  function roomChanged(room) {
+    return room.revision !== room.game.revision() || activeTutorials(room).some(([, tutorial]) => tutorial.revision !== tutorial.game.revision());
+  }
 
   let lastTick = performance.now();
   let lag = 0;
@@ -488,17 +559,23 @@ export function startMinerServer({ host = '127.0.0.1', port = 35633 } = {}) {
     while (lag >= tickMs) {
       for (const room of rooms.values()) {
         if (room.seats.some(seat => seat?.ws)) room.game.tick(1 / 60);
+        // 教程房只在这个人连着的时候走，断线回来接着练
+        for (const [slot, tutorial] of activeTutorials(room)) {
+          if (room.seats[slot]?.ws) tutorial.game.tick(1 / 60);
+        }
       }
       lag -= tickMs;
     }
     for (const room of rooms.values()) {
+      if (room.tutorials) syncSeatTutorials(room);
       if (room.game.pending()) {
         room.rewardDeadline ??= now + REWARD_WINDOW_MS;
         if (now >= room.rewardDeadline) room.game.grantPending();
       } else {
         room.rewardDeadline = null;
       }
-      if (room.revision !== room.game.revision() || (room.game.phase() === 'combat' && now - room.lastSend >= 45)) {
+      const fighting = room.game.phase() === 'combat' || activeTutorials(room).some(([, tutorial]) => tutorial.game.phase() === 'combat');
+      if (roomChanged(room) || (fighting && now - room.lastSend >= 45)) {
         broadcast(room);
       }
     }

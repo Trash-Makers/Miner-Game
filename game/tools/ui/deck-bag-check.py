@@ -200,7 +200,9 @@ def run(pw, view):
     close()
 
     # ---- same-screen 2P: switch miners
-    page.evaluate("() => { initGame(2); startRun(); }")
+    # 同屏开局是轮流下井（只有当前那个人在场）；这里直接跳到大家走完教程、回到路线图的样子
+    page.evaluate("""() => { initGame(2); startRun(); encounter = null; chapter.phase = 'map'; chapter.current = null;
+      if (tutorialTurn) endTutorialTurns(); renderChapter(); }""")
     page.wait_for_timeout(600)
     page.evaluate("""() => { const [a, b] = getOccupiedPlayers(); b.deck.push({ id: b.deck[0].id, up: true });
       chapter.phase = 'map'; chapter.current = null; renderChapter(); }""")
