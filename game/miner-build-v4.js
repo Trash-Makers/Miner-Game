@@ -79,6 +79,23 @@
     ['n_scratch', '刮刮乐', 'any', 'neutral', 'skill', 1, 1, { gamble: [[60, { gold: 5 }], [30, { gold: 30 }], [9, { gold: 80 }], [1, { gold: 500 }]] }, { cost: 0 }, '60% 得 5 金 / 30% 得 30 金 / 9% 得 80 金 / 1% 得 500 金'],
     ['n_wager', '押注', 'any', 'neutral', 'skill', 2, 0, { wager: { pct: 0.3, win: 2 } }, { wager: { pct: 0.3, win: 2.5 } }, '消耗。押上 30% 金币：本房间一次都没掉灯油就拿回 2 倍，否则输掉', { exhaust: true }],
   ];
+  // 锻造后的完整卡面（同 v3 的 UP_TEXT）；只改费用的照抄原句
+  const UP_TEXT = {
+    hm_heave: '在你坑前掀出 1 块碎石，+8 灯罩',
+    hm_slide: '前方落下 2 块碎石，全场敌人减速 40% 3 秒',
+    hm_meteor: '下一甩 +140%，命中后 110 范围 50% 溅射并挂裂纹',
+    sc_angle: '下一甩 +40% 并穿透 1 个；3 秒直线瞄准',
+    sc_chainshot: '下一甩 +30%，额外弹射 3 次',
+    sc_volley: '下一甩命中后裂成 3 块并全部穿透 1 个',
+    kp_kindle: '召出 1 只萤灵（绕你飞、电最近的敌人），+6 灯罩',
+    kp_rally: '所有魂仆 6 秒内伤害 +60%、攻速 +50%；全队 +4 灯罩',
+    kp_tide: '消耗。把场上最多 5 个骷髅/骨堆直接唤成骸工（不用钩回来）',
+    lg_loan: '立刻拿 55 金，记 60 债务',
+    lg_pawn: '下一甩 +140%，记 25 债务',
+    lg_settle: '消耗。用金币还清债务，还了多少，全场敌人就受到其中 45% 的伤害',
+    n_scratch: '60% 得 5 金 / 30% 得 30 金 / 9% 得 80 金 / 1% 得 500 金',
+    n_wager: '消耗。押上 30% 金币：本房间一次都没掉灯油就拿回 2.5 倍，否则输掉',
+  };
 
   // ---------------------------------------------------------------- 装备
   // G(id, 名, 流派, 阶, 形态, 数据, 说明)
@@ -295,7 +312,7 @@
     if (installed) return MinerBuildV4;
     installed = true;
     for (const [id, name, char, arch, type, tier, cost, fx, up, text, extra] of NEW_CARDS) {
-      if (!V3.CARDS[id]) V3.CARDS[id] = { id, name, char, arch, type, rarity: CARD_RARITY[tier], cost, fx, up, text, tier, v4: true, ...(extra ?? {}) };
+      if (!V3.CARDS[id]) V3.CARDS[id] = { id, name, char, arch, type, rarity: CARD_RARITY[tier], cost, fx, up, text, upText: UP_TEXT[id], tier, v4: true, ...(extra ?? {}) };
     }
     for (const g of Object.values(GEAR)) {
       if (g.kind !== 'P') continue;

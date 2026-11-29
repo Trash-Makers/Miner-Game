@@ -284,8 +284,9 @@
     const smith = isLeader() ? miners().flatMap(p => p.deck.flatMap((entry, index) => {
       const card = CARDS[entry.id];
       if (entry.up || !card.up) return [];
+      const before = cardData(entry.id), after = cardData(entry.id, true);
       return [{ id: `smith-${p.slot}-${index}`, name: card.name, label: `${p.id} ${card.name}`,
-        beforeText: `${card.cost} 矿能 · ${card.text}`, afterText: `${cardData(entry.id, true).cost} 矿能 · ${cardData(entry.id, true).text}` }];
+        beforeText: `${before.cost} 矿能 · ${before.plainText}`, afterText: `${after.cost} 矿能 · ${after.text}` }];
     })) : [];
     UI.renderCampfire(panel, {
       restLabel: `存活者各补 ${CAMP_OIL} 油 · 最多补到上限少 1`, restDisabled: !isLeader(), smith,

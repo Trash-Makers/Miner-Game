@@ -346,10 +346,12 @@ body.ui5-game {
 .ui5-game .ui5-camp-sign { display: grid; align-content: center; gap: 2px; }
 .ui5-game .ui5-camp-sign:disabled { filter: brightness(.6); }
 .ui5-game .ui5-forge { position: absolute; inset: 39px 29px 18px; }
-.ui5-game .ui5-forge-options { max-height: 95px; overflow: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; }
+/* 锻炉竖排：牌按钮在上，对比纸在下吃剩下的高度；纸按内容撑高，真放不下才滚 */
+.ui5-game .ui5-forge:not([hidden]) { display: flex; flex-direction: column; }
+.ui5-game .ui5-forge-options { flex: none; max-height: 95px; overflow: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; }
 .ui5-game .ui5-forge-options [aria-pressed="true"] { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); }
-.ui5-game .ui5-smith-compare { position: static; width: 100%; display: flex; gap: 4px; margin-top: 3px; align-items: stretch; }
-.ui5-game .ui5-smith-compare .ui5-paper { height: 58px; overflow: auto; }
+.ui5-game .ui5-smith-compare { position: static; width: 100%; display: flex; gap: 4px; margin-top: 3px; align-items: stretch; flex: 0 1 auto; min-height: 58px; }
+.ui5-game .ui5-smith-compare .ui5-paper { height: auto; overflow: auto; }
 .ui5-game .ui5-smith-compare .confirm { align-self: center; width: 46px; }
 .ui5-game #teamSuppliesToggle { position: fixed; z-index: 1; left: max(7px, (100vw - var(--hud-unit) * 426) / 2 + 7px); bottom: max(18px, (100svh - var(--hud-unit) * 240) / 2 + 18px); }
 .ui5-game #teamSupplies {

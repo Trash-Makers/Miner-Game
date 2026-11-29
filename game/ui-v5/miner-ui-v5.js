@@ -41,6 +41,25 @@
     return String(text ?? '').replace(/([+＋]?\d+(?:\.\d+)?%?)/g, '<b>$1</b>');
   }
 
+  // 锻炉右边：和左边比，新出现的数字/字句包一层 .ui5-up（数字整块比，不会拆成半个数）
+  function highlightUpgrade(before, after) {
+    const split = text => String(text ?? '').match(/[+＋]?\d+(?:\.\d+)?%?|[\s\S]/g) ?? [];
+    const a = split(before), b = split(after);
+    const lcs = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+      lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    const isNum = t => /\d/.test(t);
+    let out = '', run = '', i = 0;
+    const flush = () => { if (run) out += `<span class="ui5-up">${run}</span>`; run = ''; };
+    for (let j = 0; j < b.length;) {
+      if (i < a.length && a[i] === b[j]) { flush(); out += isNum(b[j]) ? `<b>${b[j]}</b>` : b[j]; i++; j++; }
+      else if (i < a.length && lcs[i + 1][j] >= lcs[i][j + 1]) i++;
+      else { run += isNum(b[j]) ? `<b>${b[j]}</b>` : b[j]; j++; }
+    }
+    flush();
+    return out;
+  }
+
   // 提示条里的 [Enter] [←] 写法换成像素键帽
   function keys(text) {
     return String(text ?? '').replace(/\[([^\]]+)\]/g, '<span class="ui5-key s">$1</span>');
@@ -1417,7 +1436,7 @@
     smith.disabled = !data.smith.length;
     function choose(card) {
       compare.innerHTML = `<div class="ui5-paper before"><h4>${card.name}</h4><div>${highlight(card.beforeText)}</div></div>
-        <div class="arrow">⇒</div><div class="ui5-paper after"><h4>${card.name}+</h4><div>${highlight(card.afterText)}</div></div>
+        <div class="arrow">⇒</div><div class="ui5-paper after"><h4>${card.name}+</h4><div>${highlightUpgrade(card.beforeText, card.afterText)}</div></div>
         <button type="button" class="ui5-btn confirm">锻造 <span class="ui5-key s">Enter</span></button>`;
       const button = compare.querySelector('button');
       button.dataset.action = card.id;

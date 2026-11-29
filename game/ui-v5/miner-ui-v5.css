@@ -369,6 +369,9 @@
 .ui5-smith-compare .ui5-paper { width: 120px; min-height: 50px; padding: 2px 4px; }
 .ui5-smith-compare .ui5-paper h4 { margin: 0 0 2px; font-weight: normal; }
 .ui5-smith-compare .arrow { color: #ffd98a; font-size: 16px; }
+/* 锻造后变了的数字/字句：绿色加下划线，和左边原卡对比一眼能看出强化了什么 */
+.ui5-smith-compare .ui5-up, .ui5-smith-compare .ui5-up b { color: #2b6a1e; }
+.ui5-smith-compare .ui5-up { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .ui5-smith-compare .confirm { width: 70px; }
 .ui5-camp-notice { position: absolute; left: 20px; top: 14px; width: 200px; padding: 2px 4px; display: none; }
 .ui5-camp-leave { position: absolute; right: 16px; bottom: 10px; width: 100px; }

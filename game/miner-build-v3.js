@@ -181,6 +181,86 @@
     C('x_rust', '锈钩', 'any', 'curse', 'curse', 'curse', null, { inHand: { reel: -0.15 } }, null, '诅咒。在手里时收钩 -15%。花 1 矿能扔掉。'),
   ]);
 
+  // ---- 锻造后的完整卡面：cardData(id, true).text 用它。原 text 末尾的「（+：…）」只是提示，
+  // 锻炉对比、手牌和牌组袋里的「X+」都要显示改好数字的整句。只改费用的牌照抄原句（费用另外显示）。
+  const UP_TEXT = {
+    strike: '下一甩伤害 +60%',
+    guard: '获得 14 灯罩',
+    h_prime: '下一甩 +90%；若是大矿，再挂 1 层裂纹并击退',
+    h_bloodpact: '付 6 灯油：下一甩 +100%，且不用拉到 40% 就能甩',
+    h_quake: '下一甩 +35%，挂 3 层裂纹',
+    h_shoulder: '接下来 3 次收大矿速度 +60%',
+    h_breaker: '下一甩 +160%，无视免疫打断',
+    h_tremor: '下一甩命中时震击周围 120 内敌人（80% 伤害 +1 裂纹）',
+    h_bearing: '本场：收大矿 +25% 速度，甩大矿 +20% 伤害',
+    h_rift: '消耗。下一甩 ×2.5，Boss 单发上限抬到 50%，并引爆目标全部裂纹（每层再 +25%）',
+    h_ignite: '付 6 灯油，获得 2 矿能，再抽 1 张',
+    h_cinder: '下一甩 +20%，挂 12 层灼痕',
+    h_embers: '所有带灼痕的敌人 +6 层，获得 8 灯罩',
+    h_kindle: '下一甩命中时目标灼痕翻倍，并把一半分给周围敌人',
+    h_immolate: '本场：每次失去灯油（受伤或支付），下一甩 +30%（最多叠 5 次）',
+    h_moltencore: '本场：灼痕伤害 ×2，灼痕每跳只减 1 层',
+    h_avalanche: '本场：甩大矿命中时向周围 80 溅射 35% 伤害 +1 裂纹',
+    h_scorch: '消耗。付 10 灯油：全场敌人 +10 灼痕',
+    s_snap: '重置甩出冷却，3 秒直线瞄准，下一甩 +30% 并无视免疫打断',
+    s_double: '下一次收钩顺带勾回钩头附近 70 内一块小/中矿，下一甩两块一起甩；6 秒内收钩 +20%',
+    s_quick: '6 秒内出钩、收钩 +40%',
+    s_chain: '下一甩 +70%，连钩 +3',
+    s_light: '接下来 3 次甩小矿 +80%',
+    s_wolves: '下一甩命中后裂成 4 块碎矿（各 50%）',
+    s_rhythm: '本场：每甩出 3 次获得 1 矿能',
+    s_thousand: '本场：甩出冷却 -50%，小矿按中矿算伤害',
+    s_aim: '5 秒直线瞄准，抽 1 张',
+    s_static: '下一甩 +25%、+2 电荷，并电到旁边 2 个敌人（50%）',
+    s_cut: '立刻打断最近一个正在蓄力的敌人（无视免疫），获得 10 灯罩',
+    s_recall: '钩子立刻带着抓到的矿收回到手，重置甩出冷却',
+    s_thunder: '下一甩连锁 4 个敌人（75%），被连到的全部打断',
+    s_field: '本场：每次打断获得 1 矿能，并电击所有蓄力中的敌人 8 点',
+    s_alpha: '下一甩 + 每层连钩 10%（最多 +120%），不清空连钩',
+    s_storm: '消耗。打断全场敌人（无视免疫），各电 18 点，自己 +2 电荷',
+    k_aid: '多人：给灯油比例最低的队友 18 灯油（自己不扣）；单人：获得 18 灯罩，下一甩 +25%',
+    k_anchor: '定住威胁最大的敌人 2.5 秒（被定住的敌人受伤 +25%）',
+    k_refill: '自己 +12 灯油，最低的队友 +6',
+    k_recoil: '下一甩 +30%，再加 灯罩值×2%（最多再 +80%）',
+    k_warm: '所有队员（含自己）+9 灯罩',
+    k_shared: '本场：你获得灯罩时，最低的队友获得一半；单人时每次额外 +2',
+    k_mutual: '消耗。全队（含自己）下一甩 +90%',
+    k_eternal: '本场：每 5 秒 +4 灯罩；每有 1 点灯罩，直击 +0.5%',
+    k_sink: '所有敌人减速 40%，持续 6 秒（减速中的敌人受伤 +10%）',
+    k_stake: '下一甩 +40%，定住目标 1.5 秒并挂 3 层裂纹',
+    k_watch: '接下来两次瞄准你的蓄力自动被打断',
+    k_chains: '定住全场敌人 3 秒',
+    k_opening: '本场：被定住/减速的敌人受伤再 +60%',
+    k_edict: '消耗。全场敌人失去打断免疫并被打断，精英/Boss 定住 2 秒',
+    k_sacred: '本场：灯罩每替你挡 1 点伤害，攻击者受到 3 点伤害',
+    k_titan: '下一甩定住目标 2 秒；目标若已被定身/减速，伤害 ×2',
+    l_assay: '下一甩挂 4 层标价：每层让它受伤 +8%，死时掉 6 金/层',
+    l_dispatch: '在最需要的队友坑边生成 2 块矿渣，他 5 秒内收钩 +30%（单人给自己）',
+    l_appraise: '下一块收回的矿 +50% 售价，抽 1 张，+0.5 矿能',
+    l_bid: '下一甩 +30%，再加 每 10 金 3%（最多再 +80%）',
+    l_purse: '花 15 金：下一甩 +120%',
+    l_cosign: '队友各 +1 矿能，自己抽 1 张；单人时自己 +1 矿能并抽 1',
+    l_compound: '本场：每击杀 +12 金，标价掉金翻倍',
+    l_gavel: '消耗。下一甩 ×(1 + 金币/200)（最多 ×3），Boss 单发上限抬到 50%',
+    l_buyout: '本场：每收回一块彩矿额外 +1 矿能、+10 金',
+    l_carpet: '消耗。全场敌人各挂 2 层引信',
+    l_slag: '在自己坑边生成 2 块矿渣，获得 4 灯罩',
+    l_fuse: '下一甩 +20%，挂 3 层引信（满 3 层引爆）',
+    l_express: '下一次收钩速度 ×2.5，+0.5 矿能',
+    l_order: '在离你最近的敌人前方生成一块大 TNT 矿',
+    l_chainmine: '本场：引信引爆时给最近的另一个敌人挂 3 层引信，直接连爆',
+    l_grand: '本场：每 3.5 秒在最需要的队友坑边生成矿渣；矿渣伤害 +60%',
+    n_lampoil: '消耗。+22 灯油',
+    n_double: '下一甩 ×2，并穿透 1 个敌人',
+    n_shuffle: '弃掉其余手牌，重新抽满，再 +1 矿能',
+    n_gamble: '下一块收回的矿重新随机稀有度（25% 深渊矿）',
+    n_chant: '消耗。全队下一甩 +45%',
+    n_rope: '接下来 3 次出钩速度 +50%、射程 +30%',
+  };
+  for (const [id, text] of Object.entries(UP_TEXT)) if (CARDS[id]) CARDS[id].upText = text;
+  // 去掉末尾的「（+：…）」提示，锻炉左边只放原卡本身
+  const plainCardText = text => String(text ?? '').replace(/\s*[（(]\+[：:][^（()）]*[）)]\s*$/, '');
+
   const STARTER_DECKS = {
     hammer: ['strike', 'strike', 'guard', 'guard', 'h_prime', 'h_bloodpact'],
     scout: ['strike', 'strike', 'guard', 'guard', 's_snap', 's_double'],
@@ -198,13 +278,15 @@
   function cardData(id, upgraded = false) {
     const c = CARDS[id];
     if (!c) return null;
-    if (!upgraded || !c.up) return { ...c, upgraded: false };
+    if (!upgraded || !c.up) return { ...c, plainText: plainCardText(c.text), upgraded: false };
     const fx = { ...c.fx };
     for (const [k, v] of Object.entries(c.up)) {
       if (k === 'cost') continue;
       fx[k] = v && typeof v === 'object' && !Array.isArray(v) && fx[k] && typeof fx[k] === 'object' ? { ...fx[k], ...v } : v;
     }
-    return { ...c, fx, cost: c.up.cost ?? c.cost, upgraded: true, name: c.name + '+' };
+    // 没写 upText 的牌退回原句（带「（+：…）」提示），至少不会显示错的数字
+    const text = c.upText ?? c.text;
+    return { ...c, fx, cost: c.up.cost ?? c.cost, upgraded: true, name: c.name + '+', text, plainText: text };
   }
 
   // ---------------------------------------------------------------- 被动道具（以撒层）
