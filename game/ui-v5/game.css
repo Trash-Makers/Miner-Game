@@ -543,24 +543,6 @@ body.ui5-game {
 .ui5-game .ui5-foot { display: flex; align-items: center; justify-content: center; gap: 1px; white-space: nowrap; }
 
 /* Equipment rack, battle controls and gear shelves. */
-.ui5-game .crew-starter {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-  margin-top: 7px;
-}
-.ui5-game .crew-starter > :is(b, p) { grid-column: 1 / -1; }
-.ui5-game .crew-starter .ui5-btn {
-  display: grid;
-  align-content: center;
-  height: auto;
-  min-height: 38px;
-  padding: 0 3px;
-  line-height: 1.15;
-}
-.ui5-game .crew-starter .ui5-btn[aria-pressed="true"] { outline: 2px solid var(--faction-color); outline-offset: -2px; }
-.ui5-game .crew-starter small { color: var(--faction-color); font-size: 12px; }
-.ui5-game .crew-starter strong { font-weight: normal; }
 .ui5-game #clearReward .ui5-ped .chips .ui5-chip:first-child { border-bottom: 1px solid var(--gear-tint, #765d42); }
 .ui5-game #clearReward .ui5-ped-row:has(~ #skipReward) .info { height: 64px; }
 .ui5-game .gear-shelf .ui5-shop-row.items {

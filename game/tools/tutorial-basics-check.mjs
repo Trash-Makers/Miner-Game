@@ -155,7 +155,6 @@ const game = new Script([
     function localTurns(count) {
       initGame(count, false, 42);
       const homes = getOccupiedPlayers().map(p => [p.slot, slots[p.slot].x]);
-      for (const p of getOccupiedPlayers()) giveItem(p, p.starterPick ?? p.starterChoices[0]);
       beginTutorialTurns();
       startTrainingRound(0);
       const order = homes.map(([slot]) => slot);

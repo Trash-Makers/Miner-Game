@@ -20,11 +20,11 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
     initGame(1, false, 105);
     const p = miner();
     configureMiner(p, 'character', role);
-    assert.equal(new Set(p.starterChoices.map(id => V4.GEAR[id].faction)).size, 3);
-    assert.ok(p.starterChoices.every(id => V4.GEAR[id].char === role && V4.GEAR[id].kind === 'P'));
-    configureMiner(p, 'starter', p.starterChoices[2]);
+    // 开局不再三选一：没有起始被动可选，下井时装备栏是空的
+    assert.equal(p.starterChoices, undefined);
+    configureMiner(p, 'starter', 'si_wedge');
     startRun();
-    assert.equal(p.equipment[0], p.starterChoices[2]);
+    assert.equal(p.equipment.length, 0);
     assert.ok(!ores.some(o => o.type.fieldKind));
     formal('opening');
     completeNode('fixture');

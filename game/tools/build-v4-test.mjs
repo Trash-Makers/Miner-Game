@@ -166,8 +166,7 @@ const banOffer = V4.rollGear('hammer', V4.makeRng(1), { n: 30, owned: [], banish
 ok(!banOffer.includes('si_wedge'), '本房间掷掉的装备不进奖励');
 const shop = V4.rollShop('ledger', 1, V4.makeRng(3), { owned: [] });
 ok(shop.gear.length === 5 && shop.gear.filter(g => g.sale).length === 1, '商店 5 件，一件半价');
-const so = V4.starterOffer('scout', V4.makeRng(1));
-ok(so.length === 3 && new Set(so.map(id => V4.GEAR[id].faction)).size === 3, '开局三选一每流派一件');
+ok(V4.starterOffer === undefined, '开局三选一已去掉');
 
 // 8. 杂物 / 小动物 / 魂仆
 const W4 = require(path.join(shared, 'miner-world-v4.js'));

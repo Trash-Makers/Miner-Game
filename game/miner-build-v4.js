@@ -691,10 +691,6 @@
     if (g.kind === 'A') deckList.push({ id: g.card, up: false, gear: id });
     return true;
   }
-  // 开局三选一：每个流派各一件一阶被动
-  function starterOffer(charId, rng) {
-    return CHAR_FACTIONS[charId].map(f => { const c = Object.values(GEAR).filter(g => g.faction === f && g.tier === 1 && g.kind === 'P'); return c[Math.floor(rng() * c.length)].id; });
-  }
   const STARTER_DECKS = V3.STARTER_DECKS; // 主动起手沿用 v3（强甩×2、灯罩×2、两张本命）
 
   // ---------------------------------------------------------------- 地图杂物 / 小动物（不打人，值钱少，挡钩）
@@ -796,7 +792,7 @@
     VERSION: 4, V3, RACK, TIER_NAME, TIER_PRICE, RESONANCE_NEED, DEBT, CAPS,
     FACTIONS, CHAR_FACTIONS, GEAR, NEW_CARDS, PSEUDO, install, makeRng,
     newRack, Rack, equipped, modsOf, resonance, factionCounts, slotCount, rollCost, chanceRoll,
-    composeThrow, throwDamage, TIER_ODDS, CAPSTONE_NEED, rollGear, gearPrice, rollShop, gainGear, starterOffer, STARTER_DECKS, gearOf,
+    composeThrow, throwDamage, TIER_ODDS, CAPSTONE_NEED, rollGear, gearPrice, rollShop, gainGear, STARTER_DECKS, gearOf,
     CRITTERS, CRITTER_COUNTS, rollCritters, placeCritters, stepCritter, SUMMONS, summonCap, summonStats, addSummon,
   };
   install();

@@ -1437,10 +1437,7 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed(), { soloS
   };
   crewSetupSlot = 0;
   chapter.route = generateRoute(chapter.runSeed);
-  for (const p of getOccupiedPlayers()) {
-    setupStarterOffer(p);
-    refreshStats(p);
-  }
+  for (const p of getOccupiedPlayers()) refreshStats(p);
   encounter = null;
   resetArena();
   hideOverlay();
@@ -1956,7 +1953,6 @@ function renderCrewSetup() {
   const miner = team.find(p => p.slot === (online?.slot ?? crewSetupSlot)) ?? team[0];
   const role = CHARACTERS[miner.character];
   const signatures = starterDeck(miner.character).slice(-2).map(card => CARDS[card.id]);
-  const starters = miner.starterChoices.map(id => V4.GEAR[id]);
   // 新图加载失败时换回旧图（见 miner-art-renderer.js 的 MinerCharacterArt）
   const charArt = (id, pose) => globalThis.MinerCharacterArt?.url(id, pose) ?? `miner-pixel-v2/characters/${id}/${pose}.png`;
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
@@ -1998,14 +1994,6 @@ function renderCrewSetup() {
       <div class="crew-paths">
         ${signatures.map(card => `<div class="crew-path"><strong>${card.name} · ${card.cost} 矿能</strong><p>${card.text}</p></div>`).join('')}
       </div>
-      <div class="crew-starter" role="group" aria-label="起始被动 · 三选一">
-        <b>起始被动</b>
-        ${starters.map(gear => `<button type="button" class="ui5-btn" data-crew-control="starter-${gear.id}"
-           data-crew-choice="starter" value="${gear.id}" aria-pressed="${(miner.starterPick ?? starters[0].id) === gear.id}"
-           title="${gear.text}" style="--faction-color:${V4.FACTIONS[gear.faction].color}">
-           <small>${V4.FACTIONS[gear.faction].name} · 一阶</small><strong>${gear.name}</strong></button>`).join('')}
-        <p>${V4.GEAR[miner.starterPick ?? starters[0].id].text}</p>
-      </div>
     </div>
     </div>`;
   if (focused) setup.querySelector(`[data-crew-control="${focused}"]`)?.focus({ preventScroll: true });
@@ -2036,27 +2024,17 @@ function renderCrewSetup() {
   addChapterAction(startLabel, startRun, Boolean(waiting), 'start-run', setup.querySelector('.crew-platform-heading'));
 }
 
-function setupStarterOffer(p) {
-  const rng = V4.makeRng(World.hashSeed(chapter.runSeed, p.slot, p.character, 'starter'));
-  p.starterChoices = V4.starterOffer(p.character, rng);
-  p.starterPick = null;
-}
-
 function configureMiner(miner, kind, id) {
   if (chapter.phase !== 'setup') return;
-  if (kind === 'starter' && miner.starterChoices.includes(id)) {
-    miner.starterPick = id;
-  } else if (kind === 'character' && Object.hasOwn(CHARACTERS, id) && miner.character !== id) {
-    chooseCharacter(miner, id);
-    setupStarterOffer(miner);
-    refreshStats(miner);
-  } else return;
+  // 开局不再选起始被动：人人空手下井，被动装备都在一路上拿
+  if (kind !== 'character' || !Object.hasOwn(CHARACTERS, id) || miner.character === id) return;
+  chooseCharacter(miner, id);
+  refreshStats(miner);
   renderChapter(false);
 }
 
 function startRun() {
   if (chapter.phase !== 'setup') return;
-  for (const p of getOccupiedPlayers()) giveItem(p, p.starterPick ?? p.starterChoices[0]);
   playSound('elevatorDescend');
   if (!headless && !online && currentPlayerCount > 1) beginTutorialTurns();
   startTrainingRound(0);
