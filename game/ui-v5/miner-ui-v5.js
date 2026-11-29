@@ -1418,6 +1418,7 @@
       <div class="ui5-chain" style="left:60px;top:0;height:90px"></div><div class="ui5-chain" style="left:131px;top:0;height:90px"></div>
       <div class="ui5-chain" style="left:294px;top:0;height:90px"></div><div class="ui5-chain" style="left:365px;top:0;height:90px"></div>
       <button type="button" class="ui5-camp-sign rest"><span class="t"><img src="${KIT}/ico-oil.png" alt="">回灯油</span><span class="s">${data.restLabel}</span></button>
+      ${data.studyLabel ? `<button type="button" class="ui5-camp-sign study"><span class="t"><img src="${KIT}/ico-gem.png" alt="">悟</span><span class="s">${data.studyLabel}</span></button>` : ''}
       <button type="button" class="ui5-camp-sign smith"><span class="t"><img src="${KIT}/ico-card.png" alt="">锻一张牌</span><span class="s">永久升级一张牌</span></button>
       <div class="ui5-hintbar s">${keys('[↑][↓] 选木牌　[Enter] 确定　[Esc] 收起锻炉')}</div>
       <div class="ui5-plank ui5-forge" hidden>
@@ -1433,6 +1434,11 @@
     const compare = stage.querySelector('.ui5-smith-compare');
     rest.disabled = data.restDisabled;
     rest.onclick = handlers.onRest;
+    const study = stage.querySelector('.study');
+    if (study) {
+      study.disabled = data.studyDisabled;
+      study.onclick = handlers.onStudy;
+    }
     smith.disabled = !data.smith.length;
     function choose(card) {
       compare.innerHTML = `<div class="ui5-paper before"><h4>${card.name}</h4><div>${highlight(card.beforeText)}</div></div>

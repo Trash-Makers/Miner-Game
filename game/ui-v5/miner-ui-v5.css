@@ -364,6 +364,7 @@
 .ui5-camp-sign.poor { filter: brightness(.55); cursor: default; }
 .ui5-camp-sign.rest { left: 40px; top: 90px; }
 .ui5-camp-sign.smith { left: 274px; top: 90px; }
+.ui5-camp-sign.study { left: 157px; top: 150px; }
 .ui5-camp-sign .slot { margin-top: 4px; display: flex; justify-content: center; }
 .ui5-smith-compare { position: absolute; left: 60px; top: 160px; width: 306px; display: none; align-items: center; justify-content: center; gap: 8px; }
 .ui5-smith-compare .ui5-paper { width: 120px; min-height: 50px; padding: 2px 4px; }

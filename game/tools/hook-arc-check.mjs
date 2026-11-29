@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 const root = process.argv[2] ?? new URL('..', import.meta.url).pathname;
 const { default: MinerBuildV3 } = await import(pathToFileURL(root + '/miner-build-v3.js'));
 const { default: MinerBuildV4 } = await import(pathToFileURL(root + '/miner-build-v4.js'));
+const { default: MinerBuildV5 } = await import(pathToFileURL(root + '/miner-build-v5.js'));
 const main = readFileSync(root + '/index.html', 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
 const integrated = readFileSync(root + '/miner-build-game.js', 'utf8');
 const world = readFileSync(root + '/miner-world-v4.js', 'utf8');
@@ -189,7 +190,7 @@ for (const kind of ['bumper', 'portal']) {
 JSON.stringify(out);
 `;
 const res = new Script([world, integrated, worldGame, field, route, routeVote, events, main, scene].join('\n'))
-  .runInContext(createContext({ MinerBuildV3, MinerBuildV4, MINER_SERVER: true, performance, console }));
+  .runInContext(createContext({ MinerBuildV3, MinerBuildV4, MinerBuildV5, MINER_SERVER: true, performance, console }));
 const out = JSON.parse(res);
 console.log(JSON.stringify(out, null, 1));
 const failed = Object.entries(out).filter(([, v]) => v && typeof v === 'object' && 'ok' in v && !v.ok).map(([k]) => k);

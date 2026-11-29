@@ -47,15 +47,29 @@
     };
   }
 
-  function itemView(id) {
+  // 拿到这件会怎样：穿到哪个部位、顶掉谁、能卖多少
+  function equipPreview(p, id) {
+    const pv = p?.rack?.v5 ? V5.previewEquip(p.rack, id) : null;
+    if (!pv) return '';
+    if (pv.kind === 'A') return pv.owned ? '再加一张进牌组' : '放进牌组';
+    const slot = V5.SLOT_NAME[pv.slot] ?? '';
+    if (pv.duplicate) return `已是金色 · 折卖 +${pv.sold} 金`;
+    if (pv.golden) return `${slot}同件 · 升金色 ×1.5`;
+    if (pv.replaced) return `换下${slot}「${gearName(pv.replaced)}」+${pv.sold} 金`;
+    return `穿到${slot}（空）`;
+  }
+
+  function itemView(id, p) {
     const gear = V4.GEAR[id];
     if (gear) {
-      const faction = V4.FACTIONS[gear.faction];
+      const info = V5.describeVariant(p?.rack ?? (itemView.empty ??= V5.newRack()), id);
       const card = gear.kind === 'A' ? cardView(gear.card) : null;
+      const preview = equipPreview(p, id);
       return {
         id, name: gear.name, rarity: ['common', 'common', 'uncommon', 'rare', 'mythic'][gear.tier],
-        rarityLabel: V4.TIER_NAME[gear.tier], tags: [faction.name, card ? `主动 · ${card.cost} 矿能` : '被动'],
-        text: card?.text ?? gear.text, color: faction.color, artUrl: card?.artUrl ?? equipment(classArt[gear.char] ?? 'forge'),
+        rarityLabel: V4.TIER_NAME[gear.tier],
+        tags: [card ? `主动 · ${card.cost} 矿能` : info.slotName, info.keywordName, preview].filter(Boolean),
+        text: card?.text ?? gear.text, color: info.colorHex, artUrl: card?.artUrl ?? equipment(classArt[gear.char] ?? 'forge'),
       };
     }
     const item = ITEMS[id];
@@ -157,7 +171,7 @@
     panel.ui5Key = key;
     const choose = id => online ? online.send({ type: 'reward', id }) : claimReward(p, id);
     UI.renderCardChoices(panel, {
-      displayItems: items, choices: items ? reward.items.map(itemView) : reward.cards.map(id => cardView(id)),
+      displayItems: items, choices: items ? reward.items.map(id => itemView(id, p)) : reward.cards.map(id => cardView(id)),
       players: players.map(p => ({ slot: p.slot, avatarId: p.character, label: `${p.id} ${p.role}`, deckCount: p.deck.length })),
       recipientSlot: p.slot,
       teamHint: `换人 <span class="ui5-key s">Tab</span> · ${p.deck.length} 张`,
@@ -260,7 +274,7 @@
     const gold = getTeamGold();
     const credit = shopCredit(p);
     const items = offer.gear.map((entry, index) => ({
-      ...itemView(entry.id), id: `buy-gear-${index}`, cost: entry.price, sale: entry.sale, sold: entry.sold,
+      ...itemView(entry.id, p), id: `buy-gear-${index}`, cost: entry.price, sale: entry.sale, sold: entry.sold,
       afford: gold + credit >= entry.price, needsCredit: gold < entry.price && gold + credit >= entry.price,
       afterText: gold >= entry.price ? `买后金库剩 <b>${gold - entry.price}</b>` : `金库 ${gold} 不够，记债 <b>${entry.price - gold}</b>`,
     }));
@@ -290,8 +304,9 @@
     })) : [];
     UI.renderCampfire(panel, {
       restLabel: `存活者各补 ${CAMP_OIL} 油 · 最多补到上限少 1`, restDisabled: !isLeader(), smith,
+      studyLabel: '全队每人天赋点 +1', studyDisabled: !isLeader(),
       notice: isLeader() ? '全队选择一次' : '等待房主选择',
-    }, { onRest: () => action('rest', campAction), onSmithConfirm: id => action(id, campAction) });
+    }, { onRest: () => action('rest', campAction), onStudy: () => action('study', campAction), onSmithConfirm: id => action(id, campAction) });
   }
 
   function shrine(panel) {

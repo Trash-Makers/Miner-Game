@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
+import MinerBuildV5 from '../miner-build-v5.js';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const sources = ['miner-world-v4.js', 'miner-build-game.js', 'miner-world-game.js', 'miner-v4-field.js',
@@ -30,7 +31,8 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
     completeNode('fixture');
     const offer = chapter.personalRewards[p.slot];
     assert.equal(offer.items.length, 3);
-    assert.ok(offer.items.every(id => [role, 'any'].includes(V4.GEAR[id].char)));
+    // v5：奖励不锁职业，所有装备一个池
+    assert.ok(offer.items.every(id => V4.GEAR[id]));
     assert.ok(offer.items.every(id => V4.GEAR[id].char === 'any' || V4.GEAR[id].tier < 4));
     const gold = p.gold;
     claimReward(p, 'skip');
@@ -40,23 +42,23 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
   initGame(1, false, 105);
   let p = miner();
   configureMiner(p, 'character', 'hammer');
+  // v5：被动按部位穿上，同部位顶掉旧的并折价卖掉；同件再拿一次变金色
+  const goldStart = availableGold(p);
   for (const id of ['si_wedge', 'si_rope', 'si_maul', 'si_splash', 'si_ram', 'si_boots']) giveItem(p, id);
+  assert.equal(p.rack.equip.head, 'si_splash');
+  assert.equal(p.rack.equip.rope, 'si_rope');
+  assert.equal(p.rack.equip.glove, 'si_ram');
+  assert.equal(p.rack.equip.lamp, 'si_boots');
+  assert.ok(!p.equipment.includes('si_wedge') && !p.equipment.includes('si_maul'));
+  assert.ok(availableGold(p) > goldStart, 'replaced gear sold for gold');
+  assert.equal(p.resonance.heavy, 2);
+  giveItem(p, 'si_rope');
+  assert.ok(p.rack.golden.includes('si_rope'));
   formal('rerolls');
-  assert.equal(p.rack.slots.length, 4);
   assert.equal(p.deckState.hand.length, 2);
-  assert.equal(p.resonance.siege, 1);
-  p.deckState.energy = 3;
-  const removed = p.rack.slots[0];
-  const reserveBefore = p.rack.pile.length;
-  rollBuildSlot(p, 'passive', 0, removed);
-  assert.equal(p.rack.pile.length, reserveBefore - 1);
-  assert.equal(p.deckState.energy, 2.5);
-  assert.ok(!p.rack.slots.includes(removed) && p.rack.owned.includes(removed));
-
-  rollBuildSlot(p, 'passive', 0, removed); // late command for the previous slot
-  assert.equal(p.deckState.energy, 2.5);
-  rollBuildSlot(p, 'passive', 1, p.rack.slots[1]);
-  assert.equal(p.deckState.energy, 1.5);
+  assert.equal(rollBuildSlot(p, 'passive', 0, p.rack.slots[0]), undefined);
+  p.deckState.energy = 1.5;
+  p.rack.rolls = 2;
   p.deckState.hand = [{ id: 'strike', up: false }, { id: 'guard', up: false }];
   p.deckState.draw.push({ id: 'strike', up: false });
   p.deckState.discard.push({ id: 'strike', up: true });
@@ -69,7 +71,8 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
     chapter.stage = stage;
     formal('reset');
     assert.equal(p.rack.rolls, 0);
-    assert.equal(p.rack.slots.length, stage + 4);
+    assert.equal(p.rack.equip.head, 'si_splash');
+    assert.ok(p.rack.slots.includes('si_rope~0g') || p.rack.slots.some(id => id.startsWith('si_rope~')));
     assert.equal(p.rack.banishedCards.length, 0);
     assert.ok([...p.deckState.draw, ...p.deckState.hand].some(c => c.id === 'strike'));
   }
@@ -159,7 +162,8 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
   prepareBuildRoom(p);
   openShop();
   const shop = chapter.shop[0];
-  assert.equal(shop.gear.filter(g => V4.GEAR[g.id].char === 'ledger').length, 4);
+  // v5：商店不锁职业，4 件流派装备 + 1 件无色
+  assert.equal(shop.gear.filter(g => V4.GEAR[g.id].char !== 'any').length, 4);
   assert.equal(shop.gear.filter(g => V4.GEAR[g.id].char === 'any').length, 1);
   assert.equal(shop.gear.filter(g => g.sale).length, 1);
   const index = shop.gear.findIndex(g => g.price <= 100);
@@ -216,7 +220,7 @@ const results = runInNewContext([...sources.map(read), main, String.raw`
   }
   assert.equal(bare, 0);
   ({ rooms, fields, protectedRooms });
-`].join('\n'), { MINER_SERVER: true, MinerBuildV3, MinerBuildV4, assert, performance }, {
+`].join('\n'), { MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, assert, performance }, {
   filename: 'miner-build-v4-integration.js',
 });
 

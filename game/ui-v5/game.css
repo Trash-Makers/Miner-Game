@@ -1024,6 +1024,72 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   .ui5-game #shaftSheet:has(#shaftDeck:not([hidden])) header { margin-bottom: 8px; }
 }
 
+/* ---- 装备 · 天赋（claude 2026-11-29）：7 个部位、红蓝绿天赋、关键词共鸣 ---- */
+.ui5-game #shaftSheet:has(#shaftGear:not([hidden])) { width: min(860px, 100vw - 20px); }
+.ui5-game #gearBag { display: grid; gap: 8px; }
+.ui5-game #gearBag p { margin: 0; }
+.ui5-game #gearBag .ui5-btn { height: auto; min-height: 28px; padding: 0 8px; font: 12px/1.2 var(--pixel-font); }
+.ui5-game #gearBag .ui5-btn[aria-pressed="true"] { border-image-source: url("kit/tag-on-9.png"); border-image-slice: 6 5 4 5 fill; color: #3a2418; }
+.ui5-game #gearBag .ui5-btn:disabled { filter: grayscale(.6) brightness(.7); cursor: default; }
+.ui5-game #gearBag .gear-h { margin: 4px 0 0; color: #ffd98a; font-weight: normal; }
+.ui5-game #gearBag .gear-todo { color: #ffd36a; font-weight: normal; }
+.ui5-game .gear-talents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ui5-game .gear-talent-col { --talent-color: #ffd98a; display: grid; align-content: start; gap: 4px; padding: 6px; background: #221b31; border: 2px solid #49415b; border-top: 4px solid var(--talent-color); }
+.ui5-game .gear-talent-col > header { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--talent-color); }
+.ui5-game .gear-talent-col > header b { font-weight: normal; }
+.ui5-game .gear-pts { color: #fff3d0; }
+.ui5-game #gearBag .gear-spend { margin-left: auto; min-width: 40px; }
+.ui5-game .gear-per { color: #b9a98f; line-height: 1.5; }
+.ui5-game .gear-keys { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; line-height: 1.5; }
+.ui5-game .gear-key { display: grid; gap: 1px; padding: 3px 5px; color: #9d90a8; background: #1a1526; border-left: 2px solid #49415b; }
+.ui5-game .gear-key b { font-weight: normal; color: #c4b49a; }
+.ui5-game .gear-key.is-picked { color: #ead2bb; border-left-color: var(--talent-color); }
+.ui5-game .gear-key.is-picked b { color: var(--talent-color); }
+.ui5-game .gear-key.is-pending { gap: 4px; color: #ead2bb; border-left-color: #ffd36a; background: #2b2136; }
+.ui5-game .gear-key.is-pending > b { color: #ffd36a; }
+.ui5-game #gearBag .gear-key-pick { --kw-color: #ffd98a; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; gap: 1px; padding: 4px 6px; text-align: left; white-space: normal; line-height: 1.5; }
+.ui5-game #gearBag .gear-key-pick b { font-weight: normal; color: var(--kw-color); }
+.ui5-game #gearBag .gear-key-pick small { font-size: 12px; color: #c4b49a; }
+.ui5-game #gearBag .gear-key-pick span { color: #ead2bb; }
+.ui5-game .gear-slot.is-empty { opacity: .6; border-left-color: #49415b; }
+.ui5-game .gear-slot.is-golden { border-color: #d8b04a; box-shadow: inset 0 0 0 1px #6e5520; }
+.ui5-game .gear-slot .deck-bag-cost { background: #3a2c48; box-shadow: inset 0 0 0 2px var(--type-color); }
+.ui5-game #gearBag .gear-kws { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.5; }
+.ui5-game .gear-kw { --kw-color: #ffd36a; display: grid; gap: 2px; padding: 5px 7px; background: #221b31; border: 2px solid #49415b; border-left: 4px solid var(--kw-color); }
+.ui5-game .gear-kw b { font-weight: normal; color: var(--kw-color); }
+.ui5-game .gear-kw small { font-size: 12px; color: #b9a98f; }
+.ui5-game .gear-kw > span { color: #ead2bb; }
+.ui5-game .gear-kw-lines { display: grid; gap: 1px; }
+.ui5-game .gear-kw-lines span { color: #7f7390; }
+.ui5-game .gear-kw-lines span.is-on { color: #ead2bb; }
+.ui5-game .gear-kw.is-duo { border-left-color: #ffd36a; background: #2b2136; }
+.ui5-game .gear-blood { padding: 4px 7px; color: #ffb8a6; background: #33191f; border-left: 4px solid #e0583c; }
+.ui5-game #gearBagBtn.has-todo { color: #ffd36a; }
+.ui5-game .deck-readout .gear-talent {
+  display: inline-flex; align-items: center; justify-self: start; min-width: 0; padding: 1px 4px;
+  font: inherit; line-height: 1.2; white-space: nowrap; color: #2a1a10; background: #ffd36a; border: 1px solid #fff0b0; border-radius: 0; cursor: pointer;
+}
+.ui5-game .deck-readout .gear-talent:is(:hover, :focus-visible) { background: #ffe9a6; outline: none; }
+.ui5-game .deck-readout .gear-boil { font-weight: normal; color: #ff9d7a; white-space: nowrap; }
+.ui5-game .deck-readout .gear-boil.is-ready { color: #fff3d0; background: #a2321f; padding-inline: 3px; }
+.ui5-game .deck-readout { margin-bottom: 0; }
+.ui5-game:not(.touch-play) .deck-readout :is(.gear-roll-toggle, .deck-bag-open, .gear-talent) { line-height: 1.1; }
+.ui5-game:not(.touch-play) .deck-readout .gear-talent { padding: 0 2px; }
+/* 桌面底栏只有 5 行高：血债回流那几秒「债」字要占位，天赋提醒先让开（V 仍能打开） */
+.ui5-game:not(.touch-play) .deck-readout .gear-status:has(.gear-boil):has(.gear-debt) .gear-talent { display: none; }
+.ui5-game .deck-readout .gear-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; width: 0; min-width: 100%; }
+.ui5-game .deck-readout .gear-status > :is(.gear-boil, .gear-debt, .gear-resonance) { display: inline; }
+.ui5-game .deck-rack .gear-res { position: absolute; top: 1px; right: 2px; color: #1a1426; background: var(--faction-color); padding: 0 2px; font-size: 12px; line-height: 1; }
+.ui5-game .deck-rack .gear-passive.is-golden { border-color: #d8b04a; box-shadow: inset 0 0 0 1px #6e5520; }
+.ui5-game.touch-play .deck-readout .gear-talent { min-height: 26px; padding: 0 8px; border-width: 2px; }
+@media (max-width: 640px) {
+  .ui5-game .gear-talents { grid-template-columns: minmax(0, 1fr); }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .ui5-game #shaftSheet:has(#shaftGear:not([hidden])) { padding: 10px 12px; }
+  .ui5-game #shaftSheet:has(#shaftGear:not([hidden])) header { margin-bottom: 8px; }
+}
+
 /* ---- 结算页可读性（claude 2026-11-26）：贡献行、入账单位、矿工明细都用正文字号；
    明细整张盖住黑板（以前只盖下半截，「清场」印章被切掉一半） ---- */
 .ui5-game #clearReport .ui5-cline .nm { left: 26px; right: 0; top: -2px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3a2a1c; }

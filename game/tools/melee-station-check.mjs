@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
+import MinerBuildV5 from '../miner-build-v5.js';
 
 const dir = resolve(process.argv[2] ?? new URL('..', import.meta.url).pathname);
 const read = name => readFileSync(resolve(dir, name), 'utf8');
@@ -108,7 +109,7 @@ const game = new Script([
   `,
 ].join('\n'), { filename: 'melee-station-check.js' });
 
-const out = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance, console }));
+const out = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, console }));
 console.log(JSON.stringify(out, null, 1));
 const ok = out.windups.outsideArc === 0 && out.windups.under70px === 0 && out.hugging.hugPct < 3 &&
   out.hugging.huggedOver1s === 0 && out.hitsTaken.hits > 0 && out.passThrough.ok && out.tutorial.minDist >= 90 && out.tutorial.hits > 0;

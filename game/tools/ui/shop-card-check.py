@@ -40,8 +40,8 @@ PREDICT = """() => { const p = getOccupiedPlayers()[0];
   for (const node of shops) {
     const pred = chapter.route.find(n => n.next.includes(node.id));
     if (node.depth > 0 && !pred) continue;
-    const roll = V4.rollShop(p.character, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, node.id, p.slot, 'shop')),
-      { owned: p.equipment, luck: p.mods.luck, removed: p.removedCards, mods: p.mods });
+    const roll = V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, node.id, p.slot, 'shop')),
+      { luck: p.mods.luck, removed: p.removedCards, mods: p.mods });
     const index = roll.gear.findIndex(g => g.kind === 'A');
     if (index >= 0) return { node: node.id, pred: pred?.id ?? null, index, id: roll.gear[index].id };
   }

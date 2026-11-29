@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
+import MinerBuildV5 from '../miner-build-v5.js';
 import { createMinerGame } from '../miner-server.mjs';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -221,7 +222,7 @@ const script = new Script([
   `,
 ].join('\n'), { filename: 'route-v5-integration-game.js' });
 
-const result = script.runInNewContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance, assert, runSeed });
+const result = script.runInNewContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, assert, runSeed });
 const room = createMinerGame(2, runSeed);
 assert.equal(JSON.stringify(room.snapshot().chapter.route), result.initialRoute);
 for (const [stage, path] of result.allPaths.entries()) console.log(`Chapter ${stage + 1}: ${path}`);

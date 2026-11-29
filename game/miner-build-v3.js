@@ -345,10 +345,18 @@
 
   // 叠加规则：数量型相加，倍率型连乘（封顶），flingCdMult 连乘，布尔型取或
   const MULT_KEYS = new Set(['mult', 'flingCdMult']);
+  // v5：带天赋加成/金色的装备变体（如 si_wedge~12g）按需解析，解析后缓存进 ITEMS
+  let RESOLVER = null;
+  function setResolver(fn) { RESOLVER = typeof fn === 'function' ? fn : null; }
+  function lookupItem(id) {
+    let it = ITEMS[id];
+    if (!it && RESOLVER && id != null) { it = RESOLVER(id); if (it) ITEMS[id] = it; }
+    return it;
+  }
   function itemMods(ids) {
     const m = {};
     for (const id of ids ?? []) {
-      const it = ITEMS[id];
+      const it = lookupItem(id);
       if (!it) continue;
       for (const [k, v] of Object.entries(it.mods)) {
         if (typeof v !== 'number') { m[k] = v; continue; }
@@ -443,7 +451,7 @@
     const st = target.st ?? {};
     let dmg = prof.base * (1 + prof.add) * prof.mult * prof.cardMult;
     const crack = Math.min(TUNING.crackMax + (extra.crackMaxAdd ?? 0), st.crack ?? 0);
-    dmg *= 1 + crack * TUNING.crackPerStack + (prof.consumeCrack ? crack * prof.consumeCrack : 0);
+    dmg *= 1 + crack * (TUNING.crackPerStack + (extra.crackPerAdd ?? 0)) + (prof.consumeCrack ? crack * prof.consumeCrack : 0);
     dmg *= 1 + Math.min(TUNING.priceMax + (extra.priceMaxAdd ?? 0), st.price ?? 0) * TUNING.pricePerStack;
     if (target.rooted) dmg *= 1 + TUNING.rootDmgTaken;
     else if (target.slowed) dmg *= 1 + TUNING.slowDmgTaken;
@@ -949,7 +957,7 @@
   const MinerBuildV3 = {
     CHARACTER_V3, MONSTER_HP_MULT,
     VERSION: 3, ENERGY, HAND, TUNING, FAMILIES, FAMILY_IDS, TRANSFORMS, TRANSFORM_NEED,
-    CARDS, STARTER_DECKS, CHAR_ARCHETYPES, cardData, ITEMS, itemMods, familyCounts, transformationsOf,
+    CARDS, STARTER_DECKS, CHAR_ARCHETYPES, cardData, ITEMS, itemMods, setResolver, lookupItem, familyCounts, transformationsOf,
     ORE_DMG, RARITY_MULT, composeThrow, throwDamage, burnTick, deckModsFrom, newDeckState, Deck, starterDeck, charPool,
     CARD_RARITY_ODDS, rollCardReward, cardPrice, removeCardPrice, itemPrice, rollItems, rollShop, upgradeCard, addCurse,
     ROOM_REWARDS, TUTORIALS, tutorialDeck,

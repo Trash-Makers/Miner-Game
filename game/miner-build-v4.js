@@ -358,6 +358,7 @@
   }
   // 共鸣只数「格子里」的被动（终阶算 2 件）
   function resonance(rack) {
+    if (rack?.v5 && EXT) return EXT.resonance(rack);
     const c = factionCounts(rack.slots.filter(Boolean));
     const out = {};
     for (const [f, n] of Object.entries(c)) { const lv = RESONANCE_NEED.filter(t => n >= t).length; if (lv) out[f] = lv; }
@@ -365,6 +366,7 @@
   }
   // 交给 v3 的道具 id 列表：deckState.items、composeThrow({items}) 和 refreshStats 都用它
   function equipped(rack) {
+    if (rack?.v5 && EXT) return EXT.equipped(rack);
     // 不在 v4 装备表里的旧道具（祭坛交易 dv_* 等）常驻生效、不占格子
     const ids = ['v4_base', ...rack.slots.filter(Boolean), ...rack.owned.filter(id => !GEAR[id] && V3.ITEMS[id])];
     for (const [f, lv] of Object.entries(resonance(rack))) for (let i = 1; i <= lv; i++) ids.push(`v4_res_${f}_${i}`);
@@ -378,6 +380,10 @@
     }
     return m;
   }
+  // v5 扩展：装备变体、关键天赋、共鸣、联动的触发器定义；v5 装备架的 equipped/resonance/prepare/bailout 也交给它
+  let EXT = null;
+  function setExtension(ext) { EXT = ext ?? null; }
+  const gearDef = id => GEAR[id] ?? EXT?.def(id) ?? null;
   const STACKS = {}; // 预留：{ key: { per: { dmgPct: 0.03 }, max: 10 } }（房间内叠层，进房清零）
 
   function rollCost(rack) {
@@ -389,6 +395,7 @@
   const Rack = {
     // 发装备独立于战斗，商店、营火等房间也能使用当房装备。
     prepare(rack, rng, stage = 0) {
+      if (rack.v5 && EXT) return EXT.prepare(rack, stage);
       rack.stage = stage; rack.banished = []; rack.banishedCards = []; rack.rolls = 0;
       rack.stacks = {}; rack.counters = {}; rack.timers = {}; rack.icd = {}; rack.wager = null; rack.firstOre = true; rack.bailoutUsed = false;
       const ps = shuffle(passivesOf(rack), rng);
@@ -415,6 +422,7 @@
       const refund = modsOf(rack).rollRefundGold;
       if (!deck || deck.energy + 1e-9 < cost) return { ok: false, reason: 'energy', cost };
       let removed, added = null;
+      if (kind === 'passive' && rack.v5) return { ok: false, reason: 'empty', cost };
       if (kind === 'passive') {
         removed = rack.slots[slot];
         if (!removed) return { ok: false, reason: 'empty', cost };
@@ -471,11 +479,12 @@
     // 每帧：v3 Deck.tick + 定时触发
     tick(rack, deck, dt, rng = Math.random, ctx = {}) {
       const out = deck ? V3.Deck.tick(deck, dt, rng) : [];
+      if (rack.v5 && EXT) EXT.tick(rack, dt);
       for (const id of rack.slots) {
-        const g = GEAR[id]; if (!g) continue;
+        const g = gearDef(id); if (!g) continue;
         g.on.forEach((t, i) => {
           if (t.ev !== 'timer') return;
-          const k = `${id}#${i}`;
+          const k = `${g.base ?? id}#${i}`;
           rack.timers[k] = (rack.timers[k] ?? 0) + dt;
           if (rack.timers[k] >= t.every) { rack.timers[k] = 0; for (const e of t.fx) out.push(...applyInternal(rack, deck, e, ctx, rng)); }
         });
@@ -504,10 +513,10 @@
         if (m.debtForgive && rack.debt) { rack.debt = Math.floor(rack.debt * (1 - Math.min(1, m.debtForgive))); out.push({ type: 'debt', value: rack.debt }); }
       }
       for (const id of rack.slots) {
-        const g = GEAR[id]; if (!g) continue;
-        g.on.forEach((t, i) => {
+        const g = gearDef(id); if (!g) continue;
+        (g.on ?? []).forEach((t, i) => {
           if (t.ev !== ev || !matches(t.when, ctx, rack)) return;
-          const k = `${id}#${i}`;
+          const k = `${g.base ?? id}#${i}`;
           if (t.every) { rack.counters[k] = (rack.counters[k] ?? 0) + 1; if (rack.counters[k] % t.every) return; }
           if (t.icd && rack.icd[k] > 0) return;
           if (t.chance != null && !chanceRoll(rack, t.chance, rng)) return;
@@ -532,7 +541,8 @@
       return { value: Math.round(v), gamble };
     },
     // 灯油见底时问一次（「大到不能倒」）
-    bailout(rack) {
+    bailout(rack, ctx = {}) {
+      if (rack.v5 && EXT) { const r = EXT.bailout(rack, ctx); if (r) return r; }
       const m = modsOf(rack);
       if (!m.bailout || rack.bailoutUsed || rack.debt < 100) return null;
       rack.bailoutUsed = true; rack.debt += 100;
@@ -540,6 +550,7 @@
     },
     // 房间中途拿到装备（展台、商店）：被动有空格就直接上，没有进剩余堆
     addOwned(rack, deck, id, inRoom = deck?.inCombat) {
+      if (rack.v5 && EXT) return EXT.addOwned(rack, deck, id);
       rack.owned.push(id);
       if (GEAR[id]?.kind !== 'P' || !inRoom || !rack.slots.length || rack.banished.includes(id)) return;
       const i = rack.slots.indexOf(null);
@@ -558,6 +569,8 @@
       if (k === 'colored') { if (!!['tnt', 'crystal', 'abyss'].includes(ctx.rarity) !== v) return false; continue; }
       if (k === 'hasDebt') { if ((rack.debt > 0) !== v) return false; continue; }
       if (k === 'goldAbove') { if (!((ctx.gold ?? 0) > v)) return false; continue; }
+      if (k === 'oilAbove') { if (!(ctx.maxOil && ctx.oil / ctx.maxOil > v)) return false; continue; }
+      if (k === 'comboAtLeast') { if (!((ctx.combo ?? 0) >= v)) return false; continue; }
       if (k === 'oilBelow') { if (!(ctx.maxOil && ctx.oil / ctx.maxOil < v)) return false; continue; }
       if (typeof v === 'boolean') { if (!!ctx[k] !== v) return false; continue; }
       if (!asList(v).includes(ctx[k])) return false;
@@ -601,6 +614,8 @@
     let add = 0;
     if (isJunk || isSlag) add += m.junkDmg ?? 0;
     if (isSlag) add += m.slagDmgPct ?? 0;
+    if (m.largeDmgPct && size === 'large') add += m.largeDmgPct;
+    if (m.coloredDmgPct && ['tnt', 'crystal', 'abyss'].includes(ore.rarity)) add += m.coloredDmgPct;
     if (ore.size === 'small') add += Math.min(CAPS.smallDmg, m.smallDmgPct ?? 0);
     if (m.comboDmgPct && player.combo) add += Math.min(CAPS.combo, m.comboDmgPct * player.combo);
     const lowAt = m.lowOilAt ?? 0.5;
@@ -686,6 +701,7 @@
   }
   // 拿到一件装备：记进 rack；主动同时把牌加进卡组
   function gainGear(rack, deckList, id, deckState, inRoom) {
+    if (rack.v5 && EXT?.gainGear) return !!EXT.gainGear(rack, deckList, id, deckState);
     const g = GEAR[id]; if (!g || rack.owned.includes(id)) return false;
     Rack.addOwned(rack, deckState, id, inRoom);
     if (g.kind === 'A') deckList.push({ id: g.card, up: false, gear: id });
@@ -791,7 +807,7 @@
   const MinerBuildV4 = {
     VERSION: 4, V3, RACK, TIER_NAME, TIER_PRICE, RESONANCE_NEED, DEBT, CAPS,
     FACTIONS, CHAR_FACTIONS, GEAR, NEW_CARDS, PSEUDO, install, makeRng,
-    newRack, Rack, equipped, modsOf, resonance, factionCounts, slotCount, rollCost, chanceRoll,
+    newRack, Rack, equipped, setExtension, gearDef, modsOf, resonance, factionCounts, slotCount, rollCost, chanceRoll,
     composeThrow, throwDamage, TIER_ODDS, CAPSTONE_NEED, rollGear, gearPrice, rollShop, gainGear, STARTER_DECKS, gearOf,
     CRITTERS, CRITTER_COUNTS, rollCritters, placeCritters, stepCritter, SUMMONS, summonCap, summonStats, addSummon,
   };

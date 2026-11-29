@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
+import MinerBuildV5 from '../miner-build-v5.js';
 
 const bag = Number(process.argv[2] ?? 3);
 const slagCap = Number(process.argv[3] ?? 2);
@@ -157,7 +158,7 @@ const game = new Script([
   `,
 ].join('\n'), { filename: 'boss-bag-sim.js' });
 
-const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance, SEEDS: seeds, REACT, BREAK, AIM, POLICY, process_decks: process.env.DECKS !== 'starter' }));
+const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, SEEDS: seeds, REACT, BREAK, AIM, POLICY, process_decks: process.env.DECKS !== 'starter' }));
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 console.log(`ore bag ${bag}, slag cap ${slagCap}, ${seeds} seeds per row, policy ${POLICY}, decks ${process.env.DECKS === 'starter' ? 'starter' : 'chapter-end'}, react ${REACT}s, break ${BREAK}, aim ±${AIM / 2}`);
 console.log('boss  players  win   kill-time(med)  boss-hp-left(med)  oil-lost(avg)  downed  blocks  throws');

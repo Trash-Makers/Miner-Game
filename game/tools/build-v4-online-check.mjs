@@ -20,6 +20,7 @@ const fixture = `if (id === 'start-run' && full) {
   }
   const player = slots[1].player;
   giveItem(player, 'so_lamp');
+  awardTalentPoints(player, 3);
   chapter.current = { id: 'online-v4-fixture', type: 'growth', growthMode: 'timed' };
   startEncounter('growth', 'timed');
   ores = [];
@@ -98,7 +99,8 @@ try {
   const [startHost, startGuest] = await Promise.all(start);
   assert.deepEqual(startHost.shared.state, startGuest.shared.state);
   const player = playerOf(startGuest);
-  assert.equal(player.rack.slots.length, 4);
+  assert.deepEqual(player.rack.slots, ['so_lamp']);
+  assert.equal(player.rack.talent.unspent, 3);
   assert.equal(player.deckState.hand.length, 2);
   const scope = startGuest.shared.state.scope;
 
@@ -111,17 +113,23 @@ try {
   const p = playerOf(sawGuest);
   assert.equal(p.deckState.energy, 1.25);
 
-  const index = p.rack.slots.indexOf('so_lamp');
-  assert.ok(index >= 0);
-  const rolled = m => inBattle(m) && playerOf(m).rack.banished.includes('so_lamp');
-  const observes = [next(host, rolled), next(guest, rolled)];
-  command(guest, { type: 'gear-roll', kind: 'passive', index, expected: 'so_lamp' }, scope);
-  const [rollHost, rollGuest] = await Promise.all(observes);
-  assert.deepEqual(rollHost.shared.state, rollGuest.shared.state);
-  assert.equal(playerOf(rollGuest).deckState.energy, 0.75);
-  assert.ok(!playerOf(rollGuest).rack.slots.includes('so_lamp'));
-  assert.equal(rollGuest.shared.state.slots[0].player.rack.rolls, 0);
-  console.log('HTTP assets and two WebSockets: create, join, guest reel and summon, moving critter, authoritative reroll sync OK');
+  // v5：联机加天赋点、选关键天赋，由服务器结算后两端一致；同色点数放大身上的同色装备
+  assert.ok(p.rack.slots.includes('so_lamp'));
+  for (let i = 0; i < 3; i++) command(guest, { type: 'talent', action: 'spend', id: 'green' }, scope);
+  const pending = m => inBattle(m) && playerOf(m).rack.talent.pending.includes('g3');
+  const [spentHost, spentGuest] = await Promise.all([next(host, pending), next(guest, pending)]);
+  assert.deepEqual(spentHost.shared.state.slots[1].player.rack, spentGuest.shared.state.slots[1].player.rack);
+  assert.equal(playerOf(spentGuest).rack.talent.green, 3);
+  assert.ok(playerOf(spentGuest).rack.slots.includes('so_lamp~12'));
+  const picked = m => inBattle(m) && playerOf(m).rack.talent.keys.g3 === 'g3_soul';
+  const keyed = [next(host, picked), next(guest, picked)];
+  command(guest, { type: 'talent', action: 'key', id: 'g3_soul' }, scope);
+  const [keyHost, keyGuest] = await Promise.all(keyed);
+  assert.deepEqual(keyHost.shared.state.slots[1].player.rack, keyGuest.shared.state.slots[1].player.rack);
+  assert.ok(playerOf(keyGuest).rack.slots.includes('v5_ks_g3_soul'));
+  assert.equal(keyGuest.shared.state.slots[0].player.rack.talent.earned, 0);
+  command(host, { type: 'talent', action: 'spend', id: 'x'.repeat(80) }, scope);
+  console.log('HTTP assets and two WebSockets: create, join, guest reel and summon, moving critter, authoritative talent sync OK');
 } finally {
   clearTimeout(deadline);
   for (const client of clients) client.terminate();

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
+import MinerBuildV5 from '../miner-build-v5.js';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const main = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -154,6 +155,6 @@ const game = new Script([
   `,
 ].join('\n'), { filename: 'combat-supply-check-game.js' });
 
-const results = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance, assert }));
+const results = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, assert }));
 for (const { name, error } of results) console.log(name + (error ? ': FAIL\n' + error : ': OK'));
 if (results.some(result => result.error)) process.exitCode = 1;

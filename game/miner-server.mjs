@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import MinerBuildV3 from './miner-build-v3.js';
 import MinerBuildV4 from './miner-build-v4.js';
+import MinerBuildV5 from './miner-build-v5.js';
 import MinerEvents from './miner-events-v1.js';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
@@ -94,6 +95,12 @@ function command(slot, lead, full, message) {
     if (Number.isInteger(index) && index >= 0 && index < limit && typeof expected === 'string' && expected.length <= 40) {
       rollBuildSlot(p, kind, index, expected);
     }
+    return;
+  }
+  if (message.type === 'talent') {
+    if (typeof message.id !== 'string' || message.id.length > 40) return;
+    if (message.action === 'spend') spendTalent(p, message.id);
+    else if (message.action === 'key') pickKeystone(p, message.id);
     return;
   }
   if ((message.type === 'pointer' || message.type === 'aim') && chapter.phase === 'combat' && !p.downed &&
@@ -271,7 +278,7 @@ function tickRouteVote(vote, dt) {
 `, { filename: 'miner-game.js' });
 
 export function createMinerGame(count, seed, options) {
-  const game = gameScript.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance }));
+  const game = gameScript.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance }));
   game.initGame(count, seed, options);
   return game;
 }
@@ -334,7 +341,7 @@ const assets = new Map([
   ['/miner-transitions.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-transitions.css', import.meta.url), 'utf8')]],
   ['/miner-shaft-skin.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-shaft-skin.css', import.meta.url), 'utf8')]],
   ['/miner-shaft-menu.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-shaft-menu.css', import.meta.url), 'utf8')]],
-  ...['miner-build-v2.js', 'miner-build-v3.js', 'miner-build-v4.js', 'miner-world-draw.js', 'miner-audio.js', 'gold-miner-sound-engine.js', 'miner-ui-art.js', 'miner-art-renderer.js', 'miner-transitions.js', 'miner-shaft-menu.js'].map(file =>
+  ...['miner-build-v2.js', 'miner-build-v3.js', 'miner-build-v4.js', 'miner-build-v5.js', 'miner-world-draw.js', 'miner-audio.js', 'gold-miner-sound-engine.js', 'miner-ui-art.js', 'miner-art-renderer.js', 'miner-transitions.js', 'miner-shaft-menu.js'].map(file =>
     ['/' + file, ['text/javascript; charset=utf-8', readFileSync(new URL(file, import.meta.url), 'utf8')]]),
   ...[
     'stage-bg.png', 'frame.png', 'shaft-wall.png', 'shaft-wall-narrow.png', 'cage.png', 'cage-rider.png', 'lamp-glow.png', 'cart.png',

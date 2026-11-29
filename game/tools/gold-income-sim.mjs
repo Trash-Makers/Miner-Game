@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
 import MinerBuildV4 from '../miner-build-v4.js';
+import MinerBuildV5 from '../miner-build-v5.js';
 
 const seeds = Number(process.argv[2] ?? 6);
 const dir = resolve(process.argv[3] ?? new URL('..', import.meta.url).pathname);
@@ -125,7 +126,7 @@ const game = new Script([
   `,
 ].join('\n'), { filename: 'gold-income-sim.js' });
 
-const rows = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, performance, console, SEEDS: seeds, REACT, BREAK, AIM }));
+const rows = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, console, SEEDS: seeds, REACT, BREAK, AIM }));
 const avg = (xs, k) => xs.reduce((s, r) => s + r[k], 0) / xs.length;
 console.log(`gold per miner, ${seeds} seeds per cell, bot react ${REACT}s break ${BREAK} aim ±${AIM / 2}  (${dir})`);
 for (const { stage, count, rooms, mix, prices, clearBoss } of rows) {
