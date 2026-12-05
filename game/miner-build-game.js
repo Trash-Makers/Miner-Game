@@ -117,7 +117,7 @@ function giveItem(p, id) {
 }
 
 function showBuildEffect(p, message, color = '#ffc36f') {
-  addEffect({ kind: 'text', x: p.x, y: p.y - 28, text: message, color, life: 0.85, maxLife: 0.85 });
+  addEffect({ kind: 'text', x: p.x, y: minerBodyY(p) - 28, text: message, color, life: 0.85, maxLife: 0.85 });
 }
 
 function addBuildGold(p, amount) {
@@ -1790,19 +1790,4 @@ function drawFlyingMine(t) {
   }
   drawPixelOre(t.type, t.x, t.y, t.r);
   ctx.restore();
-}
-
-function drawHeldMines(p, x, y) {
-  // The bag sits behind the hand ore: older ores smaller, stacked to the left.
-  const bag = p.oreBag ?? (p.holding ? [p.holding] : []);
-  const stored = bag.slice(0, -1);
-  stored.forEach((ore, i) => drawPixelOre(ore, x - 13 * (stored.length - i), y + 3, 5));
-  if (p.holding) drawPixelOre(p.holding, x, y, 8);
-  if (p.holding?.second) drawPixelOre(p.holding.second, x - 12, y + 5, 6);
-  if (p.returnedOres.length) {
-    ctx.save();
-    ctx.globalAlpha = 0.75;
-    drawPixelOre(p.returnedOres[0], x - (p.holding ? 16 : 0), y - 10, 7);
-    ctx.restore();
-  }
 }

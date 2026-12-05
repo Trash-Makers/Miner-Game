@@ -744,7 +744,7 @@
   }
   // room：World v4 的 generateRoom 结果；isFree 可同时检查已规划的杂物。
   function placeCritters(list, room, rng, { isFree = null, ores = [] } = {}) {
-    const A = { W: 1080, H: 660, topY: 160, hookRange: 390, platformY: 55, ...(room?.arena ?? {}) };
+    const A = { W: 1080, H: 660, topY: 204, hookRange: 390, platformY: 99, ...(room?.arena ?? {}) };
     const pits = room?.pits?.length ? room.pits : [{ slot: 0, x: A.W / 2, y: A.platformY }];
     const solids = [...(room?.rocks ?? []), ...(room?.mechanisms ?? []).map(m => ({ x: m.x, y: m.y, r: m.r ?? 40 })), ...(room?.loot ?? []).map(l => ({ x: l.x, y: l.y, r: 16 })), ...ores];
     const placed = [];

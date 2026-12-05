@@ -70,11 +70,11 @@
 
   // ================================================================ 竞技场几何（与 index.html 一致）
   const ARENA = {
-    W: 1080, H: 660, platformY: 55, hookRange: 390,
+    W: 1080, H: 660, platformY: 99, hookRange: 390, // platformY = 钩炮座转轴（index.html 的 PLATFORM_Y）
     pitSpacing: { 1: 0, 2: 420, 3: 320, 4: 240 },
     pitClear: 95,        // 机关和岩石离顶台至少这么远
-    topY: 160,           // 岩石/机关只放在这条线以下
-    goalY: 150,          // 怪物寻路的终点区：这条线以上就直奔目标矿工
+    topY: 204,           // 岩石/机关只放在这条线以下（转轴下 105；转轴从 55 挪到 99 时一起下移 44）
+    goalY: 194,          // 怪物寻路的终点区：这条线以上就直奔目标矿工（转轴下 95）
     navCell: 20,
     monsterPad: 14,      // 寻路时岩石按怪物半径膨胀
     hookPad: 5,
@@ -415,7 +415,7 @@
   // ================================================================ Boss
   const BOSSES = {
     iron_wreck: {
-      name: '封井铁骸', chapter: 0, r: 42, pos: [0.5, 470], anchored: true,
+      name: '封井铁骸', chapter: 0, r: 42, pos: [0.5, 514], anchored: true,
       intro: '一台锈死的封井机，铁板一块块从地里竖起来。',
       hint: '它竖起的封井板会把矿弹回去。二阶段只有撞过封井板或弹簧桩再砸中它的矿才会打出双倍。',
       phases: [
@@ -431,24 +431,24 @@
       ],
     },
     furnace: {
-      name: '倒灌炉心', chapter: 1, r: 44, pos: [0.5, 500], anchored: true,
+      name: '倒灌炉心', chapter: 1, r: 44, pos: [0.5, 544], anchored: true,
       intro: '熔炉的心脏还在跳，熔岩从底下一格一格往上涌。',
       hint: '熔岩漫过的矿会熔掉，先抢。钩两边的泄压阀能把熔岩压回去，还能让它晕一下。',
       phases: [
         { from: 1,
           attacks: { lob: { every: 6, first: 3, type: 'lob', windup: 1.4, dmg: 1.0, radius: 34, all: true } },
-          signature: { id: 'backflow', every: 18, first: 10, band: 55, maxBands: 3 },
+          signature: { id: 'backflow', every: 18, first: 10, band: 40, maxBands: 3 },
           adds: { every: 26, first: 14, squads: ['slag_flow'] } },
         { from: 0.5, text: '炉门开始一开一合——把矿甩进开着的炉门！',
           attacks: { lob: { every: 5, first: 2, type: 'lob', windup: 1.3, dmg: 1.0, radius: 34, all: true } },
-          signature: { id: 'backflow', every: 15, first: 4, band: 55, maxBands: 3 },
+          signature: { id: 'backflow', every: 15, first: 4, band: 40, maxBands: 3 },
           doors: { every: 5, mult: 1.8 },
           adds: { every: 22, first: 8, squads: ['slag_flow', 'fire_line'] } },
       ],
       valves: { cooldown: 12, stun: 2.5, vulnerable: 1.5 },
     },
     empty_lamp: {
-      name: '空灯之王', chapter: 2, r: 40, pos: [0.5, 360], anchored: false, drift: 150,
+      name: '空灯之王', chapter: 2, r: 40, pos: [0.5, 404], anchored: false, drift: 150,
       intro: '所有灯同时暗了一下。黑暗里有个东西在数你们的灯。',
       hint: '熄灯时去钩吊灯。二阶段它会连一根线吸灯油最多的人，把矿甩过那根线就能剪断。',
       phases: [
@@ -1145,7 +1145,7 @@
     if (id === 'iron_wreck') {
       const plates = [];
       for (let i = 0; i < 6; i++) {
-        const x = W / 2 + (i - 2.5) * rng.range(140, 165), y = rng.range(300, 400), a = rng.range(-0.5, 0.5);
+        const x = W / 2 + (i - 2.5) * rng.range(140, 165), y = rng.range(344, 444), a = rng.range(-0.5, 0.5);
         plates.push({ x: r1(x), y: r1(y), angle: r1(a * 100) / 100, len: 80 });
       }
       room.boss.spots.plates = plates;
@@ -1153,7 +1153,7 @@
     } else if (id === 'furnace') {
       for (const side of [-1, 1]) {
         for (let tries = 0; tries < 40; tries++) {
-          const x = W / 2 + side * rng.range(250, 330), y = rng.range(290, 340);
+          const x = W / 2 + side * rng.range(250, 330), y = rng.range(334, 384);
           if (!spotFree(room, ctx, x, y, 18) || !hookReachable(room, ctx, x, y).length) continue;
           room.mechanisms.push({ id: 'valve' + (side < 0 ? 'L' : 'R'), kind: 'valve', x: r1(x), y: r1(y), r: 16, state: { readyAt: 0 } });
           break;
@@ -1163,7 +1163,7 @@
       room.lava = { band: def.phases[0].signature.band, maxBands: def.phases[0].signature.maxBands, baseY: ctx.arena.H };
     } else {
       for (let i = 0, tries = 0; i < 4 && tries < 80; tries++) {
-        const x = 110 + (i + 0.5) * (W - 220) / 4 + rng.range(-40, 40), y = rng.range(200, 320);
+        const x = 110 + (i + 0.5) * (W - 220) / 4 + rng.range(-40, 40), y = rng.range(244, 364);
         if (!spotFree(room, ctx, x, y, 16) || !hookReachable(room, ctx, x, y).length) continue;
         room.mechanisms.push({ id: 'lamp' + i, kind: 'lamp', x: r1(x), y: r1(y), r: 14, state: { litUntil: 0 } });
         i++;

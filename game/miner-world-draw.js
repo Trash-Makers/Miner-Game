@@ -334,11 +334,11 @@ function drawWorldDarkness(room) {
   ctx.drawImage(worldDarkCanvas, 0, 0);
 }
 
-function drawLinkedHook(p, hook, pose, sprite, headBack, muzzle, grip) {
+// 弹过机关的钩索：从钩炮座的绞盘出来，一段段连到钩爪。
+function drawLinkedHook(p, hook, sprite, headBack, hub, grip) {
   const firstAngle = hook.angle;
-  drawHookLauncher(p, firstAngle, muzzle, 0, pose);
-  let x = p.x + Math.cos(firstAngle) * muzzle;
-  let y = p.y + Math.sin(firstAngle) * muzzle;
+  let x = p.x + Math.cos(firstAngle) * hub;
+  let y = p.y + Math.sin(firstAngle) * hub;
   for (const link of hook.links) {
     worldLine(x, y, link.x, link.y, '#3d2829', 4);
     worldLine(x, y, link.x, link.y, '#dfbc8e', 2, [3, 2]);

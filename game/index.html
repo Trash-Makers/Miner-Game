@@ -729,7 +729,11 @@ const reducedMotion = { get matches() { return Boolean(systemReducedMotion?.matc
 const mineTransitions = headless ? null : globalThis.MinerTransitions;
 
 // ---------- 4 Miner Control Sets ----------
-const PLATFORM_Y = 55;
+// 矿工的逻辑位置 = 脚下钩炮座的转轴：钩子从这里出、往这里收，炮台绕这里转，怪也打这里。
+// 人物画在转轴上方 MINER_STAND_LIFT 处，站在甲板上（甲板顶 = PLATFORM_Y - 12）。
+const PLATFORM_Y = 99;
+const MINER_STAND_LIFT = 44;
+function minerBodyY(p) { return p.y - MINER_STAND_LIFT; }
 const PIT_SPACING = { 1: 0, 2: 420, 3: 320, 4: 240 };
 const MINER_CONTROLS = [
   {
@@ -817,10 +821,9 @@ const ANCHOR_RANGE = 390;
 const BATTLE_ORE_THREAT_RANGE = 390;
 const LOCAL_ORE_RADIUS = 370;
 const REEL_SPEED_SCALE = 0.90;
-// The hook only ever covers the quarry below the steel deck. Miners stand on a deck whose
-// underside is ~60px below the hook pivot; the shallowest allowed angle drops the hook under that
-// deck within the miner's own spot (118px = half the tightest 4-player spacing), so it never sweeps
-// along the deck or into a teammate's spot.
+// The hook only ever covers the quarry below the steel deck. The arc keeps its original shape
+// (shallowest angle = atan2(60, 118) ≈ 27°, 118px = half the tightest 4-player spacing), so it never
+// sweeps along the deck or into a teammate's spot; the pivot now sits in the turret under the feet.
 const STAND_DECK_DEPTH = 60;
 const HOOK_ARC_MIN = Math.atan2(STAND_DECK_DEPTH, 118); // ≈ 27° below horizontal
 const HOOK_ARC_MAX = Math.PI - HOOK_ARC_MIN;
@@ -2979,7 +2982,7 @@ function losePlayerOil(p, amount, flash = true, attacker = null) {
     if (p.deckState) p.deckState.loads = [];
     playSound('downed');
     consumeHeldOre(p);
-    addEffect({ kind: 'text', x: p.x, y: p.y - 24, text: `${p.id} 倒地!`, color: '#ff6b6b', life: 0.9, maxLife: 0.9 });
+    addEffect({ kind: 'text', x: p.x, y: minerBodyY(p) - 24, text: `${p.id} 倒地!`, color: '#ff6b6b', life: 0.9, maxLife: 0.9 });
   }
 }
 
@@ -3819,7 +3822,7 @@ function update(dt) {
           playSound('shieldBlock', p);
           blockWithHeldOre(p);
           trainingCount(p, 'oreBlocks');
-          addEffect({ kind: 'text', x: p.x, y: p.y - 24, text: '矿石挡弹！', color: '#80e5ff', life: 0.45, maxLife: 0.45 });
+          addEffect({ kind: 'text', x: p.x, y: minerBodyY(p) - 24, text: '矿石挡弹！', color: '#80e5ff', life: 0.45, maxLife: 0.45 });
         } else {
           losePlayerOil(p, proj.damage, true, attacker);
         }
@@ -4134,7 +4137,7 @@ function drawShaft(depth) {
     : SHAFT_LAYERS[depth - 1].light * (1 - settled) + SHAFT_LAYERS[depth].light * settled;
   for (const p of getOccupiedPlayers()) {
     const x = p.x - 24;
-    const y = PLATFORM_Y + 15;
+    const y = PLATFORM_Y - 4 + 15;
     const pool = ctx.createRadialGradient(x, y, 8, x, y, lampRadius);
     pool.addColorStop(0, 'rgba(255, 166, 70, .28)');
     pool.addColorStop(0.45, 'rgba(255, 166, 70, .11)');
@@ -4155,11 +4158,12 @@ function drawArtShaft(depth, descending) {
   const glowRadius = [255, 220, 200][depth];
   for (const p of getOccupiedPlayers()) {
     if (p.downed) continue;
-    const glow = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, glowRadius);
+    const bodyY = minerBodyY(p);
+    const glow = ctx.createRadialGradient(p.x, bodyY, 10, p.x, bodyY, glowRadius);
     glow.addColorStop(0, 'rgba(255,174,90,.19)');
     glow.addColorStop(1, 'rgba(255,174,90,0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(p.x - glowRadius, 0, glowRadius * 2, p.y + glowRadius);
+    ctx.fillRect(p.x - glowRadius, 0, glowRadius * 2, bodyY + glowRadius);
   }
 }
 
@@ -4169,34 +4173,35 @@ function drawArenaGuides() {
   if (battleArt) {
     drawArtShaft(depth ?? chapter.stage, depth != null);
     for (let x = 0; x < W; x += 96) {
-      battleArt.sprite(ctx, battleArt.manifest.deck, x, PLATFORM_Y + 32, 96, 28);
+      battleArt.sprite(ctx, battleArt.manifest.deck, x, PLATFORM_Y - 12, 96, 28);
     }
     ctx.restore();
     return;
   }
   if (depth != null) drawShaft(depth);
   else drawMineWall();
-  // Bolted steel deck with amber edge markings along the rescue lane.
+  // Bolted steel deck with amber edge markings along the rescue lane (same band as the art deck).
+  const deckY = PLATFORM_Y - 4;
   ctx.fillStyle = '#1a1b21';
-  ctx.fillRect(0, PLATFORM_Y - 8, W, 22);
+  ctx.fillRect(0, deckY - 8, W, 22);
   ctx.fillStyle = '#575056';
-  ctx.fillRect(0, PLATFORM_Y - 7, W, 5);
+  ctx.fillRect(0, deckY - 7, W, 5);
   ctx.fillStyle = '#36343b';
-  ctx.fillRect(0, PLATFORM_Y - 2, W, 11);
+  ctx.fillRect(0, deckY - 2, W, 11);
   ctx.fillStyle = '#8a623b';
-  ctx.fillRect(0, PLATFORM_Y + 8, W, 3);
+  ctx.fillRect(0, deckY + 8, W, 3);
   for (let x = 0; x < W; x += 48) {
     ctx.fillStyle = '#a98c6c';
-    ctx.fillRect(x + 8, PLATFORM_Y, 3, 3);
+    ctx.fillRect(x + 8, deckY, 3, 3);
     ctx.fillStyle = '#27252a';
-    ctx.fillRect(x, PLATFORM_Y - 6, 2, 15);
+    ctx.fillRect(x, deckY - 6, 2, 15);
     ctx.fillStyle = '#c89150';
-    ctx.fillRect(x + 20, PLATFORM_Y + 8, 8, 3);
+    ctx.fillRect(x + 20, deckY + 8, 8, 3);
   }
   if (depth != null) {
     for (const p of getOccupiedPlayers()) {
       const x = p.x - 24;
-      const y = PLATFORM_Y + 13;
+      const y = deckY + 13;
       ctx.fillStyle = '#301f20';
       ctx.fillRect(x - 5, y - 4, 10, 12);
       ctx.fillStyle = '#f4a653';
@@ -4212,7 +4217,7 @@ function drawMineWall() {
   ctx.fillStyle = '#231f28';
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#1c1923';
-  ctx.fillRect(0, 0, W, PLATFORM_Y);
+  ctx.fillRect(0, 0, W, PLATFORM_Y - 4);
   for (let x = 0; x < W; x += 24) {
     const bottom = 444 + 8 * ((x / 24 * 17) % 9);
     ctx.fillRect(x, bottom, 24, H - bottom);
@@ -4228,20 +4233,154 @@ function drawMineWall() {
   }
 }
 
-function drawThrowDirection(p) {
-  const reeling = p.hook?.state === 'reel';
-  if (!reeling && (p.hook || (!p.holding && !p.returnedOres.length))) return;
-  if (reeling && !canFlingReelingOre(p, p.hook)) return;
-  const ore = reeling ? p.hook.carrying.data : null;
-  const angle = throwAngle(p, reeling ? p.hook : null);
-  const x = ore?.x ?? p.x - (battleArt ? 43 : 23);
-  const y = ore?.y ?? p.y + (battleArt ? 20 : 13);
-  const radius = ore?.r ?? 8;
+// ---------- 钩炮座：钩爪和炮台合成一台机器，嵌在矿工脚下的甲板里 ----------
+// 转轴就是矿工的逻辑位置 (p.x, p.y)。座子不动；外圈炮管跟着瞄准方向转（鼠标 / 转向键），
+// 炮口在转轴外 p.r + 8 处，正是甩矿的出口；钩索从正中的绞盘放出去，钩爪照旧自己左右摆。
+// 画的顺序：座子 → 炮管和炮口的矿 → 钩索 → 钩爪 → 绞盘盖 → 瞄准点。
+const TURRET_HUB = 6; // 绞盘盖半径，钩索从这里出
+const TURRET_BARREL = [ // 朝右画，转轴在左边第 0 列正中；炮口外沿在第 13 列 = 26 像素
+  '..####....###.',
+  '..#kkk##R#YY#.',
+  '..#iiiLLRLyyo.',
+  '..#iiPMMRMyyo.',
+  '..#iiPMMRMyyo.',
+  '..#iiiDDRDbbo.',
+  '..#iii##R#bb#.',
+  '..####....###.',
+];
+const turretSprites = new Map();
 
+function turretSprite(key, width, height, paint) {
+  if (!turretSprites.has(key)) {
+    const sprite = Object.assign(document.createElement('canvas'), { width, height });
+    paint(sprite.getContext('2d'));
+    turretSprites.set(key, sprite);
+  }
+  return turretSprites.get(key);
+}
+
+// 光从左上来：返回 -1（背光）到 1（迎光）。
+function turretLight(dx, dy) {
+  const d = Math.hypot(dx, dy) || 1;
+  return -(dx + dy) / (d * Math.SQRT2);
+}
+
+// 座子：28×18 美术像素（画出来 56×36），转轴在 (14, 9)。一块嵌进甲板的托板，左右各一盏玩家色的灯，
+// 正中一圈铜转环，转环里是铁转盘。
+function turretMountSprite(lamp) {
+  return turretSprite('mount:' + lamp, 28, 18, g => {
+    const dot = (x, y, fill) => { g.fillStyle = fill; g.fillRect(x, y, 1, 1); };
+    for (let y = 3; y <= 15; y++) {
+      for (let x = 1; x <= 26; x++) {
+        const corner = (x === 1 || x === 26) && (y === 3 || y === 15);
+        if (corner) continue;
+        const edge = x === 1 || x === 26 || y === 3 || y === 15;
+        dot(x, y, edge ? '#141118' : y === 4 ? '#8a6a44' : y === 5 ? '#4a4452' : y === 14 ? '#1e1a22' : '#2c2832');
+      }
+    }
+    for (const x of [3, 24]) {
+      dot(x, 6, '#a8865a');
+      dot(x, 13, '#6e5338');
+      dot(x, 8, '#141118'); dot(x, 10, '#141118');
+      dot(x, 9, lamp);
+      dot(x + (x < 14 ? 1 : -1), 9, '#141118');
+    }
+    for (let y = 0; y < 18; y++) {
+      for (let x = 0; x < 28; x++) {
+        const dx = x + 0.5 - 14, dy = y + 0.5 - 9;
+        const d = Math.hypot(dx, dy);
+        const light = turretLight(dx, dy);
+        if (d < 4.7) dot(x, y, '#211a20');
+        else if (d < 6.0) dot(x, y, light > 0.35 ? '#f2cf86' : light < -0.35 ? '#8e6236' : '#c99652');
+        else if (d < 7.0) dot(x, y, '#141118');
+      }
+    }
+    for (const [x, y] of [[10, 5], [17, 5], [10, 12], [17, 12]]) dot(x, y, '#5b3f2a');
+  });
+}
+
+function turretBarrelSprite(color, ready) {
+  const band = ready ? '#ffd27a' : '#857b72';
+  return turretSprite(`barrel:${color}:${band}`, TURRET_BARREL[0].length, TURRET_BARREL.length, g => {
+    const palette = {
+      '#': '#141118', k: '#7a7484', i: '#4a4552', P: color, L: '#e2dce6', M: '#9a94a3', D: '#5d5767',
+      R: band, Y: '#f6d790', y: '#d6a159', b: '#8e6236', o: '#1b1418',
+    };
+    TURRET_BARREL.forEach((row, y) => [...row].forEach((cell, x) => {
+      if (cell === '.') return;
+      g.fillStyle = palette[cell];
+      g.fillRect(x, y, 1, 1);
+    }));
+  });
+}
+
+function turretHubSprite() {
+  return turretSprite('hub', 7, 7, g => {
+    for (let y = 0; y < 7; y++) {
+      for (let x = 0; x < 7; x++) {
+        const dx = x + 0.5 - 3.5, dy = y + 0.5 - 3.5;
+        const d = Math.hypot(dx, dy);
+        if (d >= 3.6) continue;
+        const light = turretLight(dx, dy);
+        g.fillStyle = d >= 2.6 ? '#141118' : d < 0.8 ? '#3a2a22'
+          : light > 0.3 ? '#ffe4a6' : light < -0.3 ? '#a8763f' : '#dcaa62';
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+}
+
+// 炮台朝向：本机在线玩家用鼠标时直接按本地鼠标算，不等服务器回传，转起来跟手。
+function turretAngle(p) {
+  if (online && p.slot === online.slot && p.aimSource === 'mouse' && mouse.active) {
+    return clampFacing(Math.atan2(mouse.y - p.y, mouse.x - p.x));
+  }
+  return clampFacing(p.facing);
+}
+
+// 站台甩矿时炮管后坐一下、炮口冒一团烟。按座位记，联机快照换掉 Player 对象也不丢。
+const turretFx = new Map();
+let turretScene = null;
+function turretShot(p, now) {
+  const key = [chapter.runSeed, chapter.stage, chapter.current?.id].join(':');
+  if (turretScene !== key || (turretFx.get(p.slot)?.clock ?? 0) > combatTime) {
+    turretFx.clear();
+    turretScene = key;
+  }
+  const prior = turretFx.get(p.slot);
+  const fired = prior && p.flings > prior.flings && !prior.hook && !p.hook;
+  const shotAt = fired ? now : prior?.shotAt ?? -Infinity;
+  turretFx.set(p.slot, { flings: p.flings, hook: Boolean(p.hook), shotAt, clock: combatTime });
+  return reducedMotion.matches ? Infinity : now - shotAt;
+}
+
+function drawTurretAmmo(p, cx, cy, angle, kick) {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const bag = p.oreBag ?? (p.holding ? [p.holding] : []);
+  const returned = p.returnedOres[0];
+  // 下一发装在炮口：先打回收的矿，再打手里的矿；没轮到的矿码在甲板上，旧的在左边。
+  const waiting = bag.slice(0, -1);
+  if (returned && p.holding) waiting.push(p.holding);
+  waiting.forEach((ore, i) => drawPixelOre(ore, cx - 30 - 11 * (waiting.length - 1 - i), cy - 18, 5));
+  const loaded = returned ?? p.holding;
+  if (!loaded) return;
+  const mx = cx + dx * (30 - kick), my = cy + dy * (30 - kick);
+  if (!returned && p.holding.second) drawPixelOre(p.holding.second, mx + dy * 10, my - dx * 10, 6);
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.translate(radius + 5, 0);
+  if (returned) ctx.globalAlpha = 0.75;
+  drawPixelOre(loaded, mx, my, 8);
+  ctx.restore();
+}
+
+// 收钩途中能甩的矿，箭头还是画在那块矿上（瞄准是从矿算的，不是炮台）。
+function drawReelFlingArrow(p) {
+  const h = p.hook;
+  if (h?.state !== 'reel' || !canFlingReelingOre(p, h)) return;
+  const ore = h.carrying.data;
+  ctx.save();
+  ctx.translate(ore.x, ore.y);
+  ctx.rotate(throwAngle(p, h));
+  ctx.translate(ore.r + 5, 0);
   ctx.beginPath();
   ctx.moveTo(0, -5);
   ctx.lineTo(7, 0);
@@ -4255,96 +4394,108 @@ function drawThrowDirection(p) {
   ctx.restore();
 }
 
-function drawHookLauncher(p, angle, muzzle, recoil, pose) {
-  ctx.save();
-  ctx.translate(Math.round(p.x), Math.round(p.y));
-  ctx.rotate(angle);
-  if (battleArt && pose) {
-    battleArt.launcher(ctx, pose.launcher, pose.launcherAge, reducedMotion.matches, muzzle);
-    ctx.restore();
-    return;
-  }
-  // Pivot, sliding breech and the fixed collar that the claw docks against.
-  ctx.fillStyle = '#1a171d';
-  ctx.fillRect(7, -7, muzzle - 5, 14);
-  ctx.fillRect(9, -9, 9, 18);
-  ctx.fillStyle = '#674638';
-  ctx.fillRect(9, -5, muzzle - 7, 10);
-  ctx.fillStyle = '#8d7160';
-  ctx.fillRect(12 - recoil, -5, muzzle - 13, 8);
-  ctx.fillStyle = '#c5a481';
-  ctx.fillRect(12 - recoil, -5, muzzle - 13, 2);
-  ctx.fillStyle = p.color;
-  ctx.fillRect(13 - recoil, -2, 6, 3);
-  ctx.fillStyle = '#46312b';
-  ctx.fillRect(muzzle - 5, -7, 6, 14);
-  ctx.fillStyle = '#e0b373';
-  ctx.fillRect(muzzle - 4, -6, 3, 12);
-  ctx.fillStyle = '#21191b';
-  ctx.fillRect(muzzle - 1, -3, 3, 6);
-  ctx.restore();
-}
-
-function drawPixelHook(p, pose) {
-  if (p.downed || isRescueWalking(p)) return;
-  const h = p.hook;
+function drawHookTurret(p, now) {
+  const walking = isRescueWalking(p);
+  const idle = p.downed || walking; // 倒地或去救人：座子留在原位，钩爪垂着，炮管耷拉向下
+  const cx = Math.round(walking ? slots[p.slot].x : p.x);
+  const cy = Math.round(slots[p.slot].y);
+  const h = idle ? null : p.hook;
   const reeling = h?.state === 'reel';
-  const angle = reeling ? Math.atan2(h.y - p.y, h.x - p.x) : h?.angle ?? castAngle(p);
+  const ready = combatTime >= p.flingReadyAt;
+  const since = turretShot(p, now);
+  const kick = since < 140 ? Math.round(3 * (1 - since / 140)) : 0;
+  const aim = idle ? Math.PI / 2 : turretAngle(p);
+
+  ctx.save();
+  const mount = turretMountSprite(p.downed ? '#6a6670' : p.color);
+  ctx.drawImage(mount, cx - 28, cy - 18, 56, 36);
+
+  const barrel = turretBarrelSprite(p.color, ready && !idle);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(aim);
+  ctx.drawImage(barrel, -kick, -barrel.height, barrel.width * 2, barrel.height * 2);
+  if (since < 220) {
+    const t = since / 220;
+    ctx.globalAlpha *= 1 - t;
+    ctx.fillStyle = '#d9cfc4';
+    const spread = Math.round(4 + 8 * t);
+    ctx.fillRect(28 + spread, -2 - spread / 2, 4, 4);
+    ctx.fillRect(28 + spread - 4, 2 + spread / 2, 3, 3);
+    ctx.fillRect(30 + spread * 1.5, -1, 3, 3);
+  }
+  ctx.restore();
+  if (!idle) drawTurretAmmo(p, cx, cy, aim, kick);
+  if (p.downed) ctx.globalAlpha = 0.5; // 倒地：灯灭、炮管耷拉，钩爪发暗
+
+  // 钩索从绞盘出来，拴到钩爪尾巴上。
+  const angle = reeling ? Math.atan2(h.y - cy, h.x - cx) : h?.angle ?? (idle ? Math.PI / 2 : castAngle(p));
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const rest = hookRestLength(p);
-  const reach = h ? Math.hypot(h.x - p.x, h.y - p.y) : rest;
+  const reach = h ? Math.hypot(h.x - cx, h.y - cy) : rest;
   const grip = reeling ? h.carrying.data.r : 0;
   const length = Math.max(0, reach - grip);
   const { pixels, colors } = HOOK_HEADS[p.character];
   const tint = (p.rack?.v5 && p.resonantKeyword ? V5.COLORS[V5.KEYWORDS[p.resonantKeyword]?.color]?.color : null) ?? FAMILIES[p.buildFlavor]?.color;
   const sprite = pixelSprite(pixels, tint ? [colors[0], tint, '#fff3d5'] : colors);
   const headBack = sprite.width * 2 - 4;
-  const muzzle = rest - headBack;
-  const attach = length - headBack;
-  const recoil = h?.state === 'cast' && !reducedMotion.matches
-    ? Math.round(3 * Math.max(0, 1 - Math.max(0, reach - rest) / 40))
-    : 0;
-  const bend = reeling && !reducedMotion.matches
-    ? Math.sin(h.reelTime * 34) * Math.max(0, 1 - h.reelTime / 0.24) * Math.min(14, length / 8)
-    : 0;
   if (h?.links?.length) {
-    drawLinkedHook(p, h, pose, sprite, headBack, muzzle, grip);
-    drawThrowDirection(p);
-    return;
+    drawLinkedHook(p, h, sprite, headBack, TURRET_HUB, grip);
+  } else {
+    const attach = length - headBack;
+    const bend = reeling && !reducedMotion.matches
+      ? Math.sin(h.reelTime * 34) * Math.max(0, 1 - h.reelTime / 0.24) * Math.min(14, length / 8)
+      : 0;
+    // 空钩收回后钩爪发暗、带一条恢复条；恢复期间按出钩，钩爪会抖一下。
+    const stunned = !h && !idle && whiffLocked(p);
+    const shake = stunned && combatTime - (p.castDeniedAt ?? -1) < 0.18 && !reducedMotion.matches
+      ? Math.round(Math.sin(combatTime * 90) * 2) : 0;
+    for (let distance = TURRET_HUB, i = 0; distance < attach; distance += 3, i++) {
+      const t = (distance - TURRET_HUB) / (attach - TURRET_HUB);
+      const offset = 2 * t * (1 - t) * bend;
+      const x = Math.round(cx + dx * distance - dy * offset);
+      const y = Math.round(cy + dy * distance + dx * offset);
+      ctx.fillStyle = '#3d2829';
+      ctx.fillRect(x - 2, y - 2, 5, 5);
+      ctx.fillStyle = i % 2 === 0 ? '#e0ba7f' : '#a27a56';
+      ctx.fillRect(x - 1, y - 1, 3, 3);
+    }
+    ctx.save();
+    ctx.translate(Math.round(cx + dx * length) + shake, Math.round(cy + dy * length));
+    ctx.rotate(angle);
+    if (stunned) ctx.globalAlpha *= 0.45;
+    ctx.drawImage(sprite, -headBack, -sprite.height, sprite.width * 2, sprite.height * 2);
+    ctx.restore();
+    if (stunned) {
+      const left = Math.max(0, Math.min(1, (p.castReadyAt - combatTime) / WHIFF_RECOVERY));
+      const bx = Math.round(cx + dx * (length + 16)) - 12;
+      const by = Math.round(cy + dy * (length + 16)) + 4;
+      ctx.fillStyle = '#3d2829';
+      ctx.fillRect(bx - 1, by - 1, 26, 5);
+      ctx.fillStyle = '#ffcf6b';
+      ctx.fillRect(bx, by, Math.round(24 * left), 3);
+    }
   }
-  drawHookLauncher(p, angle, muzzle, recoil, pose);
-  // After an empty return the claw sits dim with a recovery bar; a press during it makes the claw shake.
-  const stunned = !h && whiffLocked(p);
-  const shake = stunned && combatTime - (p.castDeniedAt ?? -1) < 0.18 && !reducedMotion.matches
-    ? Math.round(Math.sin(combatTime * 90) * 2) : 0;
 
-  // The tether runs from the fixed collar into the back of the claw.
-  for (let distance = muzzle + 2, i = 0; distance < attach; distance += 3, i++) {
-    const t = (distance - muzzle) / (attach - muzzle);
-    const offset = 2 * t * (1 - t) * bend;
-    const x = Math.round(p.x + dx * distance - dy * offset);
-    const y = Math.round(p.y + dy * distance + dx * offset);
-    ctx.fillStyle = '#3d2829';
-    ctx.fillRect(x - 2, y - 2, 5, 5);
-    ctx.fillStyle = i % 2 === 0 ? '#e0ba7f' : '#a27a56';
-    ctx.fillRect(x - 1, y - 1, 3, 3);
+  // 绞盘盖：放索、收索时上面的缺口跟着转。
+  ctx.drawImage(turretHubSprite(), cx - 7, cy - 7, 14, 14);
+  const spin = reach / 9;
+  ctx.fillStyle = '#3a2a22';
+  ctx.fillRect(Math.round(cx + Math.cos(spin) * 3.5) - 1, Math.round(cy + Math.sin(spin) * 3.5) - 1, 2, 2);
+
+  // 装着矿、能甩的时候，炮口外三颗瞄准点。
+  if (!idle && !h && (p.holding || p.returnedOres.length)) {
+    const ax = Math.cos(aim), ay = Math.sin(aim);
+    for (const distance of [46, 56, 66]) {
+      const x = Math.round(cx + ax * distance), y = Math.round(cy + ay * distance);
+      ctx.fillStyle = '#1a171d';
+      ctx.fillRect(x - 3, y - 3, 6, 6);
+      ctx.fillStyle = ready ? '#ffe0a0' : '#a99f96';
+      ctx.fillRect(x - 2, y - 2, 4, 4);
+    }
   }
-  ctx.save();
-  ctx.translate(Math.round(p.x + dx * length) + shake, Math.round(p.y + dy * length));
-  ctx.rotate(angle);
-  if (stunned) ctx.globalAlpha = 0.45;
-  ctx.drawImage(sprite, -headBack, -sprite.height, sprite.width * 2, sprite.height * 2);
   ctx.restore();
-  if (stunned) {
-    const left = Math.max(0, Math.min(1, (p.castReadyAt - combatTime) / WHIFF_RECOVERY));
-    const bx = Math.round(p.x + dx * (length + 16)) - 12;
-    const by = Math.round(p.y + dy * (length + 16)) + 4;
-    ctx.fillStyle = '#3d2829';
-    ctx.fillRect(bx - 1, by - 1, 26, 5);
-    ctx.fillStyle = '#ffcf6b';
-    ctx.fillRect(bx, by, Math.round(24 * left), 3);
-  }
-  drawThrowDirection(p);
+  drawReelFlingArrow(p);
 }
 
 function drawMonsterStatuses(m) {
@@ -4375,7 +4526,6 @@ function drawMonsterStatuses(m) {
 
 function drawPitsAndPulses() {
   for (const p of getOccupiedPlayers()) {
-    const s = slots[p.slot];
     if (!isRescueWalking(p) && withinPulse(p, p.x, p.y)) {
       ctx.save();
       ctx.strokeStyle = '#80e5ff';
@@ -4385,17 +4535,6 @@ function drawPitsAndPulses() {
       ctx.stroke();
       ctx.restore();
     }
-
-    if (battleArt) {
-      battleArt.sprite(ctx, battleArt.manifest.stand, s.x - 14, s.y + 19);
-      continue;
-    }
-    ctx.save();
-    ctx.fillStyle = '#272029';
-    ctx.fillRect(s.x - 23, s.y - 13, 46, 24);
-    ctx.fillStyle = p.downed ? '#555' : s.color;
-    ctx.fillRect(s.x - 23, s.y + 10, 46, 2);
-    ctx.restore();
   }
 }
 
@@ -4414,7 +4553,6 @@ function battlePose(p, now) {
   const landed = !hook && (prior?.hook === 'reel' || (holding && prior && !prior.holding));
   const collectUntil = landed ? now + 420 : prior?.collectUntil ?? 0;
   const launchAt = hook === 'cast' && prior?.hook !== 'cast' ? now : prior?.launchAt ?? -Infinity;
-  const loadAt = !hook && prior?.hook ? now : prior?.loadAt ?? -Infinity;
   const walking = isRescueWalking(p);
   const age = now - launchAt;
   const state = p.downed ? 'down' : p.hitFlash > 0 ? 'hit'
@@ -4423,28 +4561,21 @@ function battlePose(p, now) {
     : hook === 'cast' && age < 320 ? 'cast'
     : ['return', 'reel'].includes(hook) ? 'reel'
     : 'idle';
-  const launcher = age < 250 ? 'recoil'
-    : hook === 'reel' || hook === 'return' || now - loadAt < 250 ? 'load'
-    : Math.abs(castAngle(p) - Math.PI / 2) < 0.028 ? 'idle' : 'aim';
   const since = prior?.state === state ? prior.since : now;
-  const launcherSince = prior?.launcher === launcher ? prior.launcherSince : now;
-  const pose = {
-    state, since, launcher, launcherSince,
-    age: now - since, launcherAge: now - launcherSince,
-    hook, holding, collectUntil, launchAt, loadAt, clock: combatTime,
-  };
+  const pose = { state, since, age: now - since, hook, holding, collectUntil, launchAt, clock: combatTime };
   battlePoses.set(p.slot, pose);
   return pose;
 }
 
 function drawArtOil(p) {
-  battleArt.meter(ctx, 'oil', p.x - 28, p.y - 53, 52, p.oil / p.maxOil, p.oil <= 35);
-  battleArt.sprite(ctx, battleArt.manifest.icons.oil, p.x - 39, p.y - 53);
+  const bodyY = minerBodyY(p);
+  battleArt.meter(ctx, 'oil', p.x - 28, bodyY - 53, 52, p.oil / p.maxOil, p.oil <= 35);
+  battleArt.sprite(ctx, battleArt.manifest.icons.oil, p.x - 39, bodyY - 53);
   ctx.save();
   ctx.font = CANVAS_FONT;
   ctx.textAlign = 'left';
   ctx.fillStyle = p.oil > 35 ? '#ffe3a8' : '#ff9c85';
-  ctx.fillText(Math.ceil(p.oil), p.x + 27, p.y - 44);
+  ctx.fillText(Math.ceil(p.oil), p.x + 27, bodyY - 44);
   ctx.restore();
 }
 
@@ -4692,37 +4823,34 @@ function draw(now) {
   }
 
   for (const p of getOccupiedPlayers()) {
+    // 先画脚下的钩炮座，人再站上去。
+    drawHookTurret(p, now);
     if (battleArt) {
       const pose = battlePose(p, now);
+      const bodyY = minerBodyY(p);
       const movingLeft = pose.state === 'walk' && (getOccupiedPlayers().find(ally => ally.id === p.rescueTarget?.id)?.x ?? slots[p.slot].x) < p.x;
       battleArt.actor(ctx, p.character, pose.state,
-        pose.age + (pose.state === 'idle' ? p.slot * 106 : 0), reducedMotion.matches, p.x, p.y, 2, movingLeft);
-      drawPixelHook(p, pose);
-      if (!p.downed) drawHeldMines(p, p.x - 43, p.y + 20);
+        pose.age + (pose.state === 'idle' ? p.slot * 106 : 0), reducedMotion.matches, p.x, bodyY, 2, movingLeft);
       drawArtOil(p);
       ctx.fillStyle = p.downed ? '#8c8790' : p.color;
       ctx.font = CANVAS_FONT;
       ctx.textAlign = 'left';
-      ctx.fillText(p.id, Math.round(p.x + 39), Math.round(p.y + 24));
+      ctx.fillText(p.id, Math.round(p.x + 39), Math.round(bodyY + 24));
       continue;
     }
-    // Player body
+    // Player body：旧小人 42×39，脚踩在甲板顶（PLATFORM_Y - 12）上。
+    const bodyY = p.y - 31;
     const bodyColor = p.downed ? '#555' : p.hitFlash > 0 ? '#ffffff' : p.color;
     const minerSprite = pixelSprite(MINER_PIXELS, ['#765845', bodyColor, p.downed ? '#8c7e78' : '#ffdb9d']);
-    ctx.drawImage(minerSprite, Math.round(p.x) - 21, Math.round(p.y) - 20, 42, 39);
-
-    drawPixelHook(p);
+    ctx.drawImage(minerSprite, Math.round(p.x) - 21, Math.round(bodyY) - 20, 42, 39);
 
     // Player ID label inside body
     ctx.fillStyle = p.downed ? '#bbb' : '#fff3d9';
     ctx.font = CANVAS_MARK_FONT;
     ctx.textAlign = 'center';
-    ctx.fillText(p.id, p.x, p.y + 11);
+    ctx.fillText(p.id, p.x, bodyY + 11);
 
-    // Held ore indicator (in front of player toward arena center)
-    if (!p.downed) drawHeldMines(p, p.x - 23, p.y + 13);
-
-    const barY = p.y - 38;
+    const barY = bodyY - 38;
     ctx.fillStyle = '#000';
     ctx.fillRect(p.x - 24, barY, 48, 6);
     ctx.fillStyle = p.oil > 35 ? '#ffc36f' : '#e05252';
@@ -4733,10 +4861,10 @@ function draw(now) {
     ctx.font = CANVAS_FONT;
     ctx.textAlign = 'left';
     ctx.fillStyle = p.downed ? '#777' : p.color;
-    ctx.fillText(p.skillName, p.x + 32, p.y - 2);
+    ctx.fillText(p.skillName, p.x + 32, bodyY - 2);
     ctx.font = CANVAS_FONT;
     ctx.fillStyle = p.downed ? '#666' : '#cfd3e6';
-    ctx.fillText(p.role, p.x + 32, p.y + 11);
+    ctx.fillText(p.role, p.x + 32, bodyY + 11);
     ctx.restore();
   }
 

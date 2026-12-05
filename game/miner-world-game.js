@@ -801,7 +801,7 @@ function worldPlayerHit(p, amount, m, attack, web) {
     encounter.minerStats[p.slot].blocks++;
     playSound('shieldBlock', p);
     blockWithHeldOre(p);
-    worldText(p.x, p.y, '矿石挡弹！', '#80e5ff');
+    worldText(p.x, minerBodyY(p), '矿石挡弹！', '#80e5ff');
     return;
   }
   const oil = p.oil;
@@ -811,7 +811,7 @@ function worldPlayerHit(p, amount, m, attack, web) {
     worldSound('webbed', p);
     p.webUntil = combatTime + web.sec;
     p.webMods = web;
-    worldText(p.x, p.y, '蛛网减速', '#b0d574');
+    worldText(p.x, minerBodyY(p), '蛛网减速', '#b0d574');
   }
 }
 
