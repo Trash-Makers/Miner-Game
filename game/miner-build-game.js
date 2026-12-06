@@ -1630,6 +1630,8 @@ function renderBuildHUD() {
 
   const markup = `${lanes || relics ? `<div class="tutorial-lanes">${lanes}${relics}</div>` : ''}
     ${consoles ? `<div class="deck-rows">${consoles}</div>` : ''}`;
+  // 教程第二、三段既有说明又有手牌：电脑版把两块并排（desktop-frame.css），不上下叠
+  dock.classList.toggle('has-tutorial-hand', Boolean((lanes || relics) && consoles));
   if (dock.minerMarkup === markup) return;
   const active = document.activeElement;
   const key = dock.contains(active) && { ...active.dataset };

@@ -405,6 +405,22 @@
   }
   .ui5-game:not(.touch-play) .tutorial-lane .guide-mini { width: calc(10 * var(--u)); height: auto; vertical-align: middle; margin-right: calc(2 * var(--u)); }
 
+  /* 单人底栏一直和正式房间一样高（40 格）：教程三段和后面的房间矿场大小不变，三行读数也放得下 */
+  body.ui5-game:not(.touch-play)[data-phase="combat"] { --hud-bottom: max(91px, 40 * var(--hud-unit)); }
+
+  /* 教程第二、三段：说明和手牌并排。左边读数 + 手牌，右边说明（正式房间里放装备条的位置）。
+     原来两块都按满高排，第二块压在第一块上，卡牌名字也被挤掉。 */
+  body[data-crew="1"].ui5-game:not(.touch-play) #buildDock.has-tutorial-hand {
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: calc(3 * var(--u));
+  }
+  body[data-crew="1"].ui5-game:not(.touch-play) #buildDock.has-tutorial-hand > .deck-rows { grid-area: 1 / 1; width: auto; justify-self: start; }
+  body[data-crew="1"].ui5-game:not(.touch-play) #buildDock.has-tutorial-hand > .tutorial-lanes { grid-area: 1 / 2; width: 100%; justify-self: stretch; }
+  /* 多人时教程是轮流单人走的，按理到不了这里；万一到了就上下排，说明只占自己那几行 */
+  body:not([data-crew="1"]).ui5-game:not(.touch-play) #buildDock.has-tutorial-hand { grid-template-rows: auto minmax(0, 1fr); }
+  body:not([data-crew="1"]).ui5-game:not(.touch-play) #buildDock.has-tutorial-hand > .tutorial-lanes { height: auto; }
+
   /* ---------- 弹出的册子（作业手册、多人、卡牌袋、装备 · 天赋）----------
      旧皮肤是紫色渐变 + 细边框，字固定 12 像素，在 1920 宽上又小又不像这个游戏。
      改成和商店、营地同一块木框深色面板，字号和宽度都跟着 --u 走（1366 时和原来一样大）。 */
