@@ -3919,51 +3919,68 @@ function checkGrowthResult() {
 }
 
 // ---------- Draw ----------
-// One character per pixel. Hook heads face right and mount at the leftmost pixel.
+// One character per pixel. Hook heads face right and mount at the leftmost pixel (row 6 = rope line).
+// 16×13 美术像素，画出来 32×26：钩爪是钩炮座的主角，比炮管大一号。S/s = 铁环，w = 炉心火芯。
 const HOOK_HEADS = {
   hammer: { colors: ['#93655b', '#db9a75', '#ffe0a6'], pixels: [
-    '....######..',
-    '...#hhhhhB#.',
-    '...#hmmmBB#.',
-    '####mmmmBB#.',
-    '#mhBmmmmmB#.',
-    '####mmmmBB#.',
-    '...#mmBBBB#.',
-    '...#BBBBBB#.',
-    '....######..',
+    '....###########.',
+    '....#BBBBBBBBhh#',
+    '....#BhhhhhhhhB#',
+    '....#hhmmmmmmhm#',
+    '....#hm######B##',
+    '.###hhm#.....##.',
+    '#SSShhm#........',
+    '.###hhm#.....##.',
+    '....#hm######m##',
+    '....#hhmmmmmmhm#',
+    '....#mmmmmmmmmm#',
+    '....#mmmmmmmmms#',
+    '....###########.',
   ] },
   scout: { colors: ['#376a79', '#77b7b5', '#d4fff3'], pixels: [
-    '.....######.',
-    '....#mhhhB##',
-    '...#mhB##hB#',
-    '###mhB#.....',
-    '#hmmB#......',
-    '###mmB#.....',
-    '...#mhB##hB#',
-    '....#mhhhB##',
-    '.....######.',
+    '.........#####..',
+    '........#hhhhB#.',
+    '.......#hB###hB#',
+    '......#hB#...#B#',
+    '......#h#.....#.',
+    '.###.#hB#.......',
+    '#SSs#mhhB#......',
+    '.###.#mm#.......',
+    '......#m#.....#.',
+    '......#mB#...#B#',
+    '.......#mB###mB#',
+    '........#mmmmB#.',
+    '.........#####..',
   ] },
   keeper: { colors: ['#8f523e', '#e39140', '#ffe26b'], pixels: [
-    '.......###..',
-    '.....##mhh#.',
-    '....#mhhhhh#',
-    '####mhhBBhh#',
-    '#hmmhhBBBhh#',
-    '####mhhBBhh#',
-    '....#mhhhhh#',
-    '.....##mmh#.',
-    '.......###..',
+    '.......######...',
+    '......#hhhhhB#..',
+    '.....#hB####hB#.',
+    '.....#h#.##.#B#.',
+    '....#hB##BB#.##.',
+    '.###.#h#BwwB#...',
+    '#SSs#mh#BwwB#...',
+    '.###.#m#BwwB#...',
+    '....#mB##BB#.##.',
+    '.....#m#.##.#B#.',
+    '.....#mB####mB#.',
+    '......#mmmmmB#..',
+    '.......######...',
   ] },
   ledger: { colors: ['#786048', '#cea659', '#fff0a9'], pixels: [
-    '......###...',
-    '.....#hBB#..',
-    '.....#m####.',
-    '#####mh#..##',
-    '#hmmhhh#..B#',
-    '#####mh#..##',
-    '.....#m####.',
-    '.....#mBB#..',
-    '......###...',
+    '...###..###.....',
+    '...#B#.#hB#.....',
+    '...#h#..#hB#....',
+    '...#h#...#hB#...',
+    '...#h#....#hB#..',
+    '####h######.#h#.',
+    '#SShhhhhhhhhhhB#',
+    '####m######.#m#.',
+    '...#m#....#mB#..',
+    '...#m#...#mB#...',
+    '...#m#..#mB#....',
+    '...#m#.#mB#.....',
+    '...###..###.....',
   ] },
 };
 
@@ -4042,7 +4059,7 @@ function pixelSprite(pixels, colors) {
     sprite.width = pixels[0].length;
     sprite.height = pixels.length;
     const paint = sprite.getContext('2d');
-    const palette = { '#': '#201a20', m: colors[0], h: colors[1], B: colors[2] };
+    const palette = { '#': '#201a20', m: colors[0], h: colors[1], B: colors[2], s: '#4a4350', S: '#a39bab', w: '#fffbe8' };
     pixels.forEach((row, y) => {
       [...row].forEach((cell, x) => {
         if (cell === '.') return;
@@ -4236,17 +4253,17 @@ function drawMineWall() {
 // ---------- 钩炮座：钩爪和炮台合成一台机器，嵌在矿工脚下的甲板里 ----------
 // 转轴就是矿工的逻辑位置 (p.x, p.y)。座子不动；外圈炮管跟着瞄准方向转（鼠标 / 转向键），
 // 炮口在转轴外 p.r + 8 处，正是甩矿的出口；钩索从正中的绞盘放出去，钩爪照旧自己左右摆。
+// 主次：钩爪是主角（大一号、描玩家色亮边、垫一团微光、绞盘和钩索用亮铜色）；
+// 炮台是配角（短、细、枪灰色，只有冷却箍和炮口的矿带一点颜色，瞄准点半透明）。
 // 画的顺序：座子 → 炮管和炮口的矿 → 钩索 → 钩爪 → 绞盘盖 → 瞄准点。
 const TURRET_HUB = 6; // 绞盘盖半径，钩索从这里出
-const TURRET_BARREL = [ // 朝右画，转轴在左边第 0 列正中；炮口外沿在第 13 列 = 26 像素
-  '..####....###.',
-  '..#kkk##R#YY#.',
-  '..#iiiLLRLyyo.',
-  '..#iiPMMRMyyo.',
-  '..#iiPMMRMyyo.',
-  '..#iiiDDRDbbo.',
-  '..#iii##R#bb#.',
-  '..####....###.',
+const TURRET_BARREL = [ // 朝右画，转轴在左边第 0 列正中；炮口外沿在第 12 列 = 24 像素，粗 12 像素
+  '..#######.##',
+  '..#kkkkkR#Y#',
+  '..#iMMMMRMyo',
+  '..#iMMMMRMyo',
+  '..#iDDDDRDb#',
+  '..#######.##',
 ];
 const turretSprites = new Map();
 
@@ -4266,7 +4283,7 @@ function turretLight(dx, dy) {
 }
 
 // 座子：28×18 美术像素（画出来 56×36），转轴在 (14, 9)。一块嵌进甲板的托板，左右各一盏玩家色的灯，
-// 正中一圈铜转环，转环里是铁转盘。
+// 正中一圈暗铜转环，转环里是铁转盘。颜色压暗，不和钩爪抢眼。
 function turretMountSprite(lamp) {
   return turretSprite('mount:' + lamp, 28, 18, g => {
     const dot = (x, y, fill) => { g.fillStyle = fill; g.fillRect(x, y, 1, 1); };
@@ -4275,12 +4292,12 @@ function turretMountSprite(lamp) {
         const corner = (x === 1 || x === 26) && (y === 3 || y === 15);
         if (corner) continue;
         const edge = x === 1 || x === 26 || y === 3 || y === 15;
-        dot(x, y, edge ? '#141118' : y === 4 ? '#8a6a44' : y === 5 ? '#4a4452' : y === 14 ? '#1e1a22' : '#2c2832');
+        dot(x, y, edge ? '#141118' : y === 4 ? '#5c4d40' : y === 5 ? '#3c3843' : y === 14 ? '#1e1a22' : '#2c2832');
       }
     }
     for (const x of [3, 24]) {
-      dot(x, 6, '#a8865a');
-      dot(x, 13, '#6e5338');
+      dot(x, 6, '#6f5d4a');
+      dot(x, 13, '#4a3c30');
       dot(x, 8, '#141118'); dot(x, 10, '#141118');
       dot(x, 9, lamp);
       dot(x + (x < 14 ? 1 : -1), 9, '#141118');
@@ -4291,7 +4308,7 @@ function turretMountSprite(lamp) {
         const d = Math.hypot(dx, dy);
         const light = turretLight(dx, dy);
         if (d < 4.7) dot(x, y, '#211a20');
-        else if (d < 6.0) dot(x, y, light > 0.35 ? '#f2cf86' : light < -0.35 ? '#8e6236' : '#c99652');
+        else if (d < 6.0) dot(x, y, light > 0.35 ? '#9c8264' : light < -0.35 ? '#4e3d2e' : '#6e5844');
         else if (d < 7.0) dot(x, y, '#141118');
       }
     }
@@ -4299,12 +4316,12 @@ function turretMountSprite(lamp) {
   });
 }
 
-function turretBarrelSprite(color, ready) {
-  const band = ready ? '#ffd27a' : '#857b72';
-  return turretSprite(`barrel:${color}:${band}`, TURRET_BARREL[0].length, TURRET_BARREL.length, g => {
+function turretBarrelSprite(ready) {
+  const band = ready ? '#b8935a' : '#45414b';
+  return turretSprite(`barrel:${band}`, TURRET_BARREL[0].length, TURRET_BARREL.length, g => {
     const palette = {
-      '#': '#141118', k: '#7a7484', i: '#4a4552', P: color, L: '#e2dce6', M: '#9a94a3', D: '#5d5767',
-      R: band, Y: '#f6d790', y: '#d6a159', b: '#8e6236', o: '#1b1418',
+      '#': '#141118', k: '#57525f', i: '#3a3641', M: '#4a4553', D: '#33303a',
+      R: band, Y: '#6b6573', y: '#55505d', b: '#3a3641', o: '#0c0a0e',
     };
     TURRET_BARREL.forEach((row, y) => [...row].forEach((cell, x) => {
       if (cell === '.') return;
@@ -4364,11 +4381,74 @@ function drawTurretAmmo(p, cx, cy, angle, kick) {
   waiting.forEach((ore, i) => drawPixelOre(ore, cx - 30 - 11 * (waiting.length - 1 - i), cy - 18, 5));
   const loaded = returned ?? p.holding;
   if (!loaded) return;
-  const mx = cx + dx * (30 - kick), my = cy + dy * (30 - kick);
-  if (!returned && p.holding.second) drawPixelOre(p.holding.second, mx + dy * 10, my - dx * 10, 6);
+  const mx = cx + dx * (26 - kick), my = cy + dy * (26 - kick);
+  if (!returned && p.holding.second) drawPixelOre(p.holding.second, mx + dy * 9, my - dx * 9, 5);
   ctx.save();
   if (returned) ctx.globalAlpha = 0.75;
-  drawPixelOre(loaded, mx, my, 8);
+  drawPixelOre(loaded, mx, my, 7);
+  ctx.restore();
+}
+
+// 钩爪亮边：钩爪外面贴一圈 1 个美术像素宽的玩家色描边；夹在两笔之间、只有 1 像素宽的缝不填，免得糊成一片。
+const clawRims = new WeakMap();
+function clawRim(sprite, color) {
+  let byColor = clawRims.get(sprite);
+  if (!byColor) clawRims.set(sprite, byColor = new Map());
+  if (!byColor.has(color)) {
+    const w = sprite.width, h = sprite.height;
+    const alpha = sprite.getContext('2d').getImageData(0, 0, w, h).data;
+    const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && alpha[(y * w + x) * 4 + 3] > 0;
+    const rim = Object.assign(document.createElement('canvas'), { width: w + 2, height: h + 2 });
+    const g = rim.getContext('2d');
+    g.fillStyle = color;
+    for (let y = -1; y <= h; y++) {
+      for (let x = -1; x <= w; x++) {
+        if (solid(x, y)) continue;
+        const l = solid(x - 1, y), r = solid(x + 1, y), u = solid(x, y - 1), d = solid(x, y + 1);
+        if (!(l || r || u || d) || (l && r) || (u && d)) continue;
+        g.fillRect(x + 1, y + 1, 1, 1);
+      }
+    }
+    byColor.set(color, rim);
+  }
+  return byColor.get(color);
+}
+
+// 钩爪挂在绞盘外 hookRestLength + CLAW_HANG 处，离炮管远一点（只改画法：真钩子照旧从 hookRestLength 出发、收到那里）。
+// 出钩时钩爪等真钩子走过挂点再跟上（约 15 毫秒）；空钩收回停在挂点；带矿收回贴着矿走，矿进袋后钩爪滑回挂点。
+const CLAW_HANG = 10;
+const clawHang = new Map();
+function clawShownLength(p, h, length, rest, now) {
+  const reelingOre = h?.state === 'reel';
+  let shown = reelingOre ? length : Math.max(length, rest + CLAW_HANG);
+  const prior = clawHang.get(p.slot);
+  if (!h && prior && prior.shown < shown) shown = Math.min(shown, prior.shown + Math.max(0, now - prior.at) * 0.3);
+  clawHang.set(p.slot, { shown, at: now });
+  return shown;
+}
+
+// 画钩爪：(x, y) 是钩尖，钩爪朝 angle。lit 时垫一团玩家色微光、描亮边。
+function drawClaw(p, sprite, headBack, x, y, angle, lit) {
+  if (lit) {
+    const gx = x - Math.cos(angle) * (headBack / 2 - 2), gy = y - Math.sin(angle) * (headBack / 2 - 2);
+    const glow = ctx.createRadialGradient(gx, gy, 3, gx, gy, 30);
+    glow.addColorStop(0, p.color + '5a');
+    glow.addColorStop(0.55, p.color + '1e');
+    glow.addColorStop(1, p.color + '00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(gx - 30, gy - 30, 60, 60);
+  }
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.rotate(angle);
+  if (lit) {
+    // 描边转着画会被最近邻采样切成虚线，所以描边这一层开平滑，成一圈柔和的亮线；钩爪本体照旧是像素块。
+    const rim = clawRim(sprite, p.color);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(rim, -headBack - 2, -sprite.height - 2, rim.width * 2, rim.height * 2);
+    ctx.imageSmoothingEnabled = false;
+  }
+  ctx.drawImage(sprite, -headBack, -sprite.height, sprite.width * 2, sprite.height * 2);
   ctx.restore();
 }
 
@@ -4410,7 +4490,7 @@ function drawHookTurret(p, now) {
   const mount = turretMountSprite(p.downed ? '#6a6670' : p.color);
   ctx.drawImage(mount, cx - 28, cy - 18, 56, 36);
 
-  const barrel = turretBarrelSprite(p.color, ready && !idle);
+  const barrel = turretBarrelSprite(ready && !idle);
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(aim);
@@ -4420,9 +4500,9 @@ function drawHookTurret(p, now) {
     ctx.globalAlpha *= 1 - t;
     ctx.fillStyle = '#d9cfc4';
     const spread = Math.round(4 + 8 * t);
-    ctx.fillRect(28 + spread, -2 - spread / 2, 4, 4);
-    ctx.fillRect(28 + spread - 4, 2 + spread / 2, 3, 3);
-    ctx.fillRect(30 + spread * 1.5, -1, 3, 3);
+    ctx.fillRect(24 + spread, -2 - spread / 2, 4, 4);
+    ctx.fillRect(24 + spread - 4, 2 + spread / 2, 3, 3);
+    ctx.fillRect(26 + spread * 1.5, -1, 3, 3);
   }
   ctx.restore();
   if (!idle) drawTurretAmmo(p, cx, cy, aim, kick);
@@ -4440,9 +4520,10 @@ function drawHookTurret(p, now) {
   const sprite = pixelSprite(pixels, tint ? [colors[0], tint, '#fff3d5'] : colors);
   const headBack = sprite.width * 2 - 4;
   if (h?.links?.length) {
-    drawLinkedHook(p, h, sprite, headBack, TURRET_HUB, grip);
+    drawLinkedHook(p, h, headBack, TURRET_HUB, grip, (x, y, a) => drawClaw(p, sprite, headBack, x, y, a, !p.downed));
   } else {
-    const attach = length - headBack;
+    const shown = clawShownLength(p, h, length, rest, now);
+    const attach = shown - headBack;
     const bend = reeling && !reducedMotion.matches
       ? Math.sin(h.reelTime * 34) * Math.max(0, 1 - h.reelTime / 0.24) * Math.min(14, length / 8)
       : 0;
@@ -4455,21 +4536,19 @@ function drawHookTurret(p, now) {
       const offset = 2 * t * (1 - t) * bend;
       const x = Math.round(cx + dx * distance - dy * offset);
       const y = Math.round(cy + dy * distance + dx * offset);
-      ctx.fillStyle = '#3d2829';
+      ctx.fillStyle = '#2a1c1d';
       ctx.fillRect(x - 2, y - 2, 5, 5);
-      ctx.fillStyle = i % 2 === 0 ? '#e0ba7f' : '#a27a56';
+      ctx.fillStyle = i % 2 === 0 ? '#f3d08f' : '#b98a5a';
       ctx.fillRect(x - 1, y - 1, 3, 3);
     }
     ctx.save();
-    ctx.translate(Math.round(cx + dx * length) + shake, Math.round(cy + dy * length));
-    ctx.rotate(angle);
     if (stunned) ctx.globalAlpha *= 0.45;
-    ctx.drawImage(sprite, -headBack, -sprite.height, sprite.width * 2, sprite.height * 2);
+    drawClaw(p, sprite, headBack, cx + dx * shown + shake, cy + dy * shown, angle, !stunned && !idle);
     ctx.restore();
     if (stunned) {
       const left = Math.max(0, Math.min(1, (p.castReadyAt - combatTime) / WHIFF_RECOVERY));
-      const bx = Math.round(cx + dx * (length + 16)) - 12;
-      const by = Math.round(cy + dy * (length + 16)) + 4;
+      const bx = Math.round(cx + dx * (shown + 16)) - 12;
+      const by = Math.round(cy + dy * (shown + 16)) + 4;
       ctx.fillStyle = '#3d2829';
       ctx.fillRect(bx - 1, by - 1, 26, 5);
       ctx.fillStyle = '#ffcf6b';
@@ -4483,15 +4562,16 @@ function drawHookTurret(p, now) {
   ctx.fillStyle = '#3a2a22';
   ctx.fillRect(Math.round(cx + Math.cos(spin) * 3.5) - 1, Math.round(cy + Math.sin(spin) * 3.5) - 1, 2, 2);
 
-  // 装着矿、能甩的时候，炮口外三颗瞄准点。
+  // 装着矿、能甩的时候，炮口外三颗半透明的小瞄准点。
   if (!idle && !h && (p.holding || p.returnedOres.length)) {
     const ax = Math.cos(aim), ay = Math.sin(aim);
-    for (const distance of [46, 56, 66]) {
+    ctx.globalAlpha *= 0.6;
+    for (const distance of [40, 50, 60]) {
       const x = Math.round(cx + ax * distance), y = Math.round(cy + ay * distance);
       ctx.fillStyle = '#1a171d';
-      ctx.fillRect(x - 3, y - 3, 6, 6);
-      ctx.fillStyle = ready ? '#ffe0a0' : '#a99f96';
       ctx.fillRect(x - 2, y - 2, 4, 4);
+      ctx.fillStyle = ready ? '#e8cf98' : '#8d857d';
+      ctx.fillRect(x - 1, y - 1, 2, 2);
     }
   }
   ctx.restore();

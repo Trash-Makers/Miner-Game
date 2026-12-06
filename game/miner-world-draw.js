@@ -334,25 +334,21 @@ function drawWorldDarkness(room) {
   ctx.drawImage(worldDarkCanvas, 0, 0);
 }
 
-// 弹过机关的钩索：从钩炮座的绞盘出来，一段段连到钩爪。
-function drawLinkedHook(p, hook, sprite, headBack, hub, grip) {
+// 弹过机关的钩索：从钩炮座的绞盘出来，一段段连到钩爪；钩爪由 drawHead(钩尖 x, y, 朝向) 画。
+function drawLinkedHook(p, hook, headBack, hub, grip, drawHead) {
   const firstAngle = hook.angle;
   let x = p.x + Math.cos(firstAngle) * hub;
   let y = p.y + Math.sin(firstAngle) * hub;
   for (const link of hook.links) {
-    worldLine(x, y, link.x, link.y, '#3d2829', 4);
-    worldLine(x, y, link.x, link.y, '#dfbc8e', 2, [3, 2]);
+    worldLine(x, y, link.x, link.y, '#2a1c1d', 4);
+    worldLine(x, y, link.x, link.y, '#f3d08f', 2, [3, 2]);
     x = link.exitX ?? link.x;
     y = link.exitY ?? link.y;
   }
   const angle = Math.atan2(hook.y - y, hook.x - x);
   const dx = Math.cos(angle), dy = Math.sin(angle);
   if (Math.hypot(hook.x - x, hook.y - y) >= headBack + grip) {
-    worldLine(x, y, hook.x - dx * (headBack + grip), hook.y - dy * (headBack + grip), '#dfbc8e', 2, [3, 2]);
+    worldLine(x, y, hook.x - dx * (headBack + grip), hook.y - dy * (headBack + grip), '#f3d08f', 2, [3, 2]);
   }
-  ctx.save();
-  ctx.translate(Math.round(hook.x - dx * grip), Math.round(hook.y - dy * grip));
-  ctx.rotate(angle);
-  ctx.drawImage(sprite, -headBack, -sprite.height, sprite.width * 2, sprite.height * 2);
-  ctx.restore();
+  drawHead(hook.x - dx * grip, hook.y - dy * grip, angle);
 }
