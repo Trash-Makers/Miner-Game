@@ -1,0 +1,192 @@
+{
+ "HP_MULT": {
+  "normal": [
+   2,
+   1.8,
+   2.2
+  ],
+  "boss": [
+   2.6,
+   2.6,
+   2.2
+  ]
+ },
+ "rows": [
+  {
+   "ch": "hammer",
+   "stage": "起始",
+   "chapter": 1,
+   "killsPerMin": 11.167195630118881,
+   "throwsPerKill": 1.927635665250082,
+   "cardsPerMin": 28.744116873281722,
+   "bossSec": 25.925416666666663,
+   "bossDps": 14.693870974853938,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "hammer",
+   "stage": "第1章末",
+   "chapter": 1,
+   "killsPerMin": 14.100333335799197,
+   "throwsPerKill": 1.5288903712826125,
+   "cardsPerMin": 26.09567610754301,
+   "bossSec": 20.359166666666667,
+   "bossDps": 19.124365859046137,
+   "nextChapterKPM": 11.09017123096015
+  },
+  {
+   "ch": "hammer",
+   "stage": "第2章末",
+   "chapter": 2,
+   "killsPerMin": 18.21367490766455,
+   "throwsPerKill": 1.2604501647759476,
+   "cardsPerMin": 28.433707429081142,
+   "bossSec": 20.918250000000004,
+   "bossDps": 31.7649415394157,
+   "nextChapterKPM": 10.770148732930256
+  },
+  {
+   "ch": "hammer",
+   "stage": "第3章末",
+   "chapter": 3,
+   "killsPerMin": 21.364804826996647,
+   "throwsPerKill": 1.1589886103765146,
+   "cardsPerMin": 30.320587240838258,
+   "bossSec": 26.713765432098764,
+   "bossDps": 44.42029381550259,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "scout",
+   "stage": "起始",
+   "chapter": 1,
+   "killsPerMin": 10.71684375078332,
+   "throwsPerKill": 3.3818177174656006,
+   "cardsPerMin": 30.726106385195067,
+   "bossSec": 34.02106481481482,
+   "bossDps": 10.840313257353731,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "scout",
+   "stage": "第1章末",
+   "chapter": 1,
+   "killsPerMin": 17.81918792837679,
+   "throwsPerKill": 2.2444481690805222,
+   "cardsPerMin": 36.325483970202846,
+   "bossSec": 33.10751488095238,
+   "bossDps": 11.2791397704195,
+   "nextChapterKPM": 13.053254377807308
+  },
+  {
+   "ch": "scout",
+   "stage": "第2章末",
+   "chapter": 2,
+   "killsPerMin": 24.194451435477085,
+   "throwsPerKill": 1.6536943858611544,
+   "cardsPerMin": 46.02646271991822,
+   "bossSec": 34.72131855413106,
+   "bossDps": 18.930029868661364,
+   "nextChapterKPM": 12.48356075357587
+  },
+  {
+   "ch": "scout",
+   "stage": "第3章末",
+   "chapter": 3,
+   "killsPerMin": 26.405638227808872,
+   "throwsPerKill": 1.9197237201436728,
+   "cardsPerMin": 58.22800156761555,
+   "bossSec": 36.23227716727716,
+   "bossDps": 32.269411737171225,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "keeper",
+   "stage": "起始",
+   "chapter": 1,
+   "killsPerMin": 9.57777067002455,
+   "throwsPerKill": 2.784502923976608,
+   "cardsPerMin": 26.30540834594041,
+   "bossSec": 36.1,
+   "bossDps": 10.280764472491352,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "keeper",
+   "stage": "第1章末",
+   "chapter": 1,
+   "killsPerMin": 10.379584090202115,
+   "throwsPerKill": 2.556229073177014,
+   "cardsPerMin": 27.684543093505614,
+   "bossSec": 32.762499999999996,
+   "bossDps": 11.36878241732356,
+   "nextChapterKPM": 7.056485311399166
+  },
+  {
+   "ch": "keeper",
+   "stage": "第2章末",
+   "chapter": 2,
+   "killsPerMin": 10.915643165841018,
+   "throwsPerKill": 2.4363937573677275,
+   "cardsPerMin": 27.100951512105855,
+   "bossSec": 33.44375,
+   "bossDps": 19.794486984258462,
+   "nextChapterKPM": 5.948499599695626
+  },
+  {
+   "ch": "keeper",
+   "stage": "第3章末",
+   "chapter": 3,
+   "killsPerMin": 14.984471435338875,
+   "throwsPerKill": 1.7848103490744618,
+   "cardsPerMin": 23.526890308676336,
+   "bossSec": 48.31875000000001,
+   "bossDps": 24.626722883765183,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "ledger",
+   "stage": "起始",
+   "chapter": 1,
+   "killsPerMin": 9.122950573708252,
+   "throwsPerKill": 3.0268999170988002,
+   "cardsPerMin": 25.204676513466485,
+   "bossSec": 32.16685520361991,
+   "bossDps": 11.675744177282064,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "ledger",
+   "stage": "第1章末",
+   "chapter": 1,
+   "killsPerMin": 10.817542180844354,
+   "throwsPerKill": 2.446782117101053,
+   "cardsPerMin": 25.53073364689998,
+   "bossSec": 27.255769230769232,
+   "bossDps": 13.502604126413026,
+   "nextChapterKPM": 8.007038812537724
+  },
+  {
+   "ch": "ledger",
+   "stage": "第2章末",
+   "chapter": 2,
+   "killsPerMin": 15.678653561597596,
+   "throwsPerKill": 1.6806677821737959,
+   "cardsPerMin": 31.114604577718676,
+   "bossSec": 36.21233031674208,
+   "bossDps": 18.255612293119803,
+   "nextChapterKPM": 9.987651906399469
+  },
+  {
+   "ch": "ledger",
+   "stage": "第3章末",
+   "chapter": 3,
+   "killsPerMin": 14.96207520422661,
+   "throwsPerKill": 1.9268483849633045,
+   "cardsPerMin": 28.37390073740026,
+   "bossSec": 41.89049773755657,
+   "bossDps": 28.02171942180044,
+   "nextChapterKPM": null
+  }
+ ]
+}

@@ -48,7 +48,7 @@ body.ui5-game {
 }
 .ui5-game #chapter::before { display: none; }
 .ui5-visually-hidden,
-.ui5-game #chapter:not(.ui5-crew-setup) > :is(#chapterTitle, #chapterStatus, #chapterDetail) {
+.ui5-game #chapter > :is(#chapterTitle, #chapterStatus, #chapterDetail) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -57,24 +57,60 @@ body.ui5-game {
   white-space: nowrap;
 }
 
-.ui5-game #chapter.ui5-crew-setup {
-  position: relative;
-  width: min(1060px, 100% - 20px);
-  height: auto;
-  min-height: 0;
-  overflow: visible;
-  margin-block: 12px;
-  padding: 8px;
-  background: #1a1626;
-  border: 7px solid transparent;
-  border-image: url("kit/plank-9.png") 7 fill / 7px repeat;
-}
-.ui5-game #chapter #chapterTitle { font: 24px/1.2 var(--pixel-font); text-shadow: 1px 1px #0b0910; }
-.ui5-game :is(.crew-portrait-name strong, .crew-platform h2) { font-size: 24px; font-weight: normal; }
-.ui5-game :is(#chapterStatus, #chapterDetail, .crew-portrait-name small, .crew-platform-heading small, #chapter .crew-loadout p, .crew-platform .chapter-action) { font-size: 12px; }
-.ui5-game :is(.crew-portrait, .crew-seat, .crew-platform, .crew-loadout, .crew-path) { border-radius: 0; box-shadow: 0 1px #0d0b14; }
-.ui5-game .crew-portrait img { image-rendering: pixelated; filter: none; }
-.ui5-game .crew-platform .chapter-action { font-family: inherit; font-weight: normal; }
+/* ---------- 井口选人：升降站像素舞台（舞台坐标 426×240） ---------- */
+#crewSetup.ui5-on { position: absolute; inset: 0; margin: 0; background: #0d0b14; overflow: hidden; }
+.crew5-title { position: absolute; left: 6px; top: 5px; height: 24px; padding: 0 6px; display: flex; align-items: center; color: #ffd98a; }
+.crew5-seats { position: absolute; left: 92px; top: 5px; display: flex; gap: 3px; }
+.crew5-seat { position: relative; width: 56px; height: 24px; display: flex; align-items: center; gap: 2px; padding: 2px; text-align: left;
+  background: #1a1626e8; box-shadow: inset 0 0 0 1px #4a4260, 0 1px #0d0b14; color: #c8bcd4; }
+.crew5-seat::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--seat-accent); opacity: .45; }
+.crew5-seat[aria-pressed="true"] { background: #2b2440; box-shadow: inset 0 0 0 1px #ffd98a, 0 1px #0d0b14; color: #fff3d0; }
+.crew5-seat[aria-pressed="true"]::before { opacity: 1; }
+.crew5-seat:enabled:hover { box-shadow: inset 0 0 0 1px #c8a060, 0 1px #0d0b14; }
+.crew5-seat:disabled { cursor: default; }
+.crew5-seat .face { flex: 0 0 18px; width: 18px; height: 18px; overflow: hidden; background: #0d0b14; box-shadow: inset 0 0 0 1px #4a5266; }
+.crew5-seat .face > span { display: block; width: 48px; height: 48px; margin: -12px 0 0 -15px; background-size: cover; image-rendering: pixelated; }
+.crew5-seat .s { white-space: nowrap; overflow: hidden; }
+
+.crew5-pick { position: absolute; top: 56px; width: 60px; height: 160px; display: block; }
+.crew5-glow { position: absolute; left: 0; top: 30px; width: 60px; height: 84px; opacity: 0;
+  background: radial-gradient(closest-side, #ffcf7a40 0 45%, #ffcf7a22 45% 70%, #ffcf7a10 70% 100%, transparent 100%); }
+.crew5-sprite { position: absolute; left: -18px; top: 20px; width: 96px; height: 96px;
+  background: 0 0 / 400% 100% no-repeat; image-rendering: pixelated; filter: brightness(.5) saturate(.6); }
+.crew5-pick:hover .crew5-sprite { filter: brightness(.8) saturate(.85); }
+.crew5-pick[aria-pressed="true"] .crew5-glow { opacity: 1; }
+.crew5-pick[aria-pressed="true"] .crew5-sprite { filter: none; animation: crew5-idle .8s steps(4, end) infinite; }
+@keyframes crew5-idle { to { background-position-x: 133.3333%; } }
+.crew5-chips { position: absolute; left: 0; right: 0; top: 14px; display: flex; justify-content: center; gap: 1px; }
+.crew5-chips i { font-style: normal; padding: 0 2px; background: #0d0b14; color: var(--seat-accent); box-shadow: inset 0 0 0 1px var(--seat-accent); }
+.crew5-chips i.me { background: var(--seat-accent); color: #0d0b14; }
+.crew5-name { position: absolute; left: 4px; right: 4px; top: 118px; height: 18px; display: flex; align-items: center; justify-content: center; white-space: nowrap; color: #e8dcc0; }
+.crew5-name.on { color: #3a2418; }
+.crew5-passive { position: absolute; left: -4px; right: -4px; top: 138px; text-align: center; color: #8b8098; white-space: nowrap; overflow: hidden; }
+.crew5-pick[aria-pressed="true"] .crew5-passive { color: #ffd98a; }
+.ui5-game .ui5-stage .crew5-pick:focus-visible { outline: none; }
+.ui5-game .ui5-stage .crew5-pick:focus-visible .crew5-name { outline: 1px solid var(--pixel-outline); outline-offset: 1px; }
+
+.crew5-info { position: absolute; left: 276px; top: 30px; width: 144px; max-height: 170px; padding: 1px 3px; overflow: hidden; }
+.crew5-info h2 { margin: 0 0 2px; color: #3a2a1c; }
+.crew5-info h2 span { color: #9a3a1c; }
+.crew5-info p { margin: 0; }
+.crew5-cards-label { margin: 4px 0 2px; padding-top: 3px; border-top: 1px solid #b39b70; color: #7a5c3a; }
+.crew5-card { margin-bottom: 3px; padding: 2px 3px; background: #e9d6a8; box-shadow: inset 0 0 0 1px #b39b70; }
+.crew5-card .head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; color: #3a2a1c; }
+.crew5-card .cost { color: #9a3a1c; white-space: nowrap; }
+.crew5-card p { color: #5a4630; }
+.crew5-go { position: absolute; left: 276px; top: 204px; width: 144px; display: flex; }
+.crew5-go .chapter-action { flex: 1; }
+#chapter #crewSetup p { margin: 0; }
+/* 舞台里的 .ui5-btn 只用九宫格按钮：旧网页版 .chapter-action 的 42px 高、圆角、阴影都不要 */
+.ui5-game .ui5-stage .ui5-btn.chapter-action { min-height: 0; height: 22px; padding: 0 6px; border: 4px solid transparent;
+  border-image: url("../miner-pixel-v2/ui/button-9slice.png") 4 fill / 4px stretch; background: none; box-shadow: none;
+  font: inherit; font-weight: normal; color: #f3e6c8; opacity: 1; transition: none; }
+.ui5-game .ui5-stage .ui5-btn.chapter-action:enabled:is(:hover, .focus) { border-image-source: url("../miner-pixel-v2/ui/highlight-9slice.png"); background: none; color: #fff3d0; box-shadow: none; }
+.ui5-game .ui5-stage .ui5-btn.chapter-action:enabled:active { border-image-source: url("../miner-pixel-v2/ui/pressed-9slice.png"); transform: translateY(1px); box-shadow: none; }
+.ui5-game .ui5-stage .ui5-btn.chapter-action:disabled { filter: brightness(.55); opacity: 1; }
+#crewSetup .ui5-hintbar { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .ui5-game #topbar {
   position: relative;
@@ -240,11 +276,11 @@ body.ui5-game {
   font: inherit;
   padding: 0 6px;
   border: 4px solid transparent;
-  border-image: url("../miner-final-art-v1/ui/button-9slice.png") 4 fill / 4px stretch;
+  border-image: url("../miner-pixel-v2/ui/button-9slice.png") 4 fill / 4px stretch;
   color: var(--pixel-ink);
   background: none;
 }
-.ui5-game #overlay .ui5-btn:hover { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); }
+.ui5-game #overlay .ui5-btn:hover { border-image-source: url("../miner-pixel-v2/ui/highlight-9slice.png"); }
 .ui5-game .ui5-restart-counts { position: absolute; bottom: 1px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
 .ui5-game .ui5-restart-counts .ui5-btn { height: 18px; }
 .ui5-game .ui5-memorial.ui5-victory { box-shadow: 0 0 0 1px #e0a860; }
@@ -349,7 +385,7 @@ body.ui5-game {
 /* 锻炉竖排：牌按钮在上，对比纸在下吃剩下的高度；纸按内容撑高，真放不下才滚 */
 .ui5-game .ui5-forge:not([hidden]) { display: flex; flex-direction: column; }
 .ui5-game .ui5-forge-options { flex: none; max-height: 95px; overflow: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; }
-.ui5-game .ui5-forge-options [aria-pressed="true"] { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); }
+.ui5-game .ui5-forge-options [aria-pressed="true"] { border-image-source: url("../miner-pixel-v2/ui/highlight-9slice.png"); }
 .ui5-game .ui5-smith-compare { position: static; width: 100%; display: flex; gap: 4px; margin-top: 3px; align-items: stretch; flex: 0 1 auto; min-height: 58px; }
 .ui5-game .ui5-smith-compare .ui5-paper { height: auto; overflow: auto; }
 .ui5-game .ui5-smith-compare .confirm { align-self: center; width: 46px; }
@@ -458,7 +494,7 @@ body.ui5-game {
 .ui5-game .miner-hand-card[data-rarity="curse"] { border-image-source: url("kit/card-curse-9.png"); }
 .ui5-game .miner-hand-card[aria-disabled="true"], .ui5-game .miner-hand-card:disabled { opacity: .52; }
 .ui5-game .miner-hand-card[aria-disabled="true"]:is(:focus-visible, :hover) { opacity: 1; }
-.ui5-card-info { display: none; position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 2; width: min(180px, 65vw); padding: 4px; color: #302319; background: #efdab2; pointer-events: none; }
+.ui5-card-info { display: none; position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 2; width: min(180px, 65vw); padding: 4px; color: #302319; background: #efdab2; box-shadow: 0 0 0 1px #3a2a1c, 2px 2px 0 1px rgb(5 4 8 / .6); pointer-events: none; }
 .ui5-game .miner-hand-card:is(:hover, :focus-visible) .ui5-card-info { display: block; }
 .ui5-game .miner-hand-card:last-child .ui5-card-info { left: auto; right: 0; }
 
@@ -597,8 +633,6 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .crew-seat-label { font-size: 12px; }
 .ui5-game .crew-passive h2 { font-size: 12px; }
 .ui5-game #chapter:has(#crewSetup:not([hidden])) #chapterDetail { font-size: 12px; }
-.ui5-game .crew-platform .chapter-action:enabled { color: #ffe9b8; }
-.ui5-game .crew-platform .chapter-action:enabled:is(:hover, :focus-visible) { color: #fff6dc; filter: brightness(1.15); }
 .ui5-game #clearReport .ui5-board h2 { font-size: calc(var(--fs-b) * 2); line-height: 1.1; }
 .ui5-game #clearReport .ui5-crewpaper h3 { font-size: var(--fs-b); }
 .ui5-game[data-phase="combat"] #game.ui5-canvas-down { image-rendering: auto; }
@@ -616,15 +650,15 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   pointer-events: auto; display: grid; place-items: center; width: 60px; height: 60px; padding: 0;
   font: 24px/1 var(--pixel-font); color: #ffe9b8; cursor: pointer;
   background: #271b24cc; border: 6px solid transparent; white-space: nowrap;
-  border-image: url("../miner-final-art-v1/ui/button-9slice.png") 4 fill / 6px stretch;
+  border-image: url("../miner-pixel-v2/ui/button-9slice.png") 4 fill / 6px stretch;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
 .ui5-game .touch-btn[hidden] { display: none; }
 .ui5-game .touch-act .touch-btn { width: 72px; }
 .ui5-game .touch-btn.touch-cast { height: 72px; }
-.ui5-game .touch-btn.is-down { border-image-source: url("../miner-final-art-v1/ui/pressed-9slice.png"); transform: translateY(2px); color: #fff6dc; }
+.ui5-game .touch-btn.is-down { border-image-source: url("../miner-pixel-v2/ui/pressed-9slice.png"); transform: translateY(2px); color: #fff6dc; }
 .ui5-game .touch-btn:is(.touch-cast, .touch-fling):not(.is-ready) { filter: brightness(.6); }
-.ui5-game .touch-btn.touch-fling.is-ready { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); color: #fff6dc; }
+.ui5-game .touch-btn.touch-fling.is-ready { border-image-source: url("../miner-pixel-v2/ui/highlight-9slice.png"); color: #fff6dc; }
 .ui5-game .touch-pad.is-downed .touch-btn:not(.touch-rescue) { filter: brightness(.45); }
 .ui5-game.touch-play #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .ui5-game.touch-play #buildDock { touch-action: manipulation; }
@@ -1122,35 +1156,41 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .ui5-shop-row.items .info > .name { grid-area: 1 / 1; padding-right: 0; }
 .ui5-game .ui5-shop-row.items .info > .ui5-tag.price { position: relative; grid-area: 1 / 2; top: auto; right: auto; transform: none; }
 .ui5-game .ui5-shop-row.items .info > .desc { grid-column: 1 / -1; padding-right: 0; }
+/* 名字行压到 8 格（价签上下各探出一点，不撑高这一行），效果就能写三行：最长的「连击 ≥10 时受伤…（每秒一次）」不再被截 */
+.ui5-game .ui5-shop-row.items .info > .name { line-height: 8px; }
+.ui5-game .ui5-shop-row.items .info > .ui5-tag.price { margin: -2px 0 -3px; }
+.ui5-game .ui5-shop-row.items .info > .desc { -webkit-line-clamp: 3; }
 
-/* ---- 引导人物「铜哨」的传声管对话框（claude 2026-11-27）----
-   FC 日式 RPG 的对话窗：黑底、白色双线框、左边方头像、逐字出字、右下角 ▼ 翻页。
+/* ---- 引导人物「铜哨」的传声管对话框（claude 2026-11-27，12-06 换成全游戏同款木框）----
+   木框深色面板（和商店、营地、结算同一块 plank），左边方头像、逐字出字、右下角 ▼ 翻页。
    头像是 32×32 的原画，按 --hud-ks 的整数倍放大（桌面 2 倍档就是 128px），不糊。 */
 .guide-talk {
   --gk: var(--hud-ks, 1);
   position: absolute; z-index: 3; left: 50%; bottom: 3%; transform: translateX(-50%);
   /* 一行约 19 个字 + 头像；字号随屏幕档位走，所以宽度也跟字号走 */
-  width: min(96%, calc(var(--hud-fs, 12px) * 19 + 96px * var(--gk))); box-sizing: border-box;
+  width: min(96%, calc(var(--hud-fs, 12px) * 19 + 104px * var(--gk))); box-sizing: border-box;
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: calc(6px * var(--gk));
-  padding: calc(5px * var(--gk)) calc(7px * var(--gk)) calc(9px * var(--gk));
-  background: #000; color: #fcfcfc; border: calc(2px * var(--gk)) solid #fcfcfc; border-radius: calc(4px * var(--gk));
-  box-shadow: 0 0 0 calc(2px * var(--gk)) #000, 0 calc(3px * var(--gk)) 0 calc(2px * var(--gk)) rgb(0 0 0 / .45);
+  padding: calc(2px * var(--gk)) calc(4px * var(--gk)) calc(6px * var(--gk)) calc(2px * var(--gk));
+  background: #1a1626; background-clip: padding-box; color: #e8e4d4;
+  border: calc(7px * var(--gk)) solid transparent; border-image: url("kit/plank-9.png") 7 fill / calc(7px * var(--gk)) repeat;
+  filter: drop-shadow(calc(2px * var(--gk)) calc(2px * var(--gk)) 0 rgb(5 4 8 / .7));
   font: var(--hud-fs, 12px)/1.5 var(--pixel-font); text-align: left; cursor: pointer; touch-action: manipulation;
 }
 .guide-talk[hidden] { display: none; }
-.guide-talk-face { width: calc(32px * var(--gk) * 2); height: calc(32px * var(--gk) * 2); margin: calc(1px * var(--gk)); box-shadow: 0 0 0 calc(1px * var(--gk)) #fcfcfc; background: #3cbcfc; }
+.guide-talk-face { width: calc(32px * var(--gk) * 2); height: calc(32px * var(--gk) * 2); margin: calc(1px * var(--gk)); box-shadow: 0 0 0 calc(1px * var(--gk)) #0d0b14, 0 calc(1px * var(--gk)) 0 calc(1px * var(--gk)) #3a3448;
+  background: radial-gradient(circle at 50% 40%, #4a3a30 0 45%, #2b2433 46%); }
 .guide-talk-face img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .guide-talk-body { min-width: 0; }
-.guide-talk-name { display: block; color: #f8b800; font-weight: normal; font-size: var(--hud-fs, 12px); line-height: 1.3; }
-.guide-talk-name small { margin-left: .6em; color: #bcbcbc; font-size: var(--hud-fs-s, 12px); }
+.guide-talk-name { display: block; color: #ffd98a; font-weight: normal; font-size: var(--hud-fs, 12px); line-height: 1.3; }
+.guide-talk-name small { margin-left: .6em; color: #8b8098; font-size: var(--hud-fs-s, 12px); }
 .guide-talk-text { margin: calc(2px * var(--gk)) 0 0; min-height: 3em; overflow-wrap: anywhere; }
-.guide-talk-next { position: absolute; right: calc(8px * var(--gk)); bottom: calc(2px * var(--gk)); font-size: var(--hud-fs-s, 12px); line-height: 1; visibility: hidden; }
+.guide-talk-next { position: absolute; right: calc(3px * var(--gk)); bottom: 0; color: #e0a860; font-size: var(--hud-fs-s, 12px); line-height: 1; visibility: hidden; }
 .guide-talk.is-done:not(.is-auto) .guide-talk-next { visibility: visible; animation: guide-blink 0.8s steps(1) infinite; }
 @keyframes guide-blink { 50% { visibility: hidden; } }
 .guide-talk-skip {
-  position: absolute; right: calc(6px * var(--gk)); top: calc(-1 * (var(--hud-fs-s, 12px) * 1.4 + 6px * var(--gk)));
+  position: absolute; right: calc(-1px * var(--gk)); top: calc(-1 * (var(--hud-fs-s, 12px) * 1.4 + 12px * var(--gk)));
   margin: 0; padding: 1px calc(4px * var(--gk)); min-height: 0; height: auto; width: auto;
-  font: var(--hud-fs-s, 12px)/1.3 var(--pixel-font); color: #fcfcfc; background: #000; border: calc(1px * var(--gk)) solid #fcfcfc; border-radius: 2px; cursor: pointer;
+  font: var(--hud-fs-s, 12px)/1.3 var(--pixel-font); color: #f3e6c8; background: #1a1626; border: 0; box-shadow: 0 0 0 calc(1px * var(--gk)) #0d0b14, inset 0 calc(-1px * var(--gk)) 0 #3a3448; border-radius: 0; cursor: pointer;
 }
 .guide-talk.is-auto { cursor: default; pointer-events: none; opacity: .94; }
 .guide-talk.is-auto .guide-talk-skip { display: none; }
@@ -1166,3 +1206,9 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .guide-talk-skip .ui5-key { height: auto; min-width: 0; font: inherit; line-height: 1.1; padding: 0 2px; vertical-align: baseline; }
 /* 路线图上的告别语：固定在屏幕下方正中，不挡点击 */
 .guide-talk.is-toast { position: fixed; z-index: 30; left: 50%; bottom: max(12svh, 60px); width: min(94vw, calc(var(--hud-fs, 12px) * 22 + 64px * var(--gk))); }
+
+/* 手机和小窗口（不走电脑外框的时候）：名册字相对舞台更大，面板往上提、加高到 184（仍在按钮行 196 之上），头像行少留点空 */
+@media not ((hover: hover) and (pointer: fine) and (min-width: 900px) and (min-height: 500px)) {
+  .ui5-game .ui5-memorial { top: 8px; height: 184px; }
+  .ui5-game .ui5-memorial .ui5-overlay-crew { margin: 2px 0; }
+}

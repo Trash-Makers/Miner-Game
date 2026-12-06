@@ -91,13 +91,13 @@ body {
   content: ""; display: none; width: 14px; height: 14px; flex: none;
   image-rendering: pixelated; background-size: 100% 100%; background-repeat: no-repeat;
 }
-#btn1p::after { display: inline-block; background-image: url("miner-final-art-v1/ui/single.png"); }
+#btn1p::after { display: inline-block; background-image: url("miner-pixel-v2/ui/single.png"); }
 #btn2p::after, #btn3p::after, #btn4p::after, #createRoom::after, #joinRoom::after {
-  display: inline-block; background-image: url("miner-final-art-v1/ui/multi.png");
+  display: inline-block; background-image: url("miner-pixel-v2/ui/multi.png");
 }
-#btnRestart::after { display: inline-block; background-image: url("miner-final-art-v1/ui/home.png"); }
-#audioToggle::after { display: inline-block; background-image: url("miner-final-art-v1/ui/small-lantern.png"); background-size: contain; }
-.gx-manual-btn::after { display: inline-block; background-image: url("miner-final-art-v1/ui/tutorial.png"); }
+#btnRestart::after { display: inline-block; background-image: url("miner-pixel-v2/ui/home.png"); }
+#audioToggle::after { display: inline-block; background-image: url("miner-pixel-v2/ui/small-lantern.png"); background-size: contain; }
+.gx-manual-btn::after { display: inline-block; background-image: url("miner-pixel-v2/ui/tutorial.png"); }
 
 /* ---------- 井口顶栏：石壁底色 + 像素字标，取代钢板通栏 ---------- */
 
@@ -112,7 +112,7 @@ body {
 }
 #topbar .gx-brand-chip::before {
   content: ""; display: block; width: 104px; height: 20px;
-  background: url("miner-final-art-v1/ui/title.png") center / 100% 100% no-repeat;
+  background: url("miner-pixel-v2/ui/title.png") center / 100% 100% no-repeat;
   image-rendering: pixelated;
 }
 
@@ -137,7 +137,7 @@ body[data-phase="map"] #chapter,
 body[data-phase="room"] #chapter {
   background:
     linear-gradient(180deg, rgba(10, 9, 22, .40) 0%, rgba(10, 9, 22, .76) 65%, rgba(10, 9, 22, .92) 100%),
-    url("miner-final-art-v1/screens/route.png") center / cover;
+    url("miner-pixel-v2/screens/route.png") center / cover;
   image-rendering: pixelated;
 }
 body[data-phase="report"] #chapter,
@@ -145,7 +145,7 @@ body[data-phase="won"] #chapter,
 body[data-phase="lost"] #chapter {
   background:
     linear-gradient(180deg, rgba(10, 9, 22, .32) 0%, rgba(10, 9, 22, .82) 75%),
-    url("miner-final-art-v1/screens/report.png") center / cover;
+    url("miner-pixel-v2/screens/report.png") center / cover;
   image-rendering: pixelated;
 }
 
@@ -196,7 +196,7 @@ body.at-mine-title #topbar, body.at-mine-title #roster { display: none; }
   border-style: solid;
   border-color: transparent;
   border-width: 8px 10px;
-  border-image: url("miner-final-art-v1/ui/button-9slice.png") 4 fill stretch;
+  border-image: url("miner-pixel-v2/ui/button-9slice.png") 4 fill stretch;
   background: none;
 }
 .shaft-branch img {
@@ -211,15 +211,15 @@ body.at-mine-title #topbar, body.at-mine-title #roster { display: none; }
 }
 .action-btn.shaft-branch:hover:not(:disabled), .action-btn.shaft-branch:focus-visible,
 .shaft-tunnel.is-lit .action-btn.shaft-branch {
-  border-image-source: url("miner-final-art-v1/ui/highlight-9slice.png");
+  border-image-source: url("miner-pixel-v2/ui/highlight-9slice.png");
 }
 .action-btn.shaft-branch:active:not(:disabled) {
-  border-image-source: url("miner-final-art-v1/ui/pressed-9slice.png");
+  border-image-source: url("miner-pixel-v2/ui/pressed-9slice.png");
 }
 .action-btn.shaft-branch:hover:not(:disabled) img, .action-btn.shaft-branch:focus-visible img {
   border-color: rgba(255, 223, 150, .65);
 }
-#shaftHome::after { display: inline-block; background-image: url("miner-final-art-v1/ui/home.png"); }
+#shaftHome::after { display: inline-block; background-image: url("miner-pixel-v2/ui/home.png"); }
 #pauseBtn { display: none; }
 body[data-phase="combat"] #pauseBtn { display: inline-flex; }
 
@@ -230,7 +230,7 @@ body[data-phase="combat"] #pauseBtn { display: inline-flex; }
   padding: clamp(16px, 3vw, 34px);
   color: #ffedc9;
   border: 2px solid #665782;
-  background: linear-gradient(135deg, #29213dee, #151225f5), url("miner-final-art-v1/screens/route.png") center / cover;
+  background: linear-gradient(135deg, #29213dee, #151225f5), url("miner-pixel-v2/screens/route.png") center / cover;
   box-shadow: 0 5px #0b0a18, 0 20px 44px #0009;
 }
 #pauseOverlay::backdrop, #shaftSheet::backdrop { background: #080712bd; }

@@ -1552,6 +1552,9 @@ function renderBuildHUD() {
   const dock = document.getElementById('buildDock');
   const miners = online ? [slots[online.slot]?.player].filter(Boolean) : getOccupiedPlayers();
   const localCrew = !online && currentPlayerCount > 1;
+  // 底栏按同屏人数换排法（电脑版外框 desktop-frame.css 用 body[data-crew]），联机只显示自己 = 1
+  const crew = String(Math.max(1, miners.length));
+  if (document.body.dataset.crew !== crew) document.body.dataset.crew = crew;
   const lanes = encounter.training ? miners.map(p => {
     const spec = trainingSpec(p);
     const lane = encounter.training[p.slot];
@@ -1613,9 +1616,9 @@ function renderBuildHUD() {
     const keys = localCrew ? `${BUILD_KEY_LABELS[p.slot]} 短打 / 长按轮转` : 'Q 首牌';
     const rack = rackVisible ? v5RackChips(p, rolling) : '';
     const rackCount = rackVisible ? V5.equipBases(p.rack).length : 0;
-    const toggleLabel = localCrew ? '⇧R' : 'R';
+    const toggleLabel = localCrew ? 'Shift+R' : 'R'; // ⇧ 在 12 像素字里像「介」，直接写 Shift
     const control = rackVisible ? `<button type="button" class="ui5-btn gear-roll-toggle" data-roll-toggle="${p.slot}"
-        aria-pressed="${rolling}" ${canActWithCards(p) ? '' : 'disabled'}>${rolling ? '取消重掷' : `重掷 ${toggleLabel} · ${rollCost}`}</button>` : '';
+        aria-pressed="${rolling}" ${canActWithCards(p) ? '' : 'disabled'}>${rolling ? '取消重掷' : `重掷 <span class="roll-key">${toggleLabel} · </span>${rollCost}`}</button>` : '';
     return `<div class="deck-console${rolling ? ' is-rolling' : ''}" data-deck-seat="${p.slot}" style="--miner-accent:${p.color}" aria-label="${p.id} ${rackVisible ? '主动牌与装备架' : '手牌'}">
       <div class="deck-readout"><strong>${p.id} · 矿能 ${energy}</strong><span class="deck-lamps" aria-hidden="true">${lamps}</span>
         <button type="button" class="deck-bag-open" data-deck-bag="${p.slot}" aria-label="打开卡牌袋（C）· ${status}${loads}" title="卡牌袋 · C"><span class="deck-bag-label">牌组</span><span data-deck-status>${shortStatus}${s.loads.length ? ` 装${s.loads.length}` : ''}</span></button>

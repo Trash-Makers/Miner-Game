@@ -4,10 +4,38 @@
 
   const UI = window.MinerUIv5;
   const kit = name => `ui-v5/kit/ico-${name}.png`;
-  const equipment = id => `miner-final-art-v1/equipment/${id}.png`;
+  const equipment = id => `miner-pixel-v2/equipment/${id}.png`;
   const classArt = { ledger: 'ec_c1', hammer: 'dm_c2', scout: 'hw_c1', keeper: 'sv_c1' };
   const familyArt = { blast: 'dm_c2', arc: 'dm_r1', ember: 'my_2', heavy: 'dm_c1', greed: 'ec_c1', lamp: 'sv_c1', swift: 'hw_c1' };
   const sharedCardArt = { attack: 'dm_c1', skill: 'sk_c1', power: 'sk_r1', curse: 'my_5' };
+  // 被动装备的图：v5 起装备不分角色，按名字认图（灯配灯、锚配锚、账簿配卷轴），认不出再按部位；
+  // 以前按角色只有 4 张图 + 1 张火焰箱，129 件装备大多撞图
+  const GEAR_ART_RULES = [
+    [/雷管|引信|药包|雷线|爆炸|雷爆/, 'cs_3'],
+    [/盔/, 'sv_c2'],
+    [/锚|定海桩|压舱石/, 'my_6'],
+    [/哨|号子|铃|笛/, 'sk_c1'],
+    [/镜|眼|瞄具|估价|鉴定/, 'ec_c1'],
+    [/账簿|算盘|总调度|调度/, 'ec_c2'],
+    [/余烬|熔|焦|灼|血|沸|火/, 'my_2'],
+    [/契|合同|单|券|签|额度|核销|分期|老矿图/, 'ec_r2'],
+    [/骰|赌|轮盘|双或零|孤注|兔脚|大到不能倒/, 'ec_r1'],
+    [/金|钱|利|分红|拍卖|零钱/, 'coin'],
+    [/魂|灵|亡者|拾骨|引魂/, 'my_1'],
+    [/电|磁|铜丝|电容|蓄电|导电/, 'dm_r2'],
+    [/灯芯|灯罩|守灯|共明|永燃|暖灯|长明/, 'sv_r1'],
+    [/灯|萤/, 'my_3'],
+    [/瓶|急救|涂层/, 'oil_tonic'],
+    [/袋|罐|包|车|筛/, 'sv_c1'],
+    [/钻|楔|叉|锤|鞭|钩头|碎城/, 'dm_r1'],
+    [/链|索|绳|丝|线|回廊/, 'hw_r1'],
+    [/回旋|回力|乒乓|弹|反弹|风|投石/, 'wind'],
+    [/环|腕|节拍|护板|甲|骨架|肩|衣|靴/, 'hw_c1'],
+    [/心|晶|棱镜/, 'sk_r1'],
+    [/爪|牙|钩|猎/, 'my_4'],
+  ];
+  const GEAR_ART_SLOT = { head: 'dm_c1', rope: 'dm_c2', glove: 'hw_r2', lamp: 'my_3', pack: 'cs_4', charm: 'sk_c2' };
+  const gearArt = (gear, slot) => GEAR_ART_RULES.find(([re]) => re.test(gear.name))?.[1] ?? GEAR_ART_SLOT[slot] ?? 'forge';
   const roomDescriptions = {
     mine: '钩回指定数量的矿石。',
     hunt: '沿出怪口清剿守卫。',
@@ -69,7 +97,7 @@
         id, name: gear.name, rarity: ['common', 'common', 'uncommon', 'rare', 'mythic'][gear.tier],
         rarityLabel: V4.TIER_NAME[gear.tier],
         tags: [card ? `主动 · ${card.cost} 矿能` : info.slotName, info.keywordName, preview].filter(Boolean),
-        text: card?.text ?? gear.text, color: info.colorHex, artUrl: card?.artUrl ?? equipment(classArt[gear.char] ?? 'forge'),
+        text: card?.text ?? gear.text, color: info.colorHex, artUrl: card?.artUrl ?? equipment(gearArt(gear, V5.slotOf(id))),
       };
     }
     const item = ITEMS[id];
@@ -338,7 +366,7 @@
     const art = 'ui-v5/kit/events/';
     const stage = UI.mountStage(panel, { autoResize: true });
     stage.innerHTML = `
-      <img class="ui5-bg-art" src="miner-final-art-v1/screens/route.png" alt="">
+      <img class="ui5-bg-art" src="miner-pixel-v2/screens/route.png" alt="">
       <div class="ui5-shade"></div>
       <section class="ui5-event-card ui5-plank" aria-labelledby="mineEventTitle">
         <header class="ui5-event-intro">
@@ -392,7 +420,7 @@
   function roomSign(panel, title, notice, buttonLabel, id, handler, disabled = false, extra = {}) {
     const stage = UI.mountStage(panel, { autoResize: true });
     const tags = (extra.tags ?? []).filter(([, value]) => value);
-    stage.innerHTML = `<img class="ui5-bg-art" src="miner-final-art-v1/screens/route.png" alt=""><div class="ui5-shade"></div>
+    stage.innerHTML = `<img class="ui5-bg-art" src="miner-pixel-v2/screens/route.png" alt=""><div class="ui5-shade"></div>
       <div class="ui5-chain" style="left:120px;top:0;height:40px"></div><div class="ui5-chain" style="left:305px;top:0;height:40px"></div>
       <div class="ui5-paper ui5-room-sign">
         <div class="ui5-plank ui5-room-head"><img class="ui5-room-icon" alt="" hidden><h2 class="t"></h2></div>
@@ -533,6 +561,11 @@
     // 像素小图（16/32 格的头像）只能整数倍放大，取 --hud-ks 的整数部分，1.5 倍档时不糊
     root.setProperty('--hud-ik', String(Math.max(1, Math.floor(tiers.small / 12 + 1e-6))));
     root.setProperty('--dev-px', 1 / dpr + 'px');
+    // 电脑版外框要贴着 426×240 舞台画：和 MinerUIv5.mountStage 同样按设备像素取整算舞台左上角
+    const cw = document.documentElement.clientWidth || window.innerWidth;
+    const ch = document.documentElement.clientHeight || window.innerHeight;
+    root.setProperty('--stage-l', Math.floor((cw - 426 * tiers.unit) / 2 * dpr) / dpr + 'px');
+    root.setProperty('--stage-t', Math.max(0, Math.floor((ch - 240 * tiers.unit) / 2 * dpr) / dpr) + 'px');
   }
 
   const prefs = { motion: false, tooltips: true };

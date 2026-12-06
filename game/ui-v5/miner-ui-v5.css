@@ -46,9 +46,9 @@
 .ui5-tag.on { border-image-source: url("kit/tag-on-9.png"); color: #3a2418; }
 .ui5-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; padding: 0 6px;
   font: inherit; background: none; cursor: pointer;
-  border: 4px solid transparent; border-image: url("../miner-final-art-v1/ui/button-9slice.png") 4 fill / 4px stretch; color: #f3e6c8; }
-.ui5-btn:hover, .ui5-btn.focus { border-image-source: url("../miner-final-art-v1/ui/highlight-9slice.png"); color: #fff3d0; }
-.ui5-btn:active { border-image-source: url("../miner-final-art-v1/ui/pressed-9slice.png"); transform: translateY(1px); }
+  border: 4px solid transparent; border-image: url("../miner-pixel-v2/ui/button-9slice.png") 4 fill / 4px stretch; color: #f3e6c8; }
+.ui5-btn:hover, .ui5-btn.focus { border-image-source: url("../miner-pixel-v2/ui/highlight-9slice.png"); color: #fff3d0; }
+.ui5-btn:active { border-image-source: url("../miner-pixel-v2/ui/pressed-9slice.png"); transform: translateY(1px); }
 .ui5-btn:disabled { filter: brightness(.55); cursor: default; }
 .ui5-key { display: inline-block; min-width: 11px; height: 11px; padding: 0 2px; margin: 0 1px; background: #2b3040; color: #e8dcc0;
   box-shadow: 0 1px 0 #0d0b14, inset 0 -1px 0 #4a5266, inset 0 0 0 1px #0d0b14; text-align: center; vertical-align: middle; }
@@ -187,7 +187,7 @@
 @keyframes ui5Glow { 50% { transform: scale(1.06); } }
 .ui5-ped .item { position: absolute; left: 46px; top: 26px; width: 40px; height: 40px; animation: ui5Bob 1.2s steps(2) infinite; }
 .ui5-ped .base { position: absolute; left: 36px; top: 68px; width: 60px; height: 28px; }
-.ui5-ped .base::before { content: ""; position: absolute; left: -10px; right: -10px; bottom: -10px; height: 6px; background: #3c3848; box-shadow: 0 1px 0 #0d0b14, inset 0 1px 0 #5c5868; }
+.ui5-ped .base::before { content: ""; position: absolute; left: -10px; right: -10px; bottom: -10px; height: 6px; background: #2b2838; box-shadow: 0 1px 0 #0d0b14, inset 0 1px 0 #48425a; }
 .ui5-ped .info { position: absolute; left: 0; top: 106px; width: 132px; height: 82px; padding: 0 2px; }
 .ui5-ped .info h4 { margin: 0; font-weight: normal; color: #3a2a1c; }
 .ui5-ped .chips { display: flex; gap: 2px; margin: 2px 0; flex-wrap: wrap; }
@@ -241,13 +241,21 @@
 @keyframes ui5Flicker { 0% { opacity: 1; } 20% { opacity: .5; } 30% { opacity: 1; } 55% { opacity: .35; } 62% { opacity: .9; } 80% { opacity: .2; } 100% { opacity: 0; } }
 .ui5-lamp-out .halo { position: absolute; left: -40px; top: -40px; width: 128px; height: 128px; background: radial-gradient(circle, #f2a84a33 0 25%, #f2a84a14 25% 40%, transparent 40%); animation: ui5Flicker 1.6s steps(1) forwards; }
 .ui5-lamp-out.ui5-victory .halo { background: radial-gradient(circle, #ffe9a333 0 25%, #ffe9a314 25% 40%, transparent 40%); }
-.ui5-memorial { position: absolute; left: 66px; top: 24px; width: 294px; height: 160px; padding: 3px 8px; color: #e8e4d4; opacity: 0; }
+/* 背景：称矿台那张井下图，灯灭时压暗去色，出井时只稍微压暗 */
+.ui5-over-bg { filter: brightness(.3) saturate(.4); opacity: 0; transition: opacity .6s steps(4); }
+.ui5-over-bg.on { opacity: 1; }
+.ui5-over-bg.ui5-victory { filter: brightness(.5) saturate(.8); }
+/* 名册：和商店、营地同一块木框深色面板（木边 7px，内容区 280×146） */
+.ui5-memorial { position: absolute; left: 66px; top: 22px; width: 294px; height: 166px; padding: 2px 7px; color: #e8e4d4; opacity: 0;
+  display: flex; flex-direction: column; justify-content: safe center; filter: drop-shadow(2px 2px 0 #050408); }
+.ui5-memorial > * { flex: none; }
+.ui5-memorial .ui5-epitaph { text-align: center; margin-top: 3px; color: #b0a6bc; }
 .ui5-memorial.on { opacity: 1; animation: ui5Rise .5s steps(5); }
 @keyframes ui5Rise { from { transform: translateY(12px); opacity: 0; } }
 .ui5-memorial .T { text-align: center; color: #e0a860; letter-spacing: 4px; }
 .ui5-memorial.ui5-victory .T { color: #ffd98a; }
 .ui5-memorial .sub { text-align: center; color: #c8c4d4; margin-bottom: 4px; }
-.ui5-memorial .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; margin: 4px 0; padding: 2px 6px; background: #1e1b26; box-shadow: inset 0 1px 0 #0d0b14, 0 1px 0 #6c6878; }
+.ui5-memorial .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; margin: 4px 0; padding: 2px 6px; background: #0d0b14; box-shadow: inset 0 1px 0 #050408, 0 1px 0 #3a3448; }
 .ui5-memorial .grid div { display: flex; justify-content: space-between; }
 .ui5-overlay-crew { display: flex; gap: 6px; justify-content: center; margin: 5px 0; }
 .ui5-overlay-crew .face { width: 22px; height: 22px; overflow: hidden; filter: grayscale(1) brightness(.7); box-shadow: 0 0 0 1px #0d0b14; }

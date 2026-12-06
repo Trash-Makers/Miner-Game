@@ -12,7 +12,7 @@
   'use strict';
 
   const KIT = (global.MinerUIv5Config && global.MinerUIv5Config.kitBase) || 'ui-v5/kit';
-  const ART = (global.MinerUIv5Config && global.MinerUIv5Config.artBase) || 'miner-final-art-v1';
+  const ART = (global.MinerUIv5Config && global.MinerUIv5Config.artBase) || 'miner-pixel-v2';
   // 角色头像/立绘用像素美术 v2；旧图还留在 miner-final-art-v1 里，回滚只改这一行。
   const CHAR_ART = (global.MinerUIv5Config && global.MinerUIv5Config.characterArtBase) || 'miner-pixel-v2';
 
@@ -961,21 +961,22 @@
     const stage = mountStage(container, { autoResize: true });
     disableStage(container);
     stage.innerHTML = `
+      <img class="ui5-bg-art ui5-over-bg" src="${ART}/screens/report.png" alt="">
       <div class="ui5-lamp-out"><div class="halo"></div><img src="${ART}/ui/lantern.png" alt=""></div>
-      <div class="ui5-stone ui5-memorial">
+      <div class="ui5-plank ui5-memorial">
         <div id="overlayText" class="T">${data.victory ? '出 井' : '灯 灭'}</div>
         <div class="sub">${data.chapterLine || ''}</div>
         <div id="overlaySub" style="text-align:center">${data.victory ? '' : `${data.deathLine || ''}　<span class="red">${data.deathReason || ''}</span>`}</div>
         <div class="grid"></div>
         <div id="overlayCrew" class="ui5-overlay-crew"></div>
         <div class="ui5-unlock s"></div>
-        <div class="s dim" style="text-align:center;margin-top:3px">${data.epitaph || ''}</div>
+        <div class="s ui5-epitaph">${data.epitaph || ''}</div>
       </div>
       <div class="ui5-lost-actions"></div>`;
     stage.querySelector('.ui5-lamp-out').classList.toggle('ui5-victory', !!data.victory);
     if (data.victory) {
       const coins = el('div', 'ui5-victory-coins');
-      for (const [x, y] of [[8, 12], [18, 5], [28, 9], [34, 19], [250, 19], [256, 8], [267, 5], [278, 12]]) {
+      for (const [x, y] of [[8, 12], [18, 5], [28, 9], [34, 19], [236, 19], [242, 8], [253, 5], [264, 12]]) {
         const coin = el('img');
         coin.src = `${KIT}/ico-coin.png`;
         coin.alt = '';
@@ -986,6 +987,7 @@
       stage.querySelector('.ui5-memorial').append(coins);
     }
     stage.querySelector('.ui5-memorial').classList.toggle('ui5-victory', !!data.victory);
+    stage.querySelector('.ui5-over-bg').classList.toggle('ui5-victory', !!data.victory);
     const grid = stage.querySelector('.grid');
     grid.innerHTML = (data.stats || []).map(s => `<div><span>${s.label}</span><span class="amber">${s.value}</span></div>`).join('');
     stage.querySelector('.ui5-overlay-crew').innerHTML = (data.crew || []).map(c => `<div class="face"><div style="${avatarStyle(c.id)}"></div></div>`).join('');
@@ -1022,13 +1024,14 @@
     }
     function play() {
       stage.querySelector('.ui5-memorial').classList.remove('on');
+      stage.querySelector('.ui5-over-bg').classList.remove('on');
       actions.classList.remove('on');
       actions.inert = true;
       if (counts) counts.hidden = true;
       stage.querySelector('.ui5-unlock-fill').style.width = '0';
       stage.querySelector('.ui5-unlock-pct').textContent = '0%';
       const lamp = stage.querySelector('.ui5-lamp-out'); lamp.style.display = 'block';
-      timers.push(setTimeout(() => { lamp.style.display = 'none'; stage.querySelector('.ui5-memorial').classList.add('on'); if (!data.victory) sound('lampOut'); }, 1700));
+      timers.push(setTimeout(() => { lamp.style.display = 'none'; stage.querySelector('.ui5-memorial').classList.add('on'); stage.querySelector('.ui5-over-bg').classList.add('on'); if (!data.victory) sound('lampOut'); }, 1700));
       timers.push(setTimeout(() => {
         stage.querySelector('.ui5-unlock-fill').style.width = `${data.unlockPct || 0}%`;
         timers.push(countUp(stage.querySelector('.ui5-unlock-pct'), data.unlockPct || 0, v => `${v}%`, 800));
@@ -1039,6 +1042,7 @@
       stop();
       stage.querySelector('.ui5-lamp-out').style.display = 'none';
       stage.querySelector('.ui5-memorial').classList.add('on');
+      stage.querySelector('.ui5-over-bg').classList.add('on');
       stage.querySelector('.ui5-unlock-fill').style.width = `${data.unlockPct || 0}%`;
       stage.querySelector('.ui5-unlock-pct').textContent = `${data.unlockPct || 0}%`;
       revealActions();

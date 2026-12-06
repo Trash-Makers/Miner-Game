@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -343,41 +343,21 @@ const assets = new Map([
   ['/miner-shaft-menu.css', ['text/css; charset=utf-8', readFileSync(new URL('./miner-shaft-menu.css', import.meta.url), 'utf8')]],
   ...['miner-build-v2.js', 'miner-build-v3.js', 'miner-build-v4.js', 'miner-build-v5.js', 'miner-world-draw.js', 'miner-audio.js', 'gold-miner-sound-engine.js', 'miner-ui-art.js', 'miner-art-renderer.js', 'miner-transitions.js', 'miner-shaft-menu.js'].map(file =>
     ['/' + file, ['text/javascript; charset=utf-8', readFileSync(new URL(file, import.meta.url), 'utf8')]]),
-  ...[
-    'stage-bg.png', 'frame.png', 'shaft-wall.png', 'shaft-wall-narrow.png', 'cage.png', 'cage-rider.png', 'lamp-glow.png', 'cart.png',
-    'diorama-base.png', 'diorama-rig.png', 'diorama-glints.png', 'diorama-dust.png',
-    ...['solo', 'multi', 'settings', 'tutorial'].flatMap(name => [`tunnel-${name}-dim.png`, `tunnel-${name}-lit.png`]),
-  ].map(file => ['/shaft-menu-art/' + file, ['image/png', readFileSync(new URL('./shaft-menu-art/' + file, import.meta.url))]]),
   ['/miner-art/manifest.json', ['application/json; charset=utf-8', readFileSync(new URL('./miner-art/manifest.json', import.meta.url))]],
   ...['miners.png', 'objects.png', 'mine.png'].map(file =>
     ['/miner-art/' + file, ['image/png', readFileSync(new URL('./miner-art/' + file, import.meta.url))]]),
-  ...[
-    'screens/menu.png', 'screens/station.png', 'screens/descent.png', 'screens/route.png', 'screens/report.png',
-    'ui/shaft-loop.png', 'ui/lift-deck.png', 'ui/title.png', 'ui/single.png', 'ui/multi.png',
-    'ui/home.png', 'ui/small-lantern.png', 'ui/tutorial.png', 'ui/settings.png', 'ui/resume.png',
-    'ui/panel-9slice.png', 'ui/button-9slice.png', 'ui/highlight-9slice.png', 'ui/pressed-9slice.png', 'ui/lantern.png',
-    ...['ec_c1', 'dm_c1', 'dm_c2', 'dm_r1', 'hw_c1', 'sv_c1', 'sk_c1', 'sk_r1', 'forge', 'oil_tonic',
-      ...Array.from({ length: 6 }, (_, i) => `my_${i + 1}`), ...Array.from({ length: 5 }, (_, i) => `cs_${i + 1}`),
-    ].map(id => `equipment/${id}.png`),
-    ...['ledger', 'hammer', 'scout', 'keeper'].flatMap(id =>
-      ['portrait', 'idle', 'walk', 'avatar'].map(pose => `characters/${id}/${pose}.png`)),
-  ].map(file => {
-    const path = `/miner-final-art-v1/${file}`;
-    return [path, ['image/png', readFileSync(new URL('.' + path, import.meta.url))]];
-  }),
-  // 像素美术 v2：角色小人、立绘、头像和矿场图集（由 miner-pixel-v2/tools/build_all.py 生成）
+  // 像素美术 v2：角色、图集、主菜单井道、各界面背景、按钮和装备图标（tools/ 里的生成脚本和草稿不发出去）
   ['/miner-pixel-v2/manifest.json', ['application/json; charset=utf-8', readFileSync(new URL('./miner-pixel-v2/manifest.json', import.meta.url))]],
-  ...[
-    'miners.png', 'world.png', 'guide/tongshao.png', 'guide/tongshao-mini.png',
-    ...['ledger', 'hammer', 'scout', 'keeper'].flatMap(id =>
-      ['portrait', 'avatar', 'idle', 'walk', 'cast', 'reel', 'hit', 'collect', 'victory', 'down'].map(pose => `characters/${id}/${pose}.png`)),
-  ].map(file => {
-    const path = `/miner-pixel-v2/${file}`;
-    return [path, ['image/png', readFileSync(new URL('.' + path, import.meta.url))]];
-  }),
+  ...readdirSync(new URL('./miner-pixel-v2/', import.meta.url), { recursive: true })
+    .filter(file => file.endsWith('.png') && !file.startsWith('tools'))
+    .map(file => {
+      const path = `/miner-pixel-v2/${file.split('\\').join('/')}`;
+      return [path, ['image/png', readFileSync(new URL('.' + path, import.meta.url))]];
+    }),
   ['/ui-v5/miner-ui-v5.css', ['text/css; charset=utf-8', readFileSync(new URL('./ui-v5/miner-ui-v5.css', import.meta.url), 'utf8')]],
   ['/ui-v5/miner-ui-v5.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-ui-v5.js', import.meta.url), 'utf8')]],
   ['/ui-v5/game.css', ['text/css; charset=utf-8', readFileSync(new URL('./ui-v5/game.css', import.meta.url), 'utf8')]],
+  ['/ui-v5/desktop-frame.css', ['text/css; charset=utf-8', readFileSync(new URL('./ui-v5/desktop-frame.css', import.meta.url), 'utf8')]],
   ['/ui-v5/miner-game-ui.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-game-ui.js', import.meta.url), 'utf8')]],
   ['/ui-v5/miner-guide.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-guide.js', import.meta.url), 'utf8')]],
   ['/ui-v5/fonts/OFL.txt', ['text/plain; charset=utf-8', readFileSync(new URL('./ui-v5/fonts/OFL.txt', import.meta.url), 'utf8')]],

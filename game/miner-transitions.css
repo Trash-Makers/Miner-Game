@@ -44,7 +44,7 @@
 .mine-lift-wall {
   position: absolute;
   inset: 0;
-  background: url('miner-final-art-v1/screens/descent.png') center 0 / 100% auto repeat-y;
+  background: url('miner-pixel-v2/screens/descent.png') center 0 / 100% auto repeat-y;
   background-position-y: calc(var(--lift-depth, 0) * clamp(-320px, -40vw, -160px));
 }
 
@@ -70,7 +70,7 @@
   position: relative;
   display: block;
   height: clamp(9px, 2cqi, 21px);
-  background: url('miner-final-art-v1/ui/lift-deck.png') center / 100% 100% no-repeat;
+  background: url('miner-pixel-v2/ui/lift-deck.png') center / 100% 100% no-repeat;
   content: '';
 }
 

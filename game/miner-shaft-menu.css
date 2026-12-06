@@ -5,7 +5,7 @@
   isolation: isolate;
   /* rock fills the whole viewport, not just the pixel-exact stage box, so the
      shaft reads as one continuous dig instead of a framed sprite on flat black */
-  background: #0d0d16 url("shaft-menu-art/stage-bg.png") center / cover;
+  background: #0d0d16 url("miner-pixel-v2/scenes/stage-bg.png") center / cover;
 }
 
 #pauseOverlay {
@@ -37,7 +37,7 @@ html.shaft-pause-open { overflow: hidden; }
   height: calc(240px * var(--px));
   margin: 0 auto;
   overflow: clip;
-  background: #12121e url("shaft-menu-art/stage-bg.png") center top / calc(426px * var(--px)) auto;
+  background: #12121e url("miner-pixel-v2/scenes/stage-bg.png") center top / calc(426px * var(--px)) auto;
   image-rendering: pixelated;
 }
 
@@ -63,7 +63,7 @@ html.shaft-pause-open { overflow: hidden; }
   border-style: solid;
   border-color: transparent;
   border-width: calc(10px * var(--px)) calc(13px * var(--px)) calc(7px * var(--px));
-  border-image: url("shaft-menu-art/frame.png") 10 13 7 13 stretch;
+  border-image: url("miner-pixel-v2/scenes/frame.png") 10 13 7 13 stretch;
 }
 .shaft-frame-view {
   position: relative;
@@ -132,7 +132,7 @@ html.shaft-pause-open { overflow: hidden; }
   left: calc(257px * var(--px));
   width: calc(169px * var(--junction-px));
   height: calc(240px * var(--junction-px));
-  background: url("shaft-menu-art/shaft-wall.png") center / 100% 100% no-repeat;
+  background: url("miner-pixel-v2/scenes/shaft-wall.png") center / 100% 100% no-repeat;
   overflow: clip;
 }
 .shaft-cage {
@@ -141,7 +141,7 @@ html.shaft-pause-open { overflow: hidden; }
   width: calc(27px * var(--junction-px));
   height: calc(34px * var(--junction-px));
   top: calc((var(--first-row) + var(--row, 0) * var(--row-spacing) + 2px) * var(--junction-px));
-  background: url("shaft-menu-art/cage.png") center / 100% 100% no-repeat;
+  background: url("miner-pixel-v2/scenes/cage.png") center / 100% 100% no-repeat;
   transition: top .24s steps(6, end);
   pointer-events: none;
   z-index: 2;
@@ -173,7 +173,7 @@ html.shaft-pause-open { overflow: hidden; }
   content: "";
   position: absolute;
   inset: 0;
-  background: url("shaft-menu-art/cage-rider.png") left center / 400% 100% no-repeat;
+  background: url("miner-pixel-v2/scenes/cage-rider.png") left center / 400% 100% no-repeat;
 }
 .shaft-cage[data-side="L"] .shaft-rider::after { transform: scaleX(-1); }
 .shaft-rider.is-walking::after { animation: shaft-rider-steps var(--walk-duration) steps(4, end); }
@@ -342,7 +342,7 @@ html.shaft-pause-open { overflow: hidden; }
     left: 50%;
     height: calc(202px * var(--junction-px));
     transform: translateX(-50%);
-    background-image: url("shaft-menu-art/shaft-wall-narrow.png");
+    background-image: url("miner-pixel-v2/scenes/shaft-wall-narrow.png");
   }
   .shaft-hint { top: auto; text-align: center; }
 }

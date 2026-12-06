@@ -278,9 +278,6 @@
   .route-node.cleared { background: #392d25; border-color: #85a977; color: #d4f3c9; }
   .route-node.boss { border-color: #db7770; }
   button:focus-visible { outline: 2px solid #fff3d0; outline-offset: 3px; }
-  #crewSetup {
-    margin: 16px 0;
-  }
   .crew-card { background: #231f21; border: 1px solid #605044; border-radius: 8px; padding: 12px; }
   #chapter .crew-card p, .crew-card li { margin: 6px 0; font-size: 13px; line-height: 1.55; }
   .crew-card ul { padding-left: 19px; margin: 8px 0 0; }
@@ -330,67 +327,70 @@
     #rewardChoices { grid-template-columns: 1fr; }
   }
 </style>
-  <link rel="icon" type="image/png" href="miner-final-art-v1/ui/small-lantern.png">
+  <link rel="icon" type="image/png" href="miner-pixel-v2/ui/small-lantern.png">
   <link rel="stylesheet" href="miner-ui-theme.css">
   <link rel="stylesheet" href="miner-shaft-skin.css">
   <link rel="stylesheet" href="miner-shaft-menu.css">
   <link rel="stylesheet" href="miner-transitions.css">
   <link rel="stylesheet" href="ui-v5/miner-ui-v5.css">
   <link rel="stylesheet" href="ui-v5/game.css">
+  <link rel="stylesheet" href="ui-v5/desktop-frame.css">
   <link rel="preload" as="fetch" href="ui-v5/fonts/deepclaw-pixel-12.woff2" crossorigin>
-  <link rel="preload" as="image" href="miner-final-art-v1/screens/descent.png">
+  <link rel="preload" as="image" href="miner-pixel-v2/screens/descent.png">
 </head>
 <body class="at-mine-title ui5-game">
+<div id="deskBack" aria-hidden="true"></div>
+<div id="deskFrame" aria-hidden="true"></div>
 
 <main id="shaftTitleScreen" aria-labelledby="shaftTitle">
   <div class="shaft-stage">
-    <h1 id="shaftTitle" class="shaft-stage-title" tabindex="-1"><img src="miner-final-art-v1/ui/title.png" alt="深坑掘金团"></h1>
+    <h1 id="shaftTitle" class="shaft-stage-title" tabindex="-1"><img src="miner-pixel-v2/ui/title.png" alt="深坑掘金团"></h1>
     <div class="shaft-frame">
       <div class="shaft-frame-view">
-        <img class="shaft-diorama-layer" src="shaft-menu-art/diorama-base.png" alt="">
+        <img class="shaft-diorama-layer" src="miner-pixel-v2/scenes/diorama-base.png" alt="">
         <div class="shaft-diorama-layer shaft-diorama-rig">
-          <img class="shaft-diorama-layer" src="shaft-menu-art/diorama-rig.png" alt="">
-          <img class="shaft-diorama-layer shaft-diorama-glints" src="shaft-menu-art/diorama-glints.png" alt="">
+          <img class="shaft-diorama-layer" src="miner-pixel-v2/scenes/diorama-rig.png" alt="">
+          <img class="shaft-diorama-layer shaft-diorama-glints" src="miner-pixel-v2/scenes/diorama-glints.png" alt="">
         </div>
-        <img class="shaft-diorama-layer shaft-diorama-dust" src="shaft-menu-art/diorama-dust.png" alt="">
-        <img class="shaft-diorama-cart" src="shaft-menu-art/cart.png" alt="">
-        <img class="shaft-frame-lamp shaft-frame-lamp-l" src="miner-final-art-v1/ui/small-lantern.png" alt="">
-        <img class="shaft-frame-lamp shaft-frame-lamp-r" src="miner-final-art-v1/ui/small-lantern.png" alt="">
+        <img class="shaft-diorama-layer shaft-diorama-dust" src="miner-pixel-v2/scenes/diorama-dust.png" alt="">
+        <img class="shaft-diorama-cart" src="miner-pixel-v2/scenes/cart.png" alt="">
+        <img class="shaft-frame-lamp shaft-frame-lamp-l" src="miner-pixel-v2/ui/small-lantern.png" alt="">
+        <img class="shaft-frame-lamp shaft-frame-lamp-r" src="miner-pixel-v2/ui/small-lantern.png" alt="">
       </div>
     </div>
     <div class="shaft-junction">
       <div class="shaft-cage" data-side="L" aria-hidden="true"><div class="shaft-rider"></div></div>
       <nav class="shaft-branches" aria-label="井口主菜单">
         <div class="shaft-tunnel" data-side="L">
-          <img class="shaft-tunnel-art" data-dim="shaft-menu-art/tunnel-solo-dim.png" data-lit="shaft-menu-art/tunnel-solo-lit.png" src="shaft-menu-art/tunnel-solo-dim.png" alt="">
-          <img class="shaft-cart" src="shaft-menu-art/cart.png" alt="">
-          <img class="shaft-lamp-glow" src="shaft-menu-art/lamp-glow.png" alt="">
+          <img class="shaft-tunnel-art" data-dim="miner-pixel-v2/scenes/tunnel-solo-dim.png" data-lit="miner-pixel-v2/scenes/tunnel-solo-lit.png" src="miner-pixel-v2/scenes/tunnel-solo-dim.png" alt="">
+          <img class="shaft-cart" src="miner-pixel-v2/scenes/cart.png" alt="">
+          <img class="shaft-lamp-glow" src="miner-pixel-v2/scenes/lamp-glow.png" alt="">
           <button class="action-btn shaft-branch" id="shaftSolo" type="button" tabindex="0">
-            <img src="miner-final-art-v1/ui/single.png" alt="">单人游戏
+            <img src="miner-pixel-v2/ui/single.png" alt="">单人游戏
           </button>
         </div>
         <div class="shaft-tunnel" data-side="R">
-          <img class="shaft-tunnel-art" data-dim="shaft-menu-art/tunnel-multi-dim.png" data-lit="shaft-menu-art/tunnel-multi-lit.png" src="shaft-menu-art/tunnel-multi-dim.png" alt="">
-          <img class="shaft-cart" src="shaft-menu-art/cart.png" alt="">
-          <img class="shaft-lamp-glow" src="shaft-menu-art/lamp-glow.png" alt="">
+          <img class="shaft-tunnel-art" data-dim="miner-pixel-v2/scenes/tunnel-multi-dim.png" data-lit="miner-pixel-v2/scenes/tunnel-multi-lit.png" src="miner-pixel-v2/scenes/tunnel-multi-dim.png" alt="">
+          <img class="shaft-cart" src="miner-pixel-v2/scenes/cart.png" alt="">
+          <img class="shaft-lamp-glow" src="miner-pixel-v2/scenes/lamp-glow.png" alt="">
           <button class="action-btn shaft-branch" id="shaftMulti" type="button" tabindex="-1">
-            <img src="miner-final-art-v1/ui/multi.png" alt="">多人游戏
+            <img src="miner-pixel-v2/ui/multi.png" alt="">多人游戏
           </button>
         </div>
         <div class="shaft-tunnel" data-side="L">
-          <img class="shaft-tunnel-art" data-dim="shaft-menu-art/tunnel-settings-dim.png" data-lit="shaft-menu-art/tunnel-settings-lit.png" src="shaft-menu-art/tunnel-settings-dim.png" alt="">
-          <img class="shaft-cart" src="shaft-menu-art/cart.png" alt="">
-          <img class="shaft-lamp-glow" src="shaft-menu-art/lamp-glow.png" alt="">
+          <img class="shaft-tunnel-art" data-dim="miner-pixel-v2/scenes/tunnel-settings-dim.png" data-lit="miner-pixel-v2/scenes/tunnel-settings-lit.png" src="miner-pixel-v2/scenes/tunnel-settings-dim.png" alt="">
+          <img class="shaft-cart" src="miner-pixel-v2/scenes/cart.png" alt="">
+          <img class="shaft-lamp-glow" src="miner-pixel-v2/scenes/lamp-glow.png" alt="">
           <button class="action-btn shaft-branch" data-shaft-sheet="settings" type="button" tabindex="-1">
-            <img src="miner-final-art-v1/ui/settings.png" alt="">设置
+            <img src="miner-pixel-v2/ui/settings.png" alt="">设置
           </button>
         </div>
         <div class="shaft-tunnel" data-side="R">
-          <img class="shaft-tunnel-art" data-dim="shaft-menu-art/tunnel-tutorial-dim.png" data-lit="shaft-menu-art/tunnel-tutorial-lit.png" src="shaft-menu-art/tunnel-tutorial-dim.png" alt="">
-          <img class="shaft-cart" src="shaft-menu-art/cart.png" alt="">
-          <img class="shaft-lamp-glow" src="shaft-menu-art/lamp-glow.png" alt="">
+          <img class="shaft-tunnel-art" data-dim="miner-pixel-v2/scenes/tunnel-tutorial-dim.png" data-lit="miner-pixel-v2/scenes/tunnel-tutorial-lit.png" src="miner-pixel-v2/scenes/tunnel-tutorial-dim.png" alt="">
+          <img class="shaft-cart" src="miner-pixel-v2/scenes/cart.png" alt="">
+          <img class="shaft-lamp-glow" src="miner-pixel-v2/scenes/lamp-glow.png" alt="">
           <button class="action-btn shaft-branch" data-shaft-sheet="manual" type="button" tabindex="-1">
-            <img src="miner-final-art-v1/ui/tutorial.png" alt="">教程
+            <img src="miner-pixel-v2/ui/tutorial.png" alt="">教程
           </button>
         </div>
       </nav>
@@ -425,7 +425,7 @@
   <div id="chapterStatus" aria-live="polite"></div>
   <p id="chapterDetail"></p>
   <div id="routeMap" class="ui5-on ui5-scene" aria-label="矿井路线图" hidden></div>
-  <div id="crewSetup" hidden></div>
+  <div id="crewSetup" class="ui5-on ui5-scene" hidden></div>
   <section id="clearReport" class="ui5-on ui5-scene" aria-labelledby="clearReportTitle" hidden></section>
   <section id="clearReward" class="ui5-on ui5-scene" aria-labelledby="rewardTitle" hidden></section>
   <div id="roomScene" class="ui5-on ui5-scene" hidden></div>
@@ -501,7 +501,7 @@
       <li><b>主动牌</b> · 收矿攒矿能，按 1 / 2 或点格出牌。教学有 3 张牌。同屏多人仍可用各自的牌键，短按打首牌，长按轮转。</li>
       <li><b>装备</b> · 身上有 7 个部位：钩头、钩索、手套、矿灯、背包和两个护符。拿到被动装备直接穿上，同部位顶掉旧的并折价卖掉；同一件再拿一次变金色，效果 ×1.5。按 V 打开「装备 · 天赋」看身上穿了什么。</li>
       <li><b>天赋</b> · 打完成长房 +1 点、精英 +1、守卫 +2，营火选「悟」全队再 +1。红蛮力 / 蓝巧技 / 绿坚守各 10 点，3 / 6 / 9 点各挑一个关键天赋，满 10 点出精通。同色装备每点 +4%。</li>
-      <li><b>重掷</b> · 按 R（同屏 ⇧R），再按 1 / 2 掷主动牌，手机也可长按格子。费用从 0.5 矿能起，本房间掷掉的不会再出现。</li>
+      <li><b>重掷</b> · 按 R（同屏 Shift+R），再按 1 / 2 掷主动牌，手机也可长按格子。费用从 0.5 矿能起，本房间掷掉的不会再出现。</li>
       <li><b>手机</b> · 左下 ◀ ▶ 转向，右下「出钩」「甩出」，多人时按住「救援」。也可以直接点矿场出钩；手指在矿场上拖动只瞄准，不出钩，松手后按「甩出」就往那边甩。</li>
       <li><b>共鸣与救援</b> · 装备和关键天赋带关键词（血契、爆破、弹射……），同一关键词凑够 2 / 4 / 6 个触发共鸣，两个关键词都到 2 还有组合效果。多人时长按救援键，靠近队友传油。</li>
     </ul>
@@ -1951,6 +1951,9 @@ function roomAction(id) {
   }
 }
 
+// 井口选人：和路线、结算一样是 426×240 的像素舞台。左边升降站木台上站着四位矿工（局内同一套小人，放大 2 倍），
+// 右边纸板写当前角色的被动和两张专属牌，下面是出发按钮。按钮上的 data-crew-* 和以前一样，联机消息不变。
+const CREW_PICK_X = [44, 104, 164, 224];   // 四位矿工站位（舞台 x，身体中线）
 function renderCrewSetup() {
   chapterTitle.textContent = '井口选人';
   const placement = currentPlayerCount === 1 ? '从顶台中央向下出钩。灯油耗尽时，本局结束。'
@@ -1964,50 +1967,50 @@ function renderCrewSetup() {
   // 新图加载失败时换回旧图（见 miner-art-renderer.js 的 MinerCharacterArt）
   const charArt = (id, pose) => globalThis.MinerCharacterArt?.url(id, pose) ?? `miner-pixel-v2/characters/${id}/${pose}.png`;
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
-  const previousSeats = new Map([...setup.querySelectorAll('[data-crew-seat]')]
-    .map(button => [Number(button.dataset.crewSeat), button.dataset.crewRole]));
+  const stage = MinerUIv5.mountStage(setup, { autoResize: true });
+  const seatsShown = team.length > 1;
+  const pickedBy = id => seatsShown ? team.filter(p => (!online || online.isConnected(p.slot)) && p.character === id) : [];
 
-  setup.innerHTML = `
-    <div class="crew-lineup" role="group" aria-label="为 ${miner.id} 选择职业">
-      ${Object.entries(CHARACTERS).map(([id, character]) => `
-        <button type="button" class="crew-portrait" data-crew-control="character-${id}"
-          data-crew-choice="character" value="${id}" aria-pressed="${id === miner.character}">
-          <img src="${charArt(id, 'portrait')}" alt="" width="224" height="256">
-          <span class="crew-portrait-name"><strong>${character.name}</strong><small>${character.passive}</small></span>
-        </button>`).join('')}
-    </div>
-    <div class="crew-departure">
-    <section class="crew-platform" aria-labelledby="crewPlatformTitle">
-      <div class="crew-platform-heading">
-        <div><h2 id="crewPlatformTitle">升降站台</h2>
-          ${!online && team.length > 1 ? '<small>先选坑位，再选职业</small>' : ''}</div>
-      </div>
-      <div class="crew-seats" role="group" aria-label="矿工坑位" style="--seat-count:${team.length}">
+  stage.innerHTML = `
+    <img class="ui5-bg-art" src="miner-pixel-v2/screens/station.png" alt="">
+    <div class="crew5-title ui5-plank"><span>井口选人</span></div>
+    ${seatsShown ? `<div class="crew5-seats" role="group" aria-label="矿工坑位">
       ${team.map(p => {
         const here = !online || online.isConnected(p.slot);
-        const boarding = here && previousSeats.has(p.slot) && previousSeats.get(p.slot) !== p.character;
-        return `<button type="button" class="crew-seat" data-crew-control="seat-${p.slot}"
+        return `<button type="button" class="crew5-seat" data-crew-control="seat-${p.slot}"
           data-crew-seat="${p.slot}" data-crew-role="${here ? p.character : ''}"
           aria-pressed="${p === miner}" ${online && p !== miner ? 'disabled' : ''}
           aria-label="${p.id} · ${here ? p.role : '等待队友'}" style="--seat-accent:${p.color}">
-          ${here ? `<span aria-hidden="true" class="crew-sprite${boarding ? ' is-boarding' : ''}"
-            style="--idle:url('${charArt(p.character, 'idle')}');--walk:url('${charArt(p.character, 'walk')}')"></span>` : ''}
-          <span class="crew-seat-label"><b>${p.id}</b> ${here ? p.role : '等待队友'}</span>
+          <span class="face">${here ? `<span style="background-image:url('${charArt(p.character, 'avatar')}')"></span>` : ''}</span>
+          <span class="s">${p.id}<br>${here ? p.role : '等待'}</span>
         </button>`;
       }).join('')}
-      </div>
-    </section>
-    <div class="crew-loadout">
-      <div class="crew-passive"><h2>${role.name} · ${role.passive}</h2><p>${role.bio} ${miner.skillDesc}</p></div>
-      <div class="crew-paths">
-        ${signatures.map(card => `<div class="crew-path"><strong>${card.name} · ${card.cost} 矿能</strong><p>${card.text}</p></div>`).join('')}
-      </div>
+    </div>` : ''}
+    <div class="crew5-lineup" role="group" aria-label="为 ${miner.id} 选择职业">
+      ${Object.entries(CHARACTERS).map(([id, character], index) => `
+        <button type="button" class="crew5-pick" data-crew-control="character-${id}"
+          data-crew-choice="character" value="${id}" aria-pressed="${id === miner.character}"
+          style="left:${CREW_PICK_X[index] - 30}px">
+          <span class="crew5-glow" aria-hidden="true"></span>
+          <span class="crew5-sprite" aria-hidden="true" style="background-image:url('${charArt(id, 'idle')}')"></span>
+          <span class="crew5-chips" aria-hidden="true">${pickedBy(id).map(p =>
+            `<i class="s${p === miner ? ' me' : ''}" style="--seat-accent:${p.color}">${p.id}</i>`).join('')}</span>
+          <span class="crew5-name ui5-tag${id === miner.character ? ' on' : ''}">${character.name}</span>
+          <span class="crew5-passive s">${character.passive}</span>
+        </button>`).join('')}
     </div>
-    </div>`;
-  if (focused) setup.querySelector(`[data-crew-control="${focused}"]`)?.focus({ preventScroll: true });
-  setup.onanimationend = event => {
-    if (event.animationName === 'crew-board') event.target.classList.remove('is-boarding');
-  };
+    <section class="crew5-info ui5-paper" aria-label="${role.name}的本事">
+      <h2>${role.name} · <span>${role.passive}</span></h2>
+      <p class="s">${role.bio}${miner.skillDesc}</p>
+      <div class="crew5-cards-label s">专属起手牌</div>
+      ${signatures.map(card => `<div class="crew5-card">
+        <div class="head"><span>${card.name}</span><span class="s cost">${card.cost} 矿能</span></div>
+        <p class="s">${card.text}</p></div>`).join('')}
+    </section>
+    <div class="crew5-go"></div>
+    <div class="ui5-hintbar s"><span class="ui5-key s">←</span><span class="ui5-key s">→</span> 选角色${
+      !online && seatsShown ? '　<span class="ui5-key s">Tab</span> 换坑位' : ''}　<span class="ui5-key s">Enter</span> 出发　${placement}</div>`;
+  if (focused) stage.querySelector(`[data-crew-control="${focused}"]`)?.focus({ preventScroll: true });
   setup.onclick = event => {
     if (chapter.phase !== 'setup') return;
     const control = event.target.closest('[data-crew-control]');
@@ -2027,9 +2030,34 @@ function renderCrewSetup() {
     }
     configureMiner(miner, kind, control.value);
   };
+  // ←/→ 换角色，Tab 换坑位（同屏多人），Enter 出发（焦点在角色或坑位上也算出发）
+  stage.onkeydownUi5 = e => {
+    if (chapter.phase !== 'setup' || e.repeat && e.key === 'Enter') return false;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const ids = Object.keys(CHARACTERS);
+      const next = ids[(ids.indexOf(miner.character) + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
+      stage.querySelector(`[data-crew-control="character-${next}"]`)?.click();
+      stage.querySelector(`[data-crew-control="character-${next}"]`)?.focus({ preventScroll: true });
+      return true;
+    }
+    if (e.key === 'Tab' && !online && seatsShown) {
+      const index = team.indexOf(miner);
+      const next = team[(index + (e.shiftKey ? team.length - 1 : 1)) % team.length];
+      crewSetupSlot = next.slot;
+      renderChapter(false);
+      setup.querySelector(`[data-crew-control="seat-${next.slot}"]`)?.focus({ preventScroll: true });
+      return true;
+    }
+    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go')) {
+      const go = stage.querySelector('.crew5-go .chapter-action');
+      if (go && !go.disabled) go.click();
+      return true;
+    }
+    return false;
+  };
   const waiting = online && !online.isFull();
   const startLabel = waiting ? '等待队友加入' : online && !online.canLead() ? '等待房主出发' : '点灯下井 ↓';
-  addChapterAction(startLabel, startRun, Boolean(waiting), 'start-run', setup.querySelector('.crew-platform-heading'));
+  addChapterAction(startLabel, startRun, Boolean(waiting), 'start-run', stage.querySelector('.crew5-go'));
 }
 
 function configureMiner(miner, kind, id) {
@@ -2345,13 +2373,13 @@ function paintChapter(moveFocus) {
   const room = document.getElementById('roomScene');
   const setup = document.getElementById('crewSetup');
   const memorial = !document.getElementById('overlay').hidden;
-  chapterPanel.classList.toggle('ui5-crew-setup', phase === 'setup' && !title);
   routeMap.hidden = phase !== 'map';
   if (routeMap.hidden && routeMap.ui5Key) {
     routeMap.ui5Key = null;
     MinerUIv5.disableStage(routeMap);
   }
   setup.hidden = phase !== 'setup' || title;
+  if (setup.hidden) MinerUIv5.disableStage(setup);
   for (const [panel, visible] of [[clearRewardPanel, Boolean(reward) && !memorial], [clearReportPanel, Boolean(report) && !memorial]]) {
     if (!visible && !panel.hidden) {
       MinerUIv5.disableStage(panel);
@@ -2371,7 +2399,7 @@ function paintChapter(moveFocus) {
   chapterStatus.textContent = `${STAGES[chapter.stage].name} · 金库 ${getTeamGold()} 金 · 种子 ${World.seedLabel(chapter.runSeed)}`;
   if (!setup.hidden) {
     renderCrewSetup();
-    if (moveFocus) chapterTitle.focus();
+    if (moveFocus) MinerGameUI.focusStage(setup);
   } else if (!routeMap.hidden) {
     MinerGameUI.renderRoute();
     if (moveFocus) MinerGameUI.focusStage(routeMap);
