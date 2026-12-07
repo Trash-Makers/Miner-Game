@@ -1676,6 +1676,7 @@ function entryCharges(node) {
 }
 
 function nodeName(node, bossTitle = true) {
+  if (node.skipped) return '跳过教程';
   const viewer = slots[online?.slot ?? 0]?.player ?? getOccupiedPlayers()[0];
   const training = trainingSpec(viewer, node.training);
   if (node.training != null && training) return training.name;
@@ -1969,6 +1970,13 @@ function renderCrewSetup() {
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
   const stage = MinerUIv5.mountStage(setup, { autoResize: true });
   const seatsShown = team.length > 1;
+  // 走过一次教程才出现「跳过教程」；联机各人管自己的，第一次进来先替他选上默认的「跳过」
+  const canSkipTutorial = tutorialDoneHere();
+  if (online && canSkipTutorial && miner.skipTutorial === undefined && sentTutorialSkip !== chapter.runSeed) {
+    sentTutorialSkip = chapter.runSeed;
+    online.send({ type: 'crew', kind: 'tutorial', id: 'skip' });
+  }
+  const skipTutorialOn = online ? miner.skipTutorial ?? canSkipTutorial : localSkipsTutorial();
   const pickedBy = id => seatsShown ? team.filter(p => (!online || online.isConnected(p.slot)) && p.character === id) : [];
 
   stage.innerHTML = `
@@ -2007,6 +2015,8 @@ function renderCrewSetup() {
         <div class="head"><span>${card.name}</span><span class="s cost">${card.cost} 矿能</span></div>
         <p class="s">${card.text}</p></div>`).join('')}
     </section>
+    ${canSkipTutorial ? `<button type="button" class="crew5-skip" data-crew-control="skip-tutorial" data-crew-skip
+      aria-pressed="${skipTutorialOn}"><span class="box" aria-hidden="true"></span><span class="s">跳过教程，直接领教程奖励</span></button>` : ''}
     <div class="crew5-go"></div>
     <div class="ui5-hintbar s"><span class="ui5-key s">←</span><span class="ui5-key s">→</span> 选角色${
       !online && seatsShown ? '　<span class="ui5-key s">Tab</span> 换坑位' : ''}　<span class="ui5-key s">Enter</span> 出发　${placement}</div>`;
@@ -2015,6 +2025,15 @@ function renderCrewSetup() {
     if (chapter.phase !== 'setup') return;
     const control = event.target.closest('[data-crew-control]');
     if (!control || control.disabled) return;
+    if (control.hasAttribute('data-crew-skip')) {
+      const skip = control.getAttribute('aria-pressed') !== 'true';
+      if (online) online.send({ type: 'crew', kind: 'tutorial', id: skip ? 'skip' : 'play' });
+      else {
+        localTutorialSkip = skip;
+        renderChapter(false);
+      }
+      return;
+    }
     if (control.hasAttribute('data-crew-seat')) {
       if (!online && crewSetupSlot !== Number(control.dataset.crewSeat)) {
         crewSetupSlot = Number(control.dataset.crewSeat);
@@ -2048,7 +2067,7 @@ function renderCrewSetup() {
       setup.querySelector(`[data-crew-control="seat-${next.slot}"]`)?.focus({ preventScroll: true });
       return true;
     }
-    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go')) {
+    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip')) {
       const go = stage.querySelector('.crew5-go .chapter-action');
       if (go && !go.disabled) go.click();
       return true;
@@ -2062,6 +2081,11 @@ function renderCrewSetup() {
 
 function configureMiner(miner, kind, id) {
   if (chapter.phase !== 'setup') return;
+  if (kind === 'tutorial') {
+    miner.skipTutorial = id === 'skip';
+    renderChapter(false);
+    return;
+  }
   // 开局不再选起始被动：人人空手下井，被动装备都在一路上拿
   if (kind !== 'character' || !Object.hasOwn(CHARACTERS, id) || miner.character === id) return;
   chooseCharacter(miner, id);
@@ -2072,8 +2096,61 @@ function configureMiner(miner, kind, id) {
 function startRun() {
   if (chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
+  const team = getOccupiedPlayers();
+  if (!headless) for (const p of team) p.skipTutorial = localSkipsTutorial();
+  // 联机多人照旧先进第一段，服务器再给每人开教程房；跳不跳在各自的教程房里定（startTutorialSeat）
+  if (!(headless && currentPlayerCount > 1) && team.every(p => p.skipTutorial)) {
+    skipTutorial();
+    return;
+  }
   if (!headless && !online && currentPlayerCount > 1) beginTutorialTurns();
   startTrainingRound(0);
+}
+
+// ---------- 教程只在第一次强制 ----------
+// 这台电脑上走完过一次三段教程以后，井口选人界面多一个「跳过教程」开关（默认勾上）。
+// 跳过就不下教程井，直接拿到三段教程的全部奖励：三段的金币、第三段展台上的道具、第一次三选一选牌；
+// 选完牌和走完教程一样去采矿区。同屏多人一起跳；联机每人自己决定，在自己的教程房里跳。
+const TUTORIAL_DONE_KEY = 'deepclaw.tutorial.done.v1';
+let localTutorialSkip = null; // 同屏的开关；null = 走过教程就默认跳过
+let sentTutorialSkip = null;  // 联机：这一局已经把「默认跳过」告诉过服务器
+
+function tutorialDoneHere() {
+  if (headless) return false;
+  // 旧存档只有「听过第三段开场白」的记号，也算走过
+  try { return localStorage.getItem(TUTORIAL_DONE_KEY) === '1' || localStorage.getItem('deepclaw.guide.v1') === '1'; } catch { return false; }
+}
+
+function markTutorialDoneHere() {
+  try { localStorage.setItem(TUTORIAL_DONE_KEY, '1'); } catch { /* 隐私模式下照样能玩 */ }
+}
+
+function localSkipsTutorial() {
+  return localTutorialSkip ?? tutorialDoneHere();
+}
+
+function skipTutorial() {
+  const players = getOccupiedPlayers();
+  const last = TUTORIALS.ledger.length - 1;
+  chapter.current = { id: `training-${last}`, type: 'growth', growthMode: 'hunt', training: last, skipped: true };
+  for (let round = 0; round <= last; round++) {
+    chapter.history.push({ id: `training-${round}`, type: 'growth', stage: chapter.stage, growthMode: 'hunt' });
+  }
+  const gifts = players.map(p => {
+    const lessons = TUTORIALS[p.character] ?? TUTORIALS.ledger;
+    const gold = lessons.reduce((sum, lesson) => sum + (lesson.reward.gold ?? 0), 0);
+    p.gold += gold;
+    const item = lessons.find(lesson => lesson.pedestal)?.pedestal;
+    const change = item ? giveItem(p, item) : '';
+    p.oil = p.maxOil;
+    return `${players.length > 1 ? p.id + ' ' : ''}+${gold} 金${item ? `，拿到${gearName(item)}${change}` : ''}`;
+  });
+  chapter.combatReport = null;
+  chapter.rewardReceipt = null;
+  chapter.notice = `跳过教程：${gifts.join('；')}。`;
+  makeClearRewards('growth', players);
+  chapter.phase = 'report';
+  renderChapter();
 }
 
 function startTrainingRound(round) {
@@ -2179,7 +2256,8 @@ function importTutorialPlayer(slot, json) {
 function startTutorialSeat() {
   if (!tutorialSandbox || chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
-  startTrainingRound(0);
+  if (getOccupiedPlayers().every(p => p.skipTutorial)) skipTutorial();
+  else startTrainingRound(0);
 }
 
 function tutorialProgress() {
@@ -2332,6 +2410,7 @@ function updateLift() {
 
 function paintChapter(moveFocus) {
   const phase = chapter.phase;
+  if (chapter.history.some(entry => entry.id === `training-${TUTORIALS.ledger.length - 1}`)) markTutorialDoneHere();
   const fighting = phase === 'combat';
   if (!fighting && gamePaused) togglePause(false);
   const sheet = document.getElementById('shaftSheet');
