@@ -383,9 +383,10 @@
       recipientSlot: p.slot, items, notice: chapter.notice, gearShop: true, gold,
       debt: p.rack.debt, repay: Math.min(p.gold, p.rack.debt),
       remove: offer.removeUsed ? null : { options, price: offer.remove, disabled: gold < offer.remove }, removeUsed: offer.removeUsed,
+      respec: offer.respec != null ? { price: offer.respec, used: offer.respecUsed, points: talentSpent(p), disabled: gold < offer.respec } : null,
       leaveDisabled: !isLeader(),
     }, {
-      onBuyItem: buy, onRemoveConfirm: buy, onRepay: () => buy('repay-debt'), onLeave: () => action('leave-shop', roomAction),
+      onBuyItem: buy, onRemoveConfirm: buy, onRepay: () => buy('repay-debt'), onRespec: () => buy('respec-talent'), onLeave: () => action('leave-shop', roomAction),
       onDeck: () => window.openDeckBag?.(p.slot),
       onRecipientChange(slot) { chapter.shopRecipient = slot; renderChapter(false); },
     });

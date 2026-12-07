@@ -76,11 +76,19 @@ function prepareBuildRoom(p) {
   refreshGear(p);
 }
 
+// 返回这次升了级的共鸣（[{ kw, lv }]），给收货提示写「血契共鸣Ⅱ亮」
 function refreshGear(p) {
   const previous = p.resonance;
   refreshStats(p);
   refreshSummons(p);
-  if (Object.entries(p.resonance).some(([keyword, level]) => level > (previous?.[keyword] ?? 0))) playSound('setComplete', p);
+  const up = Object.entries(p.resonance ?? {}).filter(([keyword, level]) => level > (previous?.[keyword] ?? 0)).map(([kw, lv]) => ({ kw, lv }));
+  if (up.length) playSound('setComplete', p);
+  return up;
+}
+
+function resonanceUpText(up) {
+  const names = up.map(({ kw, lv }) => V5.KEYWORDS[kw] ? `${V5.KEYWORDS[kw].name}共鸣${'ⅠⅡⅢ'[lv - 1] ?? lv}亮了` : '').filter(Boolean);
+  return names.length ? ` · ${names.join('、')}` : '';
 }
 
 function giveItem(p, id) {
@@ -91,13 +99,13 @@ function giveItem(p, id) {
     if (!p.equipment.includes(id) || result.golden) p.equipment.push(id);
     if (result.replaced) p.equipment = p.equipment.filter(gear => gear !== result.replaced);
     if (result.sold) addBuildGold(p, result.sold);
-    refreshGear(p);
+    const up = resonanceUpText(refreshGear(p));
     playSound('equipPick', p, result.golden || gear.tier === 4 ? 'mythic' : gear.tier >= 2 ? 'rare' : 'common');
-    if (gear.kind === 'A') return ' · 已加入牌组';
+    if (gear.kind === 'A') return ' · 已加入牌组' + up;
     const slot = V5.SLOT_NAME[result.slot] ?? '';
-    if (result.duplicate) return ` · 已是金色，卖得 ${result.sold} 金`;
-    if (result.golden) return ` · ${slot}升为金色`;
-    return result.replaced ? ` · 换下${gearName(result.replaced)}（+${result.sold} 金）` : ` · 穿上${slot}`;
+    if (result.duplicate) return ` · 已是金色，卖得 ${result.sold} 金` + up;
+    if (result.golden) return ` · ${slot}升为金色` + up;
+    return (result.replaced ? ` · 换下${gearName(result.replaced)}（+${result.sold} 金）` : ` · 穿上${slot}`) + up;
   }
   const item = ITEMS[id];
   const before = p.families;
@@ -1108,9 +1116,11 @@ function updateThrownMines(step) {
   }
 }
 
-function gearReward(p, kind, n, rng = worldOrRandom()) {
-  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks });
+function gearReward(p, kind, n, rng = worldOrRandom(), spread = false) {
+  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread });
 }
+// 开局前两次清场三选一：红、蓝、绿各一件（V5.rollGear 的 spread）
+const SPREAD_OFFERS = 2;
 
 // 天赋点：成长房、精英房 +1，Boss +2，营火「悟」+1
 const TALENT_AWARD = { growth: 1, elite: 1, boss: 2 };
@@ -1126,8 +1136,8 @@ function spendTalent(p, color) {
   if (isTraining() || !p?.rack?.v5) return false;
   const res = V5.spendTalent(p.rack, color);
   if (!res.ok) return false;
-  refreshGear(p);
-  playSound(res.pending || res.mastery ? 'setComplete' : 'equipPick', p, 'rare');
+  // 加点刚好点亮共鸣时 refreshGear 已经响过「凑齐」声，不再叠一声
+  if (!refreshGear(p).length) playSound(res.pending || res.mastery ? 'setComplete' : 'equipPick', p, 'rare');
   if (res.mastery) showBuildEffect(p, `${V5.COLORS[color].name}精通`, V5.COLORS[color].color);
   stateRevision++;
   return true;
@@ -1136,8 +1146,7 @@ function spendTalent(p, color) {
 function pickKeystone(p, key) {
   if (isTraining() || !p?.rack?.v5) return false;
   if (!V5.pickKeystone(p.rack, key).ok) return false;
-  refreshGear(p);
-  playSound('setComplete', p);
+  if (!refreshGear(p).length) playSound('setComplete', p);
   showBuildEffect(p, V5.KS[key].name, V5.COLORS[V5.KS[key].color].color);
   stateRevision++;
   return true;
@@ -1171,7 +1180,9 @@ function makeClearRewards(type, players) {
       if (items.length) chapter.personalRewards[p.slot] = { cards: [], items: items.slice(0, 2), nextItems: items.slice(2), canSkip: false };
       else if (!rounds) chapter.notice += ` ${p.id} 的赌徒契约落空。`;
     } else if (type === 'growth' || type === 'elite') {
-      const items = gearReward(p, type === 'elite' ? 'elite' : 'normal', 3);
+      const offers = p.rack.gearOffers ?? 0;
+      const items = gearReward(p, type === 'elite' ? 'elite' : 'normal', 3, undefined, offers < SPREAD_OFFERS);
+      p.rack.gearOffers = offers + 1;
       if (items.length) chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true };
     }
   }
@@ -1231,6 +1242,8 @@ function openShop() {
       luck: p.mods.luck, removed: p.removedCards, mods: p.mods, unlocked: p.unlocks,
     }),
     remove: removeCardPrice(p.removedCards, V4.equipped(p.rack)),
+    respec: V5.respecPrice(chapter.stage),
+    respecUsed: false,
     recipientSlot: p.slot,
     removeUsed: false,
   }));
@@ -1239,7 +1252,7 @@ function openShop() {
 
 function isPersonalShopAction(id) {
   return chapter.phase === 'room' && chapter.current?.type === 'shop' &&
-    (id === 'repay-debt' || /^(buy-gear|remove)-\d+$/.test(id));
+    (id === 'repay-debt' || id === 'respec-talent' || /^(buy-gear|remove)-\d+$/.test(id));
 }
 
 function deckCardName(card) {
@@ -1248,6 +1261,11 @@ function deckCardName(card) {
 
 function canRemoveCard(p, card) {
   return CARDS[card.id].type === 'curse' || p.deck.some(other => other !== card && CARDS[other.id].type !== 'curse');
+}
+
+function talentSpent(p) {
+  const t = p.rack?.talent;
+  return t ? t.red + t.blue + t.green : 0;
 }
 
 function shopCredit(p) {
@@ -1265,6 +1283,14 @@ function shopAction(p, id) {
     p.rack.debt -= payment;
     playSound('gearDebt', p, p.rack.debt);
     chapter.notice = `${p.id} 偿还 ${payment} 金 · 余债 ${p.rack.debt}。`;
+  } else if (id === 'respec-talent') {
+    // 重洗天赋：每间商店每人一次，加过的点全退回待分、关键天赋重选
+    if (shop.respecUsed || !talentSpent(p) || !spendTeamOre(shop.respec)) return;
+    const { refunded } = V5.respecTalent(p.rack);
+    shop.respecUsed = true;
+    refreshGear(p);
+    playSound('equipPick', p, 'rare');
+    chapter.notice = `${p.id} 重洗天赋，退回 ${refunded} 点，花费 ${shop.respec} 金。去「装备 · 天赋」重新分配。`;
   } else if (id.startsWith('remove-')) {
     const card = p.deck[index];
     if (shop.removeUsed || !card || !canRemoveCard(p, card) || !spendTeamOre(shop.remove)) return;

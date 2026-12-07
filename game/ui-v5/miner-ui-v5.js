@@ -1266,6 +1266,7 @@
       <div class="ui5-shop-remove"><div class="s">送去碎牌机</div><div class="slot"></div><div class="s dim hint"></div></div>
       <div class="ui5-paper ui5-shop-notice s"></div>
       ${data.debt ? '<button type="button" class="ui5-btn ui5-shop-repay"></button>' : ''}
+      ${data.respec ? '<button type="button" class="ui5-btn abs ui5-shop-respec"></button>' : ''}
       ${handlers.onDeck ? '<button type="button" class="ui5-btn abs ui5-shop-deck" aria-haspopup="dialog">牌组 <span class="ui5-key s kbd-only">C</span></button>' : ''}
       <button type="button" class="ui5-btn abs ui5-shop-leave">离开柜台</button>
       <div class="ui5-hintbar s">${keys('[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
@@ -1360,6 +1361,19 @@
       repay.textContent = data.repay ? `还 ${data.repay} 金 · 债 ${data.debt}` : `欠债 ${data.debt}`;
       repay.onclick = handlers.onRepay;
     }
+    // 重洗天赋：每间商店每人一次，花钱把加过的天赋点全退回来重新分
+    const respec = stage.querySelector('.ui5-shop-respec');
+    if (respec) {
+      const r = data.respec;
+      respec.disabled = r.used || !r.points || r.disabled;
+      respec.textContent = r.used ? '天赋 · 本房已洗' : !r.points ? '重洗天赋 · 还没加点' : `重洗天赋 · ${r.price} 金`;
+      respec.onclick = () => ask({ kind: 'respec', id: 'respec-talent', name: '重洗天赋' }, respec, {
+        title: '把天赋点全部退回来重新分？',
+        lines: [`花费 <b>${r.price}</b> 金`, `退回 <b>${r.points}</b> 点，关键天赋也要重新选`, '每间商店只能洗一次'],
+        confirmLabel: '确认重洗',
+      }, () => handlers.onRespec && handlers.onRespec());
+      if (pending?.kind === 'respec' && !respec.disabled) reopen.respec = () => respec.onclick();
+    }
     const deckButton = stage.querySelector('.ui5-shop-deck');
     if (deckButton) deckButton.onclick = handlers.onDeck;
     const leave = stage.querySelector('.ui5-shop-leave');
@@ -1371,6 +1385,7 @@
       const button = [...stage.querySelectorAll('[data-action]')].find(b => b.dataset.action === pending.id);
       if (button && !button.disabled && button.querySelector('.name')?.textContent.startsWith(pending.name)) reopen[pending.id]?.();
     } else if (pending?.kind === 'remove') reopen.remove?.();
+    else if (pending?.kind === 'respec') reopen.respec?.();
   }
 
   // 营火：石圈、交叉的木柴、三层火舌和火星，逐帧硬切（每帧 140ms，减少动态时只画一帧）

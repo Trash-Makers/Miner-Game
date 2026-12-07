@@ -428,6 +428,17 @@
     sync(rack);
     return { ok: true };
   }
+  // 商店「重洗天赋」：加过的点全部退回待分，关键天赋清空（待选的也清掉），精通跟着点数掉
+  function respecTalent(rack) {
+    const t = rack.talent;
+    const spent = TALENT_COLORS.reduce((a, c) => a + t[c], 0);
+    if (!spent) return { ok: false, refunded: 0 };
+    for (const c of TALENT_COLORS) t[c] = 0;
+    t.unspent += spent; t.keys = {}; t.pending = [];
+    sync(rack);
+    return { ok: true, refunded: spent };
+  }
+  const respecPrice = stage => 40 + 20 * Math.max(0, Math.min(2, stage | 0));
   // ---------------------------------------------------------------- 灯油见底（坚守精通 / 保险箱）
   function bailout(rack, ctx = {}) {
     const m = V4.modsOf(rack);
@@ -504,7 +515,8 @@
       return true;
     });
   }
-  function rollGear(rack, rng, { kind = 'normal', stage = 0, n = 3, banished = [], luck = 0, neutralShare = 0.2, exclude = [], unlocked = [] } = {}) {
+  // spread：开局前两次三选一，三件各是一种颜色（红、蓝、绿各一），不出无色，先让玩家看到三条路
+  function rollGear(rack, rng, { kind = 'normal', stage = 0, n = 3, banished = [], luck = 0, neutralShare = 0.2, exclude = [], unlocked = [], spread = false } = {}) {
     const odds = (V4.TIER_ODDS[kind] ?? V4.TIER_ODDS.normal)[Math.max(0, Math.min(2, stage))].slice();
     const shift = Math.max(0, Math.min(1, 0.25 * luck));
     for (let t = 3; t > 0; t--) { const mv = odds[t - 1] * shift; odds[t - 1] -= mv; odds[t] += mv; }
@@ -512,13 +524,19 @@
     const worn = new Set(equipBases(rack));
     const pool = rewardPool(rack, banished, unlocked);
     const seen = new Set(exclude);
+    const usedColors = new Set();
+    const colorOf = g => KEYWORDS[kwOfGear(g)]?.color ?? 'none';
     const out = [];
     const pick = (rngTable) => { const total = rngTable.reduce((a, r) => a + r[0], 0); let t = rng() * total; for (const r of rngTable) { t -= r[0]; if (t < 0) return r[1]; } return rngTable[rngTable.length - 1][1]; };
     for (let i = 0; i < n; i++) {
       let tier = 1 + pick(odds.map((w, j) => [w, j]));
-      const neutral = rng() < neutralShare;
+      const neutral = spread ? false : rng() < neutralShare;
       const available = pool.filter(g => !seen.has(g.id));
-      const preferred = available.filter(g => (g.faction === 'neutral') === neutral);
+      let preferred = available.filter(g => (g.faction === 'neutral') === neutral);
+      if (spread) {
+        const fresh = preferred.filter(g => colorOf(g) !== 'none' && !usedColors.has(colorOf(g)));
+        if (fresh.length) preferred = fresh;
+      }
       let cands = [];
       for (; tier >= 1 && !cands.length; tier--) cands = preferred.filter(g => g.tier === tier);
       if (!cands.length) cands = preferred.length ? preferred : available;
@@ -529,7 +547,7 @@
         const pts = color && color !== 'none' ? rack.talent[color] : 0;
         return [(1 + 0.5 * Math.min(4, kwc[kw] ?? 0)) * (1 + 0.1 * pts) * (worn.has(c.id) ? 0.6 : 1), c];
       }));
-      out.push(g.id); seen.add(g.id);
+      out.push(g.id); seen.add(g.id); usedColors.add(colorOf(g));
     }
     return out;
   }
@@ -584,7 +602,7 @@
     variantId, variantDef, baseOf, kwOf, kwOfGear, colorOf, slotOf, scaleMods,
     previewEquip, equip, gainGear, unequip, gearSellValue, awardTalent, spendTalent, pickKeystone, keystoneOptions,
     bailout, addRally, rallyOnHit, addBoil, takeBoil, boilNeed, hasKeyword, tick, prepare, oreScale, fxScale,
-    rewardPool, rollGear, rollShop, describeVariant, talentSummary, EXT, UNLOCKS, unlockList,
+    rewardPool, rollGear, rollShop, describeVariant, talentSummary, EXT, UNLOCKS, unlockList, respecTalent, respecPrice,
   };
   install();
   if (typeof module === 'object' && module.exports) module.exports = MinerBuildV5;

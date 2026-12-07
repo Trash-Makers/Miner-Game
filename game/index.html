@@ -3794,8 +3794,12 @@ function openSheet(id) {
   sheet.classList.toggle('ui5-on', id === 'settings');
   sheetTitle.textContent = panels[id][0];
   sheet.showModal();
+  // 局内打开卡牌袋、装备面板时翻一下册子：开是「确认」声，关是「返回」声（主菜单那几条岔路有自己的声音）
+  const inRun = id === 'deck' || id === 'gear';
+  if (inRun) globalThis.minerAudio?.playUI?.('cardPick');
   sheet.onclose = () => {
     if (sheet.open) return;
+    if (inRun) globalThis.minerAudio?.playUI?.('uiCancel');
     releaseDeckBagPause();
     const room = document.getElementById('onlineRoom');
     room.before(lobby);

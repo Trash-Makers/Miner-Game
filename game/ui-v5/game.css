@@ -601,6 +601,9 @@ body.ui5-game {
 }
 .ui5-game .gear-shelf .ui5-shop-item .desc { padding-right: 35px; }
 .ui5-game .ui5-shop-repay { position: absolute; top: 208px; left: calc(20px + var(--portrait-inset)); height: 17px; }
+/* 重洗天赋：底排「牌组」左边（右边那块是收货提示纸条） */
+.ui5-game .ui5-shop-respec { position: absolute; right: 188px; bottom: 10px; }
+@media (max-width: 880px) { .ui5-game .ui5-shop-respec { right: max(184px, var(--portrait-inset) + 169px); } }
 .ui5-game .ui5-shop-notice { top: 179px; }
 .ui5-game .gear-shelf ~ .ui5-shop-notice { max-width: 143px; }
 body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit)); }
