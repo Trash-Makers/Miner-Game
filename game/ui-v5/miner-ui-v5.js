@@ -574,6 +574,13 @@
    *   confirmLabel / cancelLabel（默认「确认」「取消」）、onConfirm()、onCancel()、returnFocus（关掉后回到哪个元素）
    * @returns {Function} close()，关掉但不触发任何回调
    */
+  // 确认框里的换装对比：换下谁、共鸣怎么变（装备才有）
+  function gearLines(entry) {
+    const out = [];
+    if (entry.swapHtml) out.push(`<span class="gd">${entry.swapHtml}</span>`);
+    if (entry.resHtml) out.push(`<span class="gd">${entry.resHtml}</span>`);
+    return out;
+  }
   function openConfirm(stage, opts) {
     stage.ui5CloseConfirm?.();
     const veil = el('div', 'ui5-confirm');
@@ -693,10 +700,15 @@
         button.style.left = `${(426 - 132 * choices.length - gap * (choices.length - 1)) / 2 + (132 + gap) * index}px`;
         if (choice.color) button.style.setProperty('--gear-tint', choice.color);
         button.style.top = '36px';
-        button.innerHTML = `<div class="glow"></div><img class="item" src="${choice.artUrl}" alt="">
-          <div class="ui5-stone base"></div><div class="ui5-paper info"><h4>${choice.name}</h4>
+        // 新图标：18 格像素图放大 2 倍摆在展台上；石台左下角挂着会被换下的那件（或空部位的影子）
+        const art = choice.iconHtml ? choice.iconHtml.replace('class="gi"', 'class="gi item"') : `<img class="item" src="${choice.artUrl}" alt="">`;
+        const old = choice.swap?.icon ? `<div class="swap-old is-${choice.swap.kind}" title="${choice.swap.html.replace(/<[^>]+>/g, '')}">${choice.swap.icon}</div>` : '';
+        button.innerHTML = `<div class="glow"></div>${art}<div class="ui5-stone base"></div>${old}
+          <div class="ui5-paper info"><h4>${choice.name}</h4>
           <div class="chips s">${choice.tags.map(tag => `<span class="ui5-chip">${tag}</span>`).join('')}
-          <span class="ui5-chip">${choice.rarityLabel}</span></div><div>${highlight(choice.text)}</div></div>`;
+          <span class="ui5-chip">${choice.rarityLabel}</span></div>
+          ${choice.swapHtml ? `<div class="gd s">${choice.swapHtml}${choice.resHtml || ''}</div>` : ''}
+          <div class="txt">${highlight(choice.text)}</div></div>`;
       } else {
         const left = (426 - (104 + 124 * (choices.length - 1))) / 2 + 124 * index;
         for (const offset of [20, 83]) {
@@ -742,7 +754,7 @@
       openConfirm(stage, {
         title: items ? (data.canSkip === false ? '收下这件遗物？' : '收下这件装备？') : '把这张牌放进牌组？',
         name: choice.name,
-        lines: [tags.filter(Boolean).join(' · '), data.confirmNote || ''].filter(Boolean),
+        lines: [tags.filter(Boolean).join(' · '), ...gearLines(choice), data.confirmNote || ''].filter(Boolean),
         confirmLabel: items ? '确认收下' : '确认放入',
         returnFocus: button,
         onConfirm: () => take(index),
@@ -1276,6 +1288,7 @@
       const lines = [`价格 <b>${entry.cost}</b> 金${entry.sale ? '（半价）' : ''}`];
       if (entry.afterText) lines.push(entry.afterText);
       if (entry.tags?.length) lines.push(entry.tags.join(' · '));
+      lines.push(...gearLines(entry));
       ask({ kind: 'buy', id: entry.id, name: entry.name }, opener, { title: '买下这件？', lines, confirmLabel: '确认买下' }, buy);
     }
     const cardsRow = stage.querySelector('.ui5-shop-row.cards');
@@ -1302,10 +1315,14 @@
       if (it.color) p.style.setProperty('--gear-tint', it.color);
       p.title = it.text;
       p.setAttribute('aria-label', `${it.name}，${it.cost} 金${it.needsCredit ? '，可赊' : ''}，${it.text}`);
-      p.innerHTML = `<div class="ped"><img class="icon" src="${it.artUrl}" alt=""><div class="ui5-stone base"></div></div>
+      const icon = it.iconHtml ? it.iconHtml.replace('class="gi"', 'class="gi icon"') : `<img class="icon" src="${it.artUrl}" alt="">`;
+      // 第二行：部位 · 换下谁 · 关键词计数（升级标箭头）；第三、四行是效果
+      const meta = it.shortText || it.tags?.join(' · ') || '';
+      p.innerHTML = `<div class="ped">${icon}<div class="ui5-stone base"></div></div>
         <div class="info"><div class="name">${it.name}${it.sale ? ' · 半价' : ''}</div>
           <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
-          <div class="desc s">${it.tags?.join(' · ') ?? ''}${it.tags?.length ? '<br>' : ''}${highlight(it.text)}</div></div>
+          ${meta ? `<div class="meta s">${it.kwIconHtml || ''}<span>${meta}</span></div>` : ''}
+          <div class="desc s">${highlight(it.text)}</div></div>
         ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
       if (!it.sold && it.afford !== false) p.onclick = reopen[it.id] = () => askBuy(it, p, () => handlers.onBuyItem && handlers.onBuyItem(it.id));
       itemsRow.appendChild(p);
@@ -1497,7 +1514,7 @@
       button.type = 'button';
       button.dataset.action = deal.id;
       button.disabled = deal.disabled;
-      button.innerHTML = `<img class="icon" src="${deal.artUrl}" alt="">
+      button.innerHTML = `${deal.iconHtml ? deal.iconHtml.replace('class="gi"', 'class="gi icon"') : `<img class="icon" src="${deal.artUrl}" alt="">`}
         <div class="info"><div class="name">${deal.name}</div><div class="desc">${highlight(deal.text)}</div></div>
         <div class="ui5-tag price red">${deal.costText}</div>`;
       button.onclick = () => handlers.onPick(deal.id);

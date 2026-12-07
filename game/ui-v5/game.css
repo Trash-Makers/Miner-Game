@@ -611,7 +611,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   min-height: 30px;
   touch-action: manipulation;
 }
-.ui5-game .gear-passive b { font-size: 12px; }
+.ui5-game .gear-passive > b { font-size: 12px; }
 .ui5-game .gear-tier { position: absolute; top: 1px; left: 2px; color: var(--faction-color); font-size: 12px; line-height: 1; }
 .ui5-game .miner-hand-card:has(.gear-tier) b { padding-inline-start: 12px; }
 .ui5-game .is-rolling .miner-hand-card:not(:disabled) { outline: 1px dashed #ffca6d; outline-offset: -2px; }
@@ -633,7 +633,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 @media (max-width: 445px) {
   body.ui5-game.has-equipment-rack { --hud-bottom: 178px; }
   .ui5-game.has-equipment-rack #buildDock { overflow-x: hidden; overflow-y: auto; }
-  .ui5-game .deck-rack .gear-passive b { font-size: 12px; overflow-wrap: anywhere; }
+  .ui5-game .deck-rack .gear-passive > b { font-size: 12px; overflow-wrap: anywhere; }
 }
 
 /* ---- UI 字号/布局修正（claude 2026-11-24）：像素字只在 12px 整数倍清晰 ---- */
@@ -697,7 +697,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
    全游戏两档字：小字 --hud-fs-s、正文 --hud-fs，都按屏幕真实像素取整（见 miner-game-ui.js fitViewport）。
    手机上两档都是约 12 个 CSS 像素；大按键用 --hud-fs-x（小字的两倍）。 */
 .ui5-game :is(#pauseBtn, #growthExit, #teamSuppliesToggle, .tutorial-lane, .deck-console, .deck-readout,
-  .gear-passive b, .gear-tier, .slot-cost, .miner-hand-card small) { font-size: var(--hud-fs-s, 12px); }
+  .gear-passive > b, .gear-tier, .slot-cost, .miner-hand-card small) { font-size: var(--hud-fs-s, 12px); }
 .ui5-game #teamSuppliesToggle { line-height: 1.2; }
 .ui5-game .miner-hand-card b { font-size: var(--hud-fs, 12px); }
 .ui5-game .touch-btn { font-size: var(--hud-fs-t, var(--hud-fs-x, 24px)); }
@@ -783,7 +783,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   }
   .ui5-game.touch-play:has(#growthExit:not([hidden])) .deck-rack { top: calc(var(--pad) + 68px); max-height: calc(100svh - 68px - 3 * var(--pad) - var(--act-h, 124px)); }
   .ui5-game.touch-play .deck-rack .gear-passive { min-height: 24px; padding: 0 4px 0 14px; }
-  .ui5-game.touch-play .deck-rack .gear-passive b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ui5-game.touch-play .deck-rack .gear-passive > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ui5-game.touch-play:has(.touch-rescue:not([hidden])) { --act-h: 170px; }
 
   /* 按键：◀ ▶ 在左板底，救援/甩出/出钩竖排在右板底，宽度跟木板一样 */
@@ -836,7 +836,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
   .ui5-game.touch-play .deck-hand:not(.deck-rack) .miner-hand-card { min-height: 56px; }
   .ui5-game.touch-play .deck-rack { grid-template-columns: repeat(min(var(--hand-size), 3), minmax(0, 1fr)) !important; gap: 3px; }
   .ui5-game.touch-play .deck-rack .gear-passive { min-height: 26px; padding: 0 4px 0 14px; }
-  .ui5-game.touch-play .deck-rack .gear-passive b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ui5-game.touch-play .deck-rack .gear-passive > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ui5-game.touch-play .miner-hand-card small:first-child { display: none; }
   .ui5-game.touch-play .ui5-card-info { bottom: calc(100% + 4px); }
   .touch-pad > div { bottom: calc(var(--pad, 8px) + env(safe-area-inset-bottom)); }
@@ -1073,39 +1073,121 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game #gearBag .ui5-btn { height: auto; min-height: 28px; padding: 0 8px; font: 12px/1.2 var(--pixel-font); }
 .ui5-game #gearBag .ui5-btn[aria-pressed="true"] { border-image-source: url("kit/tag-on-9.png"); border-image-slice: 6 5 4 5 fill; color: #3a2418; }
 .ui5-game #gearBag .ui5-btn:disabled { filter: grayscale(.6) brightness(.7); cursor: default; }
-.ui5-game #gearBag .gear-h { margin: 4px 0 0; color: #ffd98a; font-weight: normal; }
-.ui5-game #gearBag .gear-todo { color: #ffd36a; font-weight: normal; }
-.ui5-game .gear-talents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.ui5-game .gear-talent-col { --talent-color: #ffd98a; display: grid; align-content: start; gap: 4px; padding: 6px; background: #221b31; border: 2px solid #49415b; border-top: 4px solid var(--talent-color); }
-.ui5-game .gear-talent-col > header { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--talent-color); }
-.ui5-game .gear-talent-col > header b { font-weight: normal; }
-.ui5-game .gear-pts { color: #fff3d0; }
-.ui5-game #gearBag .gear-spend { margin-left: auto; min-width: 40px; }
-.ui5-game .gear-per { color: #b9a98f; line-height: 1.5; }
-.ui5-game .gear-keys { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; line-height: 1.5; }
-.ui5-game .gear-key { display: grid; gap: 1px; padding: 3px 5px; color: #9d90a8; background: #1a1526; border-left: 2px solid #49415b; }
-.ui5-game .gear-key b { font-weight: normal; color: #c4b49a; }
-.ui5-game .gear-key.is-picked { color: #ead2bb; border-left-color: var(--talent-color); }
-.ui5-game .gear-key.is-picked b { color: var(--talent-color); }
-.ui5-game .gear-key.is-pending { gap: 4px; color: #ead2bb; border-left-color: #ffd36a; background: #2b2136; }
-.ui5-game .gear-key.is-pending > b { color: #ffd36a; }
-.ui5-game #gearBag .gear-key-pick { --kw-color: #ffd98a; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; gap: 1px; padding: 4px 6px; text-align: left; white-space: normal; line-height: 1.5; }
-.ui5-game #gearBag .gear-key-pick b { font-weight: normal; color: var(--kw-color); }
-.ui5-game #gearBag .gear-key-pick small { font-size: 12px; color: #c4b49a; }
-.ui5-game #gearBag .gear-key-pick span { color: #ead2bb; }
-.ui5-game .gear-slot.is-empty { opacity: .6; border-left-color: #49415b; }
-.ui5-game .gear-slot.is-golden { border-color: #d8b04a; box-shadow: inset 0 0 0 1px #6e5520; }
-.ui5-game .gear-slot .deck-bag-cost { background: #3a2c48; box-shadow: inset 0 0 0 2px var(--type-color); }
-.ui5-game #gearBag .gear-kws { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.5; }
-.ui5-game .gear-kw { --kw-color: #ffd36a; display: grid; gap: 2px; padding: 5px 7px; background: #221b31; border: 2px solid #49415b; border-left: 4px solid var(--kw-color); }
-.ui5-game .gear-kw b { font-weight: normal; color: var(--kw-color); }
-.ui5-game .gear-kw small { font-size: 12px; color: #b9a98f; }
-.ui5-game .gear-kw > span { color: #ead2bb; }
-.ui5-game .gear-kw-lines { display: grid; gap: 1px; }
-.ui5-game .gear-kw-lines span { color: #7f7390; }
-.ui5-game .gear-kw-lines span.is-on { color: #ead2bb; }
-.ui5-game .gear-kw.is-duo { border-left-color: #ffd36a; background: #2b2136; }
-.ui5-game .gear-blood { padding: 4px 7px; color: #ffb8a6; background: #33191f; border-left: 4px solid #e0583c; }
+/* 装备 · 天赋面板（2026-12-07 重做）：左边纸娃娃 7 格 + 共鸣，中间三条天赋轨，右边说明栏。
+   尺寸都用 --gu：手机 2 像素，电脑跟 --u 走（desktop-frame.css），图标按 --gu 整数倍放大 */
+.ui5-game #gearBag { --gu: 2px; line-height: 1.5; }
+.ui5-game #gearBag .gi { --gk: var(--gu); }
+.ui5-game #shaftSheet #gearBag li { margin: 0; }
+.ui5-game #gearBag .gb-todo { color: #ffd36a; font-weight: normal; }
+.ui5-game #gearBag :is(h3, h4) { margin: 0; font-size: inherit; font-weight: normal; }
+.ui5-game #gearBag small { font-size: inherit; }
+.ui5-game #gearBag .gb-note { color: #b9a98f; }
+.ui5-game .gb-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--gu)); align-items: start; }
+.ui5-game .gb-left { display: grid; gap: calc(3 * var(--gu)); align-content: start; justify-items: stretch; }
+.ui5-game .gb-h { color: #ffd98a; }
+/* 纸娃娃：108 × 80 格，角色站中间（idle 第一帧），部位格按 --x/--y 摆 */
+.ui5-game .gb-doll {
+  position: relative; justify-self: center; box-sizing: content-box;
+  width: calc(108 * var(--gu)); height: calc(80 * var(--gu)); padding: calc(3 * var(--gu));
+  background: #0d0b14 linear-gradient(transparent calc(48 * var(--gu)), #1a1626 0 calc(56 * var(--gu)), transparent 0);
+  box-shadow: inset 0 0 0 var(--gu) #3a3448;
+}
+.ui5-game .gb-hero {
+  position: absolute; left: calc(33 * var(--gu)); top: calc(3 * var(--gu)); width: calc(48 * var(--gu)); height: calc(48 * var(--gu));
+  background: no-repeat 0 0 / calc(192 * var(--gu)) calc(48 * var(--gu)); image-rendering: pixelated;
+}
+.ui5-game .gb-slot {
+  position: absolute; left: calc((var(--x) + 3) * var(--gu)); top: calc((var(--y) + 3) * var(--gu));
+  display: grid; place-items: center; width: calc(24 * var(--gu)); height: calc(24 * var(--gu)); padding: 0;
+  background: #1b1622; border: 0; border-radius: 0; cursor: pointer;
+  box-shadow: inset 0 0 0 var(--gu) var(--kw, #4a4260);
+}
+.ui5-game .gb-slot.is-golden { background: #3a2c1c; box-shadow: inset 0 0 0 var(--gu) #f2c94c, inset 0 0 0 calc(2 * var(--gu)) #6e5520; }
+.ui5-game .gb-slot.is-empty { background: #15121c; box-shadow: inset 0 0 0 var(--gu) #3a3448; }
+.ui5-game .gb-slot:is(:hover, :focus-visible, :focus) { outline: none; background: #3a2c40; box-shadow: inset 0 0 0 var(--gu) #f2a84a; }
+/* 共鸣：关键词图标 + 名字 + 件数 + 6 格（2/4/6 各一段）+ 等级 */
+.ui5-game .gb-kws { display: grid; gap: var(--gu); margin: 0; padding: 0; list-style: none; }
+.ui5-game .gb-kw {
+  display: flex; align-items: center; gap: calc(2 * var(--gu)); width: 100%; height: calc(13 * var(--gu)); padding: 0 calc(2 * var(--gu));
+  font: inherit; line-height: 1; text-align: left; color: #9d90a8; background: #1a1626;
+  border: 0; border-radius: 0; box-shadow: inset 0 0 0 var(--gu) #2a2436; cursor: pointer;
+}
+.ui5-game .gb-kw b { font-weight: normal; color: var(--kw); white-space: nowrap; }
+.ui5-game .gb-kw.is-on { color: #ead2bb; background: #221b31; }
+.ui5-game .gb-kw.is-duo b { color: #ffd36a; }
+.ui5-game .gb-kw:is(:hover, :focus-visible, :focus) { outline: none; box-shadow: inset 0 0 0 var(--gu) #f2a84a; }
+.ui5-game .gb-pips { display: flex; gap: var(--gu); margin-left: auto; }
+.ui5-game .gb-pips i { width: calc(3 * var(--gu)); height: calc(5 * var(--gu)); background: #3a3448; }
+.ui5-game .gb-pips i.on { background: var(--kw); }
+.ui5-game .gb-pips i:nth-child(2n):not(:last-child) { margin-right: calc(2 * var(--gu)); }
+.ui5-game .gb-kw em { width: calc(7 * var(--gu)); font-style: normal; text-align: right; color: var(--kw); }
+/* 天赋轨：标题行、每点加成、10 格进度（3/6/9 菱形、10 星）、四个关键天赋格 */
+.ui5-game .gb-talents { display: grid; gap: calc(3 * var(--gu)); align-content: start; }
+.ui5-game .gb-track {
+  --tc: #ffd98a; display: grid; gap: calc(2 * var(--gu)); padding: calc(3 * var(--gu)) calc(4 * var(--gu)) calc(4 * var(--gu)) calc(5 * var(--gu));
+  background: #0d0b14; box-shadow: inset calc(2 * var(--gu)) 0 0 var(--tc), inset 0 0 0 var(--gu) #3a3448;
+}
+.ui5-game .gb-th { display: flex; align-items: center; gap: calc(2 * var(--gu)); min-height: calc(14 * var(--gu)); }
+.ui5-game .gb-th b { color: var(--tc); font-weight: normal; }
+.ui5-game .gb-pts { color: #fff3d0; }
+.ui5-game .gb-th small { color: #b9a98f; white-space: nowrap; }
+.ui5-game #gearBag .gb-spend { margin-left: auto; min-width: calc(18 * var(--gu)); }
+.ui5-game .gb-per { color: #b9a98f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui5-game .gb-rail {
+  display: flex; height: calc(9 * var(--gu)); margin: 0; padding: 0; list-style: none;
+  background:
+    linear-gradient(var(--tc), var(--tc)) 5% 50% / calc(var(--fill) * 90%) var(--gu) no-repeat,
+    linear-gradient(#3a3448, #3a3448) 50% 50% / 90% var(--gu) no-repeat;
+}
+.ui5-game .gb-rail li { flex: 1; display: grid; place-items: center; }
+.ui5-game .gb-rail li::before { content: ""; width: calc(4 * var(--gu)); height: calc(4 * var(--gu)); background: #2a2436; box-shadow: inset 0 0 0 var(--gu) #5a5068; }
+.ui5-game .gb-rail li.on::before { background: var(--tc); box-shadow: none; }
+.ui5-game .gb-rail li.key::before { width: calc(8 * var(--gu)); height: calc(8 * var(--gu)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #5a5068; box-shadow: none; }
+.ui5-game .gb-rail li.top::before { width: calc(9 * var(--gu)); height: calc(9 * var(--gu)); clip-path: polygon(50% 0, 63% 35%, 100% 38%, 71% 61%, 80% 100%, 50% 78%, 20% 100%, 29% 61%, 0 38%, 37% 35%); background: #5a5068; box-shadow: none; }
+.ui5-game .gb-rail li:is(.key, .top).on::before { background: var(--tc); }
+.ui5-game .gb-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(2 * var(--gu)); }
+.ui5-game .gb-key {
+  min-width: 0; height: calc(12 * var(--gu)); padding: 0 calc(2 * var(--gu)); overflow: hidden; white-space: nowrap;
+  font: inherit; line-height: 1; color: #7f7390; background: #15121c;
+  border: 0; border-radius: 0; box-shadow: inset 0 0 0 var(--gu) #2a2436; cursor: pointer;
+}
+.ui5-game .gb-key.is-picked { color: #ead2bb; background: #221b31; box-shadow: inset calc(2 * var(--gu)) 0 0 var(--kw, var(--tc)), inset 0 0 0 var(--gu) #4a4260; }
+.ui5-game .gb-key.is-pending { color: #3a2418; background: #ffd36a; box-shadow: inset 0 0 0 var(--gu) #fff0b0; }
+.ui5-game .gb-key:is(:hover, :focus-visible, :focus) { outline: none; box-shadow: inset 0 0 0 var(--gu) #f2a84a; }
+/* 说明栏 */
+.ui5-game .gb-pane {
+  display: grid; gap: calc(2 * var(--gu)); align-content: start; min-width: 0; padding: calc(4 * var(--gu)) calc(5 * var(--gu));
+  color: #ead2bb; background: #0d0b14; box-shadow: inset 0 0 0 var(--gu) #3a3448;
+}
+.ui5-game .gb-pane > h4 { color: #ffd98a; }
+.ui5-game .gb-d-head { display: flex; align-items: center; gap: calc(3 * var(--gu)); }
+.ui5-game .gb-d-head > div { display: grid; min-width: 0; }
+.ui5-game .gb-d-head h4 { color: var(--kw, #ffe2a3); }
+.ui5-game .gb-d-head small { color: #b9a98f; }
+.ui5-game .gb-pane .gi.big { --gk: calc(2 * var(--gu)); background-color: #1b1622; box-shadow: 0 0 0 var(--gu) var(--kw, #4a4260); margin: var(--gu); }
+.ui5-game .gb-pane .gi.big.is-golden { background-color: #3a2c1c; box-shadow: 0 0 0 var(--gu) #f2c94c; }
+.ui5-game .gb-pane .gi.mid { --gk: calc(2 * var(--gu)); }
+.ui5-game .gb-gold { color: #f2c94c; }
+.ui5-game .gb-res-lines { display: grid; gap: var(--gu); padding-top: calc(2 * var(--gu)); border-top: var(--gu) solid #2a2436; }
+.ui5-game .gb-res-lines > b { display: flex; align-items: center; gap: calc(2 * var(--gu)); color: var(--kw); font-weight: normal; }
+.ui5-game .gb-res-lines > span { color: #7f7390; }
+.ui5-game .gb-res-lines > span.is-on { color: #ead2bb; }
+.ui5-game .gb-res-lines > small { color: #b9a98f; }
+.ui5-game .gb-opt { display: grid; padding-left: calc(3 * var(--gu)); box-shadow: inset var(--gu) 0 0 var(--kw); }
+.ui5-game .gb-opt > b { display: flex; gap: calc(3 * var(--gu)); color: var(--kw); font-weight: normal; }
+.ui5-game .gb-opt > span, .ui5-game .gb-opt > b > small { color: #b9a98f; }
+.ui5-game .gb-pick { display: grid; gap: calc(2 * var(--gu)); }
+.ui5-game .gb-pick h4 { color: #ffd36a; }
+.ui5-game .gb-pick > small { color: #b9a98f; }
+.ui5-game .gb-pick-btn {
+  display: grid; gap: var(--gu); padding: calc(2 * var(--gu)) calc(3 * var(--gu)) calc(3 * var(--gu)) calc(5 * var(--gu)); text-align: left;
+  font: inherit; line-height: 1.5; color: #ead2bb; background: #221b31; border: 0; border-radius: 0; cursor: pointer;
+  box-shadow: inset calc(2 * var(--gu)) 0 0 var(--kw), inset 0 0 0 var(--gu) #4a4260;
+}
+.ui5-game .gb-pick-btn > b { display: flex; align-items: center; gap: calc(2 * var(--gu)); color: var(--kw); font-weight: normal; }
+.ui5-game .gb-pick-btn > b > small { margin-left: auto; color: #b9a98f; }
+.ui5-game .gb-pick-btn:not(:disabled):is(:hover, :focus-visible, :focus) { outline: none; background: #3a2c40; box-shadow: inset calc(2 * var(--gu)) 0 0 var(--kw), inset 0 0 0 var(--gu) #f2a84a; }
+.ui5-game .gb-pick-btn:disabled { cursor: default; filter: grayscale(.5) brightness(.8); }
 .ui5-game #gearBagBtn.has-todo { color: #ffd36a; }
 .ui5-game .deck-readout .gear-talent {
   display: inline-flex; align-items: center; justify-self: start; min-width: 0; padding: 1px 4px;
@@ -1124,9 +1206,6 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .deck-rack .gear-res { position: absolute; top: 1px; right: 2px; color: #1a1426; background: var(--faction-color); padding: 0 2px; font-size: 12px; line-height: 1; }
 .ui5-game .deck-rack .gear-passive.is-golden { border-color: #d8b04a; box-shadow: inset 0 0 0 1px #6e5520; }
 .ui5-game.touch-play .deck-readout .gear-talent { min-height: 26px; padding: 0 8px; border-width: 2px; }
-@media (max-width: 640px) {
-  .ui5-game .gear-talents { grid-template-columns: minmax(0, 1fr); }
-}
 @media (orientation: landscape) and (max-height: 560px) {
   .ui5-game #shaftSheet:has(#shaftGear:not([hidden])) { padding: 10px 12px; }
   .ui5-game #shaftSheet:has(#shaftGear:not([hidden])) header { margin-bottom: 8px; }
@@ -1321,3 +1400,71 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .codex-run-gear { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; color: #b9a98f; }
 .ui5-game .codex-run-gear img { width: 20px; height: 20px; image-rendering: pixelated; }
 .ui5-game .codex-run-gear i { font-style: normal; margin-left: -4px; }
+
+/* ---- 装备图标图集（miner-pixel-v2/gear-icons.png）：--gk 是放大倍数，舞台里 1px / 2px，舞台外跟 --hud-unit 走 ---- */
+.gi { display: inline-block; flex: none; vertical-align: middle; font-style: normal;
+  width: calc(var(--gw, 18) * var(--gk, 1px)); height: calc(var(--gw, 18) * var(--gk, 1px));
+  background: url("../miner-pixel-v2/gear-icons.png") no-repeat;
+  background-size: calc(var(--gaw, 288) * var(--gk, 1px)) calc(var(--gah, 227) * var(--gk, 1px));
+  background-position: calc(var(--gx, 0) * -1 * var(--gk, 1px)) calc(var(--gy, 0) * -1 * var(--gk, 1px));
+  image-rendering: pixelated; }
+/* 换装对比 / 共鸣变化：纸面上深色字，升级标绿、熄灭标红、金色标金 */
+.ui5-stage .gd { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; color: #3a2a1c; }
+.ui5-stage .gd-swap, .ui5-stage .gd-res, .ui5-stage .gd-kw { display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
+.ui5-stage .gd-res { flex-wrap: wrap; gap: 0 4px; }
+.ui5-stage .gd b { font-weight: normal; color: #6b4128; }
+.ui5-stage .gd b.up { color: #2c7a3c; }
+.ui5-stage .gd b.down { color: #a83a22; }
+.ui5-stage .gd b.gold { color: #7a4a06; }
+.ui5-stage .gd .gd-kw .gi { margin: -2px 0; }
+/* 奖励展台：图标放大 2 倍；石台左下角挂「会被换下的那件」；纸面整体上移，多出两行对比 */
+/* 电脑版：展台整体上移 10、纸面上移 12 加高 12，放下两行对比；手机竖排（.ui5-tall）另有摆法 */
+.ui5-game #clearReward .ui5-ped .gi.item { --gk: 2px; width: 36px; height: 36px; left: 48px; top: 28px; }
+.ui5-game #clearReward .ui5-stage:not(.ui5-tall) .ui5-ped .glow { top: 2px; }
+.ui5-game #clearReward .ui5-stage:not(.ui5-tall) .ui5-ped .gi.item { top: 18px; }
+.ui5-game #clearReward .ui5-stage:not(.ui5-tall) .ui5-ped .base { top: 58px; }
+.ui5-game #clearReward .ui5-stage:not(.ui5-tall) .ui5-ped .swap-old { top: 60px; }
+.ui5-game #clearReward .ui5-stage:not(.ui5-tall) .ui5-ped:has(.gi.item) .info { top: 94px; height: 94px; }
+.ui5-game #clearReward .ui5-stage:not(.ui5-tall) .ui5-ped-row:has(~ #skipReward) .ui5-ped:has(.gi.item) .info { height: 76px; }
+.ui5-game #clearReward .ui5-ped .info .gd { margin: 1px 0 2px; }
+.ui5-game #clearReward .ui5-ped .info .gd-swap .gi { display: none; }
+.ui5-game #clearReward .ui5-ped .swap-old { position: absolute; left: 6px; top: 70px; width: 24px; height: 24px; padding: 2px;
+  background: #1b1622; box-shadow: inset 0 0 0 1px #4a4260, 0 1px 0 #0d0b14; }
+.ui5-game #clearReward .ui5-ped .swap-old::after { position: absolute; left: 25px; top: 6px; color: #c4b49a; font-size: var(--fs-s); line-height: 1; content: "»"; }
+.ui5-game #clearReward .ui5-ped .swap-old.is-swap { box-shadow: inset 0 0 0 1px #a8583a, 0 1px 0 #0d0b14; }
+.ui5-game #clearReward .ui5-ped .swap-old.is-swap .gi { filter: saturate(.55) brightness(.85); }
+.ui5-game #clearReward .ui5-ped .swap-old.is-gold, .ui5-game #clearReward .ui5-ped .swap-old.is-dup { box-shadow: inset 0 0 0 1px #f2c94c, 0 1px 0 #0d0b14; }
+.ui5-game #clearReward .ui5-ped .swap-old.is-empty { background: #15121c; box-shadow: inset 0 0 0 1px #3a3448; }
+.ui5-game #clearReward .ui5-ped .swap-old.is-empty::after, .ui5-game #clearReward .ui5-ped .swap-old.is-dup::after { content: none; }
+/* 商店货架：图标 1 倍；名字一行、对比一行、效果两行 */
+.ui5-game .ui5-shop-item .ped .gi.icon { position: absolute; left: 4px; top: 1px; }
+.ui5-game .ui5-shop-row.items .info .meta { display: flex; align-items: center; gap: 1px; height: calc(var(--fs-s) + 2px); overflow: hidden; white-space: nowrap; color: #e8c890; }
+.ui5-game .ui5-shop-row.items .info .meta .gi { margin: -2px 0; }
+.ui5-game .ui5-shop-row.items .info .meta span { overflow: hidden; text-overflow: ellipsis; }
+/* 底栏装备的悬停说明：名字一行、部位和加成一行、效果 */
+.ui5-card-info.gear-info b, .ui5-card-info.gear-info small, .ui5-card-info.gear-info span { display: block; font: inherit; }
+.ui5-card-info.gear-info b { color: #5a2c14; }
+.ui5-card-info.gear-info small { color: #7a6248; margin-bottom: 2px; }
+.ui5-card-info.gear-info small i { font-style: normal; white-space: nowrap; }
+.ui5-game .ui5-shop-row.items .info > .meta { grid-column: 1 / -1; margin-top: 1px; }
+/* 装备货架：每格 40 高，名字 8 + 对比 9 + 效果三行（行高 7），最长的终阶效果（65 字）也不截；
+   柜台加高 6、抬头收紧 3，碎牌机和提示条不动 */
+.ui5-game .gear-shelf.ui5-shop-counter { height: 153px; padding-top: 2px; padding-bottom: 2px; }
+.ui5-game .gear-shelf .ui5-shop-head { margin-bottom: 1px; }
+.ui5-game .gear-shelf .ui5-shop-row.items { gap: 2px 3px; }
+.ui5-game .gear-shelf .ui5-shop-row.items .ui5-shop-item { height: 40px; align-items: flex-start; padding-top: 1px; }
+.ui5-game .gear-shelf .ui5-shop-row.items .info > .desc { line-height: 7px; }
+.ui5-game .gear-shelf .ui5-shop-item .ped { margin-top: 4px; }
+.ui5-game .gear-shelf ~ .ui5-shop-notice { top: 184px; max-height: 18px; }
+.ui5-game .gear-shelf .ui5-shop-row.items .info .desc { padding-right: 0; }
+.ui5-game .ui5-shop-row.deals .ui5-shop-item .gi.icon { flex: none; }
+/* 确认框：对比行图标 1 倍 */
+.ui5-game .ui5-confirm-lines .gd { justify-content: center; }
+/* 手机竖排奖励：图标放在原来大图的位置，被换下的那件挂在展台右边、纸面左边 */
+.ui5-game #clearReward > .ui5-tall .ui5-ped .gi.item { left: 18px; top: 20px; }
+.ui5-game #clearReward > .ui5-tall .ui5-ped .swap-old { left: 58px; top: 30px; }
+.ui5-game #clearReward > .ui5-tall .ui5-ped .swap-old::after { content: none; }
+/* 战斗装备条：图标格和空部位只在电脑版（desktop-frame.css）显示；手机、触屏照旧只列穿着的装备 */
+.ui5-game .deck-rack .gi, .ui5-game .deck-rack .gear-empty, .ui5-game .deck-rack.is-bare { display: none; }
+/* 说明栏里效果文字的数字和卡牌袋一样标橙 */
+.ui5-game .gb-pane :is(p, .gb-opt > span, .gb-pick-btn > span) b { font-weight: normal; color: #ff9d7a; }

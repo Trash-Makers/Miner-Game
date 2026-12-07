@@ -358,6 +358,7 @@ const assets = new Map([
   ['/ui-v5/miner-ui-v5.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-ui-v5.js', import.meta.url), 'utf8')]],
   ['/ui-v5/game.css', ['text/css; charset=utf-8', readFileSync(new URL('./ui-v5/game.css', import.meta.url), 'utf8')]],
   ['/ui-v5/desktop-frame.css', ['text/css; charset=utf-8', readFileSync(new URL('./ui-v5/desktop-frame.css', import.meta.url), 'utf8')]],
+  ['/ui-v5/gear-icons.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/gear-icons.js', import.meta.url), 'utf8')]],
   ['/ui-v5/miner-game-ui.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-game-ui.js', import.meta.url), 'utf8')]],
   ['/ui-v5/miner-guide.js', ['text/javascript; charset=utf-8', readFileSync(new URL('./ui-v5/miner-guide.js', import.meta.url), 'utf8')]],
   ['/ui-v5/fonts/OFL.txt', ['text/plain; charset=utf-8', readFileSync(new URL('./ui-v5/fonts/OFL.txt', import.meta.url), 'utf8')]],

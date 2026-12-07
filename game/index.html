@@ -555,6 +555,7 @@
 <script src="miner-art-renderer.js"></script>
 <script src="miner-transitions.js"></script>
 <script src="ui-v5/miner-ui-v5.js"></script>
+<script src="ui-v5/gear-icons.js"></script>
 <script src="ui-v5/miner-game-ui.js"></script>
 <script src="ui-v5/miner-guide.js"></script>
 <script>
@@ -5575,6 +5576,108 @@ function sendTalent(p, kind, id) {
   renderBuildHUD?.();
 }
 
+// 纸娃娃上 7 个部位的位置（单位 --gu）：头、索在左，灯、手在右，包和两个符在脚下
+const GEAR_DOLL = { head: [0, 0], rope: [0, 28], lamp: [84, 0], glove: [84, 28], pack: [14, 56], charm1: [42, 56], charm2: [70, 56] };
+
+function gearKwColor(kw) {
+  return V5.COLORS[V5.KEYWORDS[kw]?.color ?? 'none'].color;
+}
+
+// 右边说明栏：鼠标停在（或键盘、触屏点到）格子、天赋、共鸣上时显示它的详情
+function gearDetail(p, summary, key) {
+  const rack = p.rack;
+  const icon = (k, cls) => MinerGameUI.gearIcon(k, cls);
+  const hl = s => MinerUIv5.highlight(s);
+  const counts = V5.keywordCounts(rack);
+  const resBlock = kw => {
+    if (!kw || !V5.KEYWORDS[kw]) return '';
+    const n = counts[kw] ?? 0;
+    const level = V5.RES_NEED.filter(x => n >= x).length;
+    const next = V5.RES_NEED.find(x => x > n);
+    return `<div class="gb-res-lines" style="--kw:${gearKwColor(kw)}"><b>${icon('kw:' + kw)}${V5.KEYWORDS[kw].name} ${n} 件${level ? ` · 共鸣${'ⅠⅡⅢ'[level - 1]}` : ''}</b>
+      ${(V5.RES[kw] ?? []).map((r, i) => `<span class="${i < level ? 'is-on' : ''}">${V5.RES_NEED[i]} 件：${r[1]}</span>`).join('')}
+      <small>${next ? `再 ${next - n} 件到下一级` : '三级都亮了'}</small></div>`;
+  };
+  const [type, id] = String(key).split(':');
+  if (type === 'slot') {
+    const gid = rack.equip[id];
+    const slotName = V5.SLOT_NAME[id];
+    if (!gid) {
+      return `<div class="gb-d-head">${icon('slot:' + id.replace(/\d$/, ''), 'big')}<div><h4>${slotName} · 空着</h4><small>还没穿</small></div></div>
+        <p>路上拿到${slotName}类装备会自动穿上。</p>`;
+    }
+    const v = V5.describeVariant(rack, gid);
+    const extra = [v.golden ? '金色 ×1.5' : '', v.bonusPct ? `天赋加成 +${v.bonusPct}%` : ''].filter(Boolean).join(' · ');
+    return `<div class="gb-d-head" style="--kw:${v.colorHex}">${icon(gid, `big${v.golden ? ' is-golden' : ''}`)}<div><h4>${v.name}${v.golden ? ' ★' : ''}</h4>
+      <small>${slotName} · ${V4.TIER_NAME[v.tier]}</small><small>${v.keywordName || '无色'}</small></div></div>
+      ${extra ? `<p class="gb-gold">${extra}</p>` : ''}<p>${hl(v.text)}</p>${resBlock(v.keyword)}`;
+  }
+  if (type === 'ks') {
+    const ks = V5.KS[id];
+    return `<div class="gb-d-head" style="--kw:${gearKwColor(ks.kw)}">${ks.kw ? icon('kw:' + ks.kw, 'mid') : ''}<div><h4>${ks.name}</h4>
+      <small>关键天赋${ks.kw ? ` · ${V5.KEYWORDS[ks.kw].name}` : ''}</small></div></div>
+      <p>${hl(ks.text)}</p>${ks.kw ? `<p class="gb-note">算 1 件${V5.KEYWORDS[ks.kw].name}，一起凑共鸣。</p>` : ''}${resBlock(ks.kw)}`;
+  }
+  if (type === 'tier') {
+    const c = summary.colors.find(col => col.keys.some(k => k.tierKey === id));
+    const k = c.keys.find(x => x.tierKey === id);
+    return `<div class="gb-d-head" style="--kw:${c.color}">${icon('talent:' + c.id, 'mid')}<div><h4>${c.name} ${k.tier} 点</h4>
+      <small>${k.pending ? '到了，选一个关键天赋' : `还差 ${k.tier - c.points} 点`}</small></div></div>
+      <p class="gb-note">三选一，选了就定下来：</p>
+      ${k.options.map(o => { const ks = V5.KS[o]; return `<div class="gb-opt" style="--kw:${gearKwColor(ks.kw)}"><b>${ks.name}<small>${V5.KEYWORDS[ks.kw].name}</small></b><span>${hl(ks.text)}</span></div>`; }).join('')}`;
+  }
+  if (type === 'mastery') {
+    const c = summary.colors.find(col => col.mastery.id === id);
+    const ks = V5.KS[id];
+    return `<div class="gb-d-head" style="--kw:${c.color}">${icon('talent:' + c.id, 'mid')}<div><h4>${ks.name}</h4>
+      <small>${c.mastery.on ? '已经精通' : `${c.name}加满 10 点生效`}</small></div></div><p>${hl(ks.text)}</p>`;
+  }
+  if (type === 'talent') {
+    const c = summary.colors.find(col => col.id === id);
+    return `<div class="gb-d-head" style="--kw:${c.color}">${icon('talent:' + c.id, 'mid')}<div><h4>${c.name} ${c.points}/${c.max}</h4>
+      <small>还没分的天赋点 ${summary.unspent}</small></div></div>
+      <p>每点：${c.perPoint}。</p><p>${c.name}装备每点 +4%（最多 +40%），现在 +${Math.min(40, c.points * 4)}%。</p>
+      <p class="gb-note">3 / 6 / 9 点各选一个关键天赋，10 点精通。</p>`;
+  }
+  if (type === 'kw') {
+    const info = V5.KEYWORDS[id];
+    const from = V5.equipBases(rack).filter(g => V5.kwOf(g) === id).map(g => V5.describeVariant(rack, g).name)
+      .concat(V5.keystonesOf(rack).filter(k => V5.KS[k]?.kw === id).map(k => `关键天赋「${V5.KS[k].name}」`));
+    const blood = id === 'blood'
+      ? `<p class="gb-note">沸血 ${rack.boilReady ? '已满，下一甩爆发' : `${Math.floor(rack.boil)}/${V5.boilNeed(p.mods)}`}；付出去的灯油 5 秒内每次直击要回 20%（最多 60%）。</p>` : '';
+    return `<div class="gb-d-head" style="--kw:${gearKwColor(id)}">${icon('kw:' + id, 'mid')}<div><h4>${info.name}</h4><small>${info.tag}</small></div></div>
+      ${resBlock(id)}${blood}${from.length ? `<p class="gb-note">来自：${from.join('、')}</p>` : ''}`;
+  }
+  if (type === 'duo') {
+    const duo = V5.DUOS[id];
+    return `<div class="gb-d-head">${duo.keys.map(kw => icon('kw:' + kw, 'mid')).join('')}<div><h4>联动 · ${duo.name}</h4>
+      <small>${duo.keys.map(kw => V5.KEYWORDS[kw].name).join(' + ')} 各 2 件</small></div></div><p>${hl(duo.text)}</p>`;
+  }
+  return '';
+}
+
+// 说明栏平时的内容：有关键天赋待选就放三选一，否则放规则
+function gearPaneDefault(p, summary, canAct) {
+  const t = p.rack.talent;
+  const tk = t.pending[0];
+  const c = tk && summary.colors.find(col => col.keys.some(k => k.tierKey === tk));
+  if (c) {
+    const k = c.keys.find(x => x.tierKey === tk);
+    return `<div class="gb-pick"><h4>${c.name} ${k.tier} 点 · 选一个关键天赋</h4>
+      ${t.pending.length > 1 ? `<small>选完还有 ${t.pending.length - 1} 个</small>` : ''}
+      ${k.options.map(id => { const ks = V5.KS[id]; return `<button type="button" class="gb-pick-btn" data-keystone="${id}" style="--kw:${gearKwColor(ks.kw)}" ${canAct ? '' : 'disabled'}>
+        <b>${MinerGameUI.gearIcon('kw:' + ks.kw)}${ks.name}<small>${V5.KEYWORDS[ks.kw].name}</small></b><span>${MinerUIv5.highlight(ks.text)}</span></button>`; }).join('')}
+      ${canAct ? '' : '<small>要等这位矿工自己选。</small>'}</div>`;
+  }
+  const hover = document.body.classList.contains('touch-play') || !matchMedia('(hover: hover)').matches ? '点一下格子、天赋或共鸣，这里显示详情。' : '鼠标停在格子、天赋或共鸣上，这里显示详情。';
+  return `<h4>怎么玩</h4>
+    <p>天赋点：成长房、精英房 +1，Boss +2，营火「悟」+1。</p>
+    <p>每色 3 / 6 / 9 点各选一个关键天赋，10 点精通。</p>
+    <p>装备拿到就穿上。同部位会换下旧的并折价卖掉；同一件再拿到变金色（×1.5）。</p>
+    <p>同关键词 2 / 4 / 6 件触发共鸣（关键天赋算 1 件，终阶装备算 2 件）；两个关键词都到 2 件触发联动。</p>
+    <p class="gb-note">${hover}</p>`;
+}
+
 function renderGearBag() {
   const container = document.getElementById('gearBag');
   const miners = gearBagMiners();
@@ -5595,75 +5698,96 @@ function renderGearBag() {
   const kwCount = V5.keywordCounts(rack);
   const res = V5.resonance(rack);
   const duos = V5.activeDuos(rack);
-  const lv = ['Ⅰ', 'Ⅱ', 'Ⅲ'];
-  const canSpend = t.unspent > 0;
-  const talents = summary.colors.map(c => {
-    const tiers = c.keys.map(k => {
+  // 联机时只能给自己加点、选关键天赋；看别人的只能看
+  const canAct = !online || p.slot === online.slot;
+  const canSpend = canAct && t.unspent > 0;
+  const icon = (k, cls) => MinerGameUI.gearIcon(k, cls);
+  const tracks = summary.colors.map(c => {
+    const keys = c.keys.map(k => {
       if (k.picked) {
         const ks = V5.KS[k.picked];
-        return `<li class="gear-key is-picked"><b>${k.tier} 点 · ${ks.name}</b><span>${MinerUIv5.highlight(ks.text)}</span></li>`;
+        return `<button type="button" class="gb-key is-picked" data-detail="ks:${k.picked}" style="--kw:${gearKwColor(ks.kw)}">${ks.name}</button>`;
       }
-      if (k.pending) {
-        return `<li class="gear-key is-pending"><b>${k.tier} 点 · 选一个关键天赋</b>${k.options.map(id => {
-          const ks = V5.KS[id];
-          return `<button type="button" class="ui5-btn gear-key-pick" data-keystone="${id}" style="--kw-color:${V5.COLORS[V5.KEYWORDS[ks.kw].color].color}">
-            <b>${ks.name}</b><small>${V5.KEYWORDS[ks.kw].name}</small><span>${MinerUIv5.highlight(ks.text)}</span></button>`;
-        }).join('')}</li>`;
-      }
-      const names = k.options.map(id => V5.KS[id].name).join(' / ');
-      return `<li class="gear-key"><b>${k.tier} 点</b><span>三选一：${names}</span></li>`;
+      if (k.pending) return `<button type="button" class="gb-key is-pending" data-detail="tier:${k.tierKey}" data-goto-pick>${k.tier} 点 · 选</button>`;
+      return `<button type="button" class="gb-key" data-detail="tier:${k.tierKey}">${k.tier} 点</button>`;
     }).join('');
     const mastery = V5.KS[c.mastery.id];
-    return `<section class="gear-talent-col" style="--talent-color:${c.color}">
-      <header><b>${c.name}</b><span class="gear-pts">${c.points}/${c.max}</span>
-        <button type="button" class="ui5-btn gear-spend" data-talent="${c.id}" ${canSpend && c.points < c.max ? '' : 'disabled'} aria-label="${c.name} 加 1 点">+1</button></header>
-      <p class="gear-per">每点：${c.perPoint}；${c.name}装备 +4%（最多 +40%）</p>
-      <ol class="gear-keys">${tiers}<li class="gear-key${c.mastery.on ? ' is-picked' : ''}"><b>10 点 · ${mastery.name}</b><span>${mastery.text}</span></li></ol>
+    const rail = Array.from({ length: c.max }, (_, i) => {
+      const n = i + 1;
+      return `<li class="${n <= c.points ? 'on' : ''}${V5.KEY_TIERS.includes(n) ? ' key' : ''}${n === c.max ? ' top' : ''}"></li>`;
+    }).join('');
+    return `<section class="gb-track" style="--tc:${c.color}">
+      <div class="gb-th" data-detail="talent:${c.id}">${icon('talent:' + c.id)}<b>${c.name}</b><span class="gb-pts">${c.points}/${c.max}</span><small>装备 +${Math.min(40, c.points * 4)}%</small>
+        <button type="button" class="ui5-btn gb-spend" data-talent="${c.id}" data-detail="talent:${c.id}" ${canSpend && c.points < c.max ? '' : 'disabled'} aria-label="${c.name} 加 1 点">+1</button></div>
+      <p class="gb-per">每点 ${c.perPoint}</p>
+      <ol class="gb-rail" style="--fill:${Math.max(0, c.points - 1) / (c.max - 1)}" aria-label="${c.name} ${c.points}/${c.max} 点">${rail}</ol>
+      <div class="gb-keys">${keys}<button type="button" class="gb-key is-top${c.mastery.on ? ' is-picked' : ''}" data-detail="mastery:${c.mastery.id}">${c.mastery.on ? mastery.name : '10 点'}</button></div>
     </section>`;
   }).join('');
-  const slotsHtml = V5.SLOTS.map(slot => {
+  const charArt = globalThis.MinerCharacterArt?.url(p.character, 'idle') ?? `miner-pixel-v2/characters/${p.character}/idle.png`;
+  const slots = V5.SLOTS.map(slot => {
     const id = rack.equip[slot];
-    if (!id) return `<li class="deck-bag-card gear-slot is-empty"><span class="deck-bag-cost">${V5.SLOT_NAME[slot][0]}</span><span class="deck-bag-name">${V5.SLOT_NAME[slot]} · 空</span><span class="deck-bag-text">路上拿到${V5.SLOT_NAME[slot]}类装备会自动穿上。</span></li>`;
+    const [x, y] = GEAR_DOLL[slot];
+    const slotName = V5.SLOT_NAME[slot];
+    if (!id) {
+      return `<button type="button" class="gb-slot is-empty" data-detail="slot:${slot}" style="--x:${x};--y:${y}" aria-label="${slotName}：空着">${icon('slot:' + slot.replace(/\d$/, ''))}</button>`;
+    }
     const v = V5.describeVariant(rack, id);
-    const tags = [V5.SLOT_NAME[slot], V4.TIER_NAME[v.tier], v.keywordName || '无色', v.golden ? '金色 ×1.5' : '', v.bonusPct ? `天赋加成 +${v.bonusPct}%` : ''].filter(Boolean).join(' · ');
-    return `<li class="deck-bag-card gear-slot${v.golden ? ' is-golden' : ''}" style="--type-color:${v.colorHex}">
-      <span class="deck-bag-cost">${V5.SLOT_NAME[slot][0]}</span><span class="deck-bag-name">${v.name}${v.golden ? ' ★' : ''}</span>
-      <span class="deck-bag-tag">${tags}</span><span class="deck-bag-text">${MinerUIv5.highlight(v.text)}</span></li>`;
+    return `<button type="button" class="gb-slot${v.golden ? ' is-golden' : ''}" data-detail="slot:${slot}" style="--x:${x};--y:${y};--kw:${v.colorHex}" aria-label="${slotName}：${v.name}${v.golden ? '（金色）' : ''}">${icon(id)}</button>`;
   }).join('');
   const kwRows = Object.entries(kwCount).sort((a, b) => b[1] - a[1]).map(([kw, n]) => {
-    const info = V5.KEYWORDS[kw];
     const level = res[kw] ?? 0;
-    const next = V5.RES_NEED.find(x => x > n);
-    const lines = (V5.RES[kw] ?? []).map((r, i) => `<span class="${i < level ? 'is-on' : ''}">${V5.RES_NEED[i]} 件：${r[1]}</span>`).join('');
-    return `<li class="gear-kw" style="--kw-color:${V5.COLORS[info.color].color}"><b>${info.name} ${n} 件${level ? ` · 共鸣${lv[level - 1]}` : ''}</b>
-      <small>${info.tag}${next ? ` · 再 ${next - n} 件到下一级` : ' · 已满'}</small><span class="gear-kw-lines">${lines}</span></li>`;
+    const pips = Array.from({ length: V5.RES_NEED.at(-1) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+    return `<li><button type="button" class="gb-kw${level ? ' is-on' : ''}" data-detail="kw:${kw}" style="--kw:${gearKwColor(kw)}">${icon('kw:' + kw)}<b>${V5.KEYWORDS[kw].name}</b><span class="gb-n">${n}</span>
+      <span class="gb-pips" aria-hidden="true">${pips}</span><em>${level ? ['Ⅰ', 'Ⅱ', 'Ⅲ'][level - 1] : ''}</em></button></li>`;
   }).join('');
-  const duoRows = duos.map(k => `<li class="gear-kw is-duo"><b>联动 · ${V5.DUOS[k].name}</b><span>${V5.DUOS[k].text}</span></li>`).join('');
-  const blood = V5.hasKeyword(rack, 'blood')
-    ? `<p class="gear-blood">沸血 ${rack.boilReady ? '已满，下一甩爆发' : `${Math.floor(rack.boil)}/${V5.boilNeed(p.mods)}`} · 付出去的灯油 5 秒内每次直击要回 20%（最多 60%）</p>` : '';
+  const duoRows = duos.map(k => `<li><button type="button" class="gb-kw is-duo" data-detail="duo:${k}"><b>联动 · ${V5.DUOS[k].name}</b></button></li>`).join('');
   const others = rack.owned.filter(id => !V4.GEAR[id] && ITEMS[id]).map(id => ITEMS[id].name);
   container.innerHTML = `
     ${miners.length > 1 ? `<div class="deck-bag-who" role="group" aria-label="看谁的装备">${miners.map(m =>
       `<button type="button" class="ui5-btn" data-gear-slot="${m.slot}" aria-pressed="${m.slot === p.slot}" style="--miner-accent:${m.color}">${m.id} ${m.role}${gearBagTodo(m) ? ` · ${gearBagTodo(m)}` : ''}</button>`).join('')}</div>` : ''}
-    <p class="deck-bag-head"><b style="color:${p.color}">${p.id} ${p.role}</b> · 天赋点 未分 ${t.unspent} · 这局已得 ${t.earned}${t.pending.length ? ` · <b class="gear-todo">有 ${t.pending.length} 个关键天赋待选</b>` : ''}</p>
+    <p class="deck-bag-head"><b style="color:${p.color}">${p.id} ${p.role}</b> · 装备 ${V5.equipBases(rack).length}/7 · 天赋点 未分 ${t.unspent} · 这局已得 ${t.earned}${t.pending.length ? ` · <b class="gb-todo">有 ${t.pending.length} 个关键天赋待选</b>` : ''}</p>
     ${online && chapter.phase === 'combat' ? '<p class="deck-bag-warn">联机不会暂停，看装备时矿场还在打。</p>' : ''}
-    <p class="deck-bag-note">成长房、精英房 +1 点，Boss +2，营火「悟」+1。每色 3 / 6 / 9 点各选一个关键天赋，10 点精通。</p>
-    <div class="gear-talents">${talents}</div>
-    <h3 class="gear-h">身上的装备 ${V5.equipBases(rack).length}/7</h3>
-    <p class="deck-bag-note">拿到就穿上。同部位会换下旧的并折价卖掉；同一件再拿到变金色（×1.5）。</p>
-    <ul class="deck-bag-grid gear-slots">${slotsHtml}</ul>
-    <h3 class="gear-h">关键词</h3>
-    ${blood}
-    ${kwRows || duoRows ? `<ul class="gear-kws">${kwRows}${duoRows}</ul>` : '<p class="deck-bag-empty">还没有关键词。同关键词 2 / 4 / 6 件（关键天赋也算）触发共鸣，两个关键词都到 2 件触发联动。</p>'}
-    ${others.length ? `<p class="deck-bag-note">另外带着：${others.join('、')}</p>` : ''}`;
+    <div class="gb-main">
+      <section class="gb-left" aria-label="身上的装备">
+        <div class="gb-doll"><div class="gb-hero" style="background-image:url('${charArt}')" aria-hidden="true"></div>${slots}</div>
+        <h3 class="gb-h">共鸣</h3>
+        ${kwRows || duoRows ? `<ul class="gb-kws">${kwRows}${duoRows}</ul>` : '<p class="gb-note">还没有关键词。同关键词凑到 2 件亮第一级。</p>'}
+        ${others.length ? `<p class="gb-note">另外带着：${others.join('、')}</p>` : ''}
+      </section>
+      <section class="gb-talents" aria-label="天赋">${tracks}</section>
+      <aside class="gb-pane" aria-live="polite"></aside>
+    </div>`;
+  const pane = container.querySelector('.gb-pane');
+  const bindPicks = () => pane.querySelectorAll('[data-keystone]').forEach(button => button.onclick = () => sendTalent(p, 'key', button.dataset.keystone));
+  const show = detail => {
+    const html = detail ? gearDetail(p, summary, detail) : gearPaneDefault(p, summary, canAct);
+    if (pane.ui5Html === html) return;
+    pane.ui5Html = html;
+    pane.innerHTML = html;
+    pane.classList.toggle('is-default', !detail);
+    bindPicks();
+  };
+  // 鼠标移开时回到键盘焦点（点过的格子）那一项，没有就回到平时的内容
+  const resting = () => {
+    const el = document.activeElement;
+    return el && container.contains(el) && el.dataset.detail && !pane.contains(el) ? el.dataset.detail : null;
+  };
+  container.querySelectorAll('[data-detail]').forEach(el => {
+    el.addEventListener('mouseenter', () => show(el.dataset.detail));
+    el.addEventListener('mouseleave', () => show(resting()));
+    el.addEventListener('focus', () => show(el.dataset.detail));
+    el.addEventListener('blur', () => requestAnimationFrame(() => show(resting())));
+  });
+  show(null);
+  container.querySelectorAll('[data-goto-pick]').forEach(button => button.onclick = () => pane.querySelector('[data-keystone]:not(:disabled)')?.focus());
   container.querySelectorAll('[data-gear-slot]').forEach(button => button.onclick = () => {
     gearBag.slot = Number(button.dataset.gearSlot);
     renderGearBag();
   });
   container.querySelectorAll('[data-talent]').forEach(button => button.onclick = () => sendTalent(p, 'spend', button.dataset.talent));
-  container.querySelectorAll('[data-keystone]').forEach(button => button.onclick = () => sendTalent(p, 'key', button.dataset.keystone));
   const again = focus?.talent != null ? `[data-talent="${focus.talent}"]` : focus?.gearSlot != null ? `[data-gear-slot="${focus.gearSlot}"]`
-    : focus?.keystone != null ? '[data-keystone], [data-talent]' : null;
+    : focus?.keystone != null ? '[data-keystone]:not(:disabled), [data-talent]:not(:disabled)' : focus?.detail != null ? `[data-detail="${focus.detail}"]` : null;
   if (again) container.querySelector(again)?.focus({ preventScroll: true });
 }
 

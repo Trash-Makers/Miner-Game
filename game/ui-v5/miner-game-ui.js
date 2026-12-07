@@ -75,16 +75,75 @@
     };
   }
 
-  // 拿到这件会怎样：穿到哪个部位、顶掉谁、能卖多少
-  function equipPreview(p, id) {
-    const pv = p?.rack?.v5 ? V5.previewEquip(p.rack, id) : null;
-    if (!pv) return '';
-    if (pv.kind === 'A') return pv.owned ? '再加一张进牌组' : '放进牌组';
-    const slot = V5.SLOT_NAME[pv.slot] ?? '';
-    if (pv.duplicate) return `已是金色 · 折卖 +${pv.sold} 金`;
-    if (pv.golden) return `${slot}同件 · 升金色 ×1.5`;
-    if (pv.replaced) return `换下${slot}「${gearName(pv.replaced)}」+${pv.sold} 金`;
-    return `穿到${slot}（空）`;
+  // 装备图标：一张图集（miner-pixel-v2/gear-icons.png），按 id 取格子。
+  // 18 格的是装备和空部位影子（slot:head…），11 格的是关键词徽记（kw:heavy…）和天赋（talent:red…）。
+  // 放大倍数由外层的 --gk 决定（舞台里 1px/2px，舞台外跟 --hud-unit 走），只按整数倍放大
+  const ICONS = globalThis.MinerGearIcons;
+  if (ICONS) {
+    document.documentElement.style.setProperty('--gaw', String(ICONS.w));
+    document.documentElement.style.setProperty('--gah', String(ICONS.h));
+  }
+  function gearIcon(key, cls = '') {
+    const c = ICONS?.cells[key];
+    if (!c) return '';
+    return `<i class="gi${cls ? ` ${cls}` : ''}" style="--gx:${c[0]};--gy:${c[1]};--gw:${c[2]}" aria-hidden="true"></i>`;
+  }
+  const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'];
+  const resLevel = n => V5.RES_NEED.filter(t => n >= t).length;
+  const duosOf = counts => Object.keys(V5.DUOS).filter(k => V5.DUOS[k].keys.every(kw => (counts[kw] ?? 0) >= 2));
+
+  // 拿到这件会怎样：穿到哪个部位、顶掉谁、能卖多少；关键词计数、共鸣等级、联动前后各是多少
+  function gearDelta(p, id) {
+    const rack = p?.rack;
+    if (!rack?.v5 || !V4.GEAR[id]) return null;
+    const pv = V5.previewEquip(rack, id);
+    if (!pv) return null;
+    if (pv.kind === 'A') return { kind: 'A', owned: pv.owned, res: [], duosOn: [], duosOff: [] };
+    const before = V5.keywordCounts(rack);
+    const after = { ...before };
+    const add = (gid, sign) => {
+      const kw = V5.kwOf(gid);
+      if (kw) after[kw] = (after[kw] ?? 0) + sign * (V4.GEAR[gid].tier === 4 ? 2 : 1);
+    };
+    if (!pv.golden && !pv.duplicate) {
+      if (pv.replaced) add(pv.replaced, -1);
+      add(id, 1);
+    }
+    const kws = [...new Set([V5.kwOf(id), pv.replaced && V5.kwOf(pv.replaced)].filter(Boolean))];
+    const res = kws.map(kw => {
+      const from = before[kw] ?? 0, to = after[kw] ?? 0;
+      return { kw, name: V5.KEYWORDS[kw].name, from, to, lvFrom: resLevel(from), lvTo: resLevel(to), next: V5.RES_NEED.find(t => t > to) ?? null };
+    });
+    const d0 = duosOf(before), d1 = duosOf(after);
+    return { ...pv, slotName: V5.SLOT_NAME[pv.slot] ?? '', res, duosOn: d1.filter(k => !d0.includes(k)), duosOff: d0.filter(k => !d1.includes(k)) };
+  }
+
+  // 换装对比：一句话写清楚穿上去会顶掉什么（html 带小图标，text 给读屏和确认框）
+  function swapLine(delta, id) {
+    if (!delta) return null;
+    if (delta.kind === 'A') return { kind: 'card', icon: '', html: delta.owned ? '再加一张进牌组' : '放进牌组', short: delta.owned ? '再加一张' : '进牌组' };
+    const slot = delta.slotName;
+    if (delta.duplicate) return { kind: 'dup', icon: gearIcon(id), html: `已是金色 · 折卖 <b>+${delta.sold}</b> 金`, short: `已金色 · 折卖 +${delta.sold}` };
+    if (delta.golden) return { kind: 'gold', icon: gearIcon(id), html: `${slot}同件 → <b class="gold">金色 ×1.5</b>`, short: '同件升金色' };
+    if (delta.replaced) return { kind: 'swap', icon: gearIcon(delta.replaced), old: delta.replaced,
+      html: `换下「${gearName(delta.replaced)}」<b>+${delta.sold}</b> 金`, short: `换${gearName(delta.replaced)}` };
+    return { kind: 'empty', icon: gearIcon(`slot:${String(delta.slot).replace(/\d$/, '')}`), html: `穿到空的${slot}`, short: `空${slot}` };
+  }
+  // 共鸣变化：每个关键词一段，升级/熄灭单独标色；最后是联动亮灭
+  function resLines(delta) {
+    if (!delta || delta.kind === 'A') return [];
+    const out = delta.res.map(r => {
+      let tail = '';
+      if (r.lvTo > r.lvFrom) tail = ` <b class="up">共鸣${ROMAN[r.lvTo]}亮</b>`;
+      else if (r.lvTo < r.lvFrom) tail = ` <b class="down">共鸣${ROMAN[r.lvFrom]}灭</b>`;
+      else if (r.next) tail = ` · 差 ${r.next - r.to}`;
+      const count = r.from === r.to ? `${r.to}` : `${r.from}→${r.to}`;
+      return { kw: r.kw, html: `${gearIcon(`kw:${r.kw}`)}<span>${r.name} ${count}${tail}</span>`,
+        short: `${r.name}${count}${r.lvTo > r.lvFrom ? `↑${ROMAN[r.lvTo]}` : r.lvTo < r.lvFrom ? `↓${ROMAN[r.lvTo] || '0'}` : ''}` };
+    });
+    for (const k of delta.duosOn) out.push({ html: `<span><b class="up">联动「${V5.DUOS[k].name}」亮</b></span>`, short: `联动「${V5.DUOS[k].name}」` });
+    for (const k of delta.duosOff) out.push({ html: `<span><b class="down">联动「${V5.DUOS[k].name}」灭</b></span>`, short: '' });
+    return out;
   }
 
   function itemView(id, p) {
@@ -92,12 +151,21 @@
     if (gear) {
       const info = V5.describeVariant(p?.rack ?? (itemView.empty ??= V5.newRack()), id);
       const card = gear.kind === 'A' ? cardView(gear.card) : null;
-      const preview = equipPreview(p, id);
+      const delta = gearDelta(p, id);
+      const swap = swapLine(delta, id);
+      const res = resLines(delta);
       return {
         id, name: gear.name, rarity: ['common', 'common', 'uncommon', 'rare', 'mythic'][gear.tier],
         rarityLabel: V4.TIER_NAME[gear.tier],
-        tags: [card ? `主动 · ${card.cost} 矿能` : info.slotName, info.keywordName, preview].filter(Boolean),
+        tags: [card ? `主动 · ${card.cost} 矿能` : info.slotName, info.keywordName].filter(Boolean),
         text: card?.text ?? gear.text, color: info.colorHex, artUrl: card?.artUrl ?? equipment(gearArt(gear, V5.slotOf(id))),
+        iconHtml: gearIcon(id), kwIconHtml: info.keyword ? gearIcon(`kw:${info.keyword}`) : '',
+        swap, res, swapHtml: swap ? `<span class="gd-swap">${swap.icon}<span>${swap.html}</span></span>` : '',
+        resHtml: res.length ? `<span class="gd-res">${res.map(r => `<span class="gd-kw">${r.html}</span>`).join('')}</span>` : '',
+        // 商店一行：本件关键词计数（升级标箭头）· 换下谁 · 换下那件让哪个共鸣掉级 · 新亮的联动
+        shortText: card ? '' : [res.find(r => r.kw === info.keyword)?.short ?? info.keywordName, swap?.short,
+          ...res.filter(r => r.kw && r.kw !== info.keyword && r.short.includes('↓')).map(r => r.short),
+          ...res.filter(r => !r.kw).map(r => r.short)].filter(Boolean).join(' · '),
       };
     }
     const item = ITEMS[id];
@@ -626,7 +694,7 @@
   window.MinerGameUI = {
     renderRoute, renderReward, renderReport, renderRoom, showOverlay, hideOverlay, renderSettings, advance,
     focusStage, itemView, reduceMotion: () => prefs.motion,
-    gearArtUrl: id => equipment(gearArt(V4.GEAR[id], V5.slotOf(id))),
+    gearArtUrl: id => equipment(gearArt(V4.GEAR[id], V5.slotOf(id))), gearIcon, gearDelta,
     textTiers: () => ({ ...tiers }),
     init() {
       fitViewport();

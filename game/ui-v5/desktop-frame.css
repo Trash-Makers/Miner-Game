@@ -315,27 +315,35 @@
   .ui5-game:not(.touch-play) .deck-hand:not(.deck-rack) .miner-hand-card small:first-child { top: calc(-3 * var(--u)); left: calc(-3 * var(--u)); padding: 0 var(--u); line-height: 1; color: #0d0b14; background: #e7c49a; }
   .ui5-game:not(.touch-play) .miner-hand-card .ui5-card-info { z-index: 6; font: var(--hud-fs-s, 12px)/1.3 var(--pixel-font); width: max(180px, 90 * var(--u)); white-space: normal; text-align: left; }
 
-  /* 装备条：部位字 + 名字，颜色是关键词色 */
-  .ui5-game:not(.touch-play) .deck-rack {
-    display: grid; flex: 0 1 calc(142 * var(--u)); min-width: 0; max-width: calc(142 * var(--u)); margin-left: auto;
-    grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: calc(8 * var(--u));
-    gap: var(--u) calc(2 * var(--u)); align-content: center;
+  /* 装备条（1、2 人）：7 个部位一排图标格，框色是关键词色、金色件金框，空部位是灰影；
+     格子下面三颗小灯是这件关键词的共鸣等级。名字和效果在悬停说明里 */
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack {
+    display: grid; flex: 0 0 auto; min-width: 0; max-width: none; margin-left: auto;
+    grid-template-columns: repeat(7, calc(20 * var(--u))); grid-auto-rows: auto;
+    gap: var(--u); align-content: center; align-items: start;
   }
-  .ui5-game:not(.touch-play) .deck-rack .gear-passive {
-    position: relative; height: 100%; min-height: 0; min-width: 0; padding: 0 var(--u) 0 calc(9 * var(--u));
-    display: flex; align-items: center; justify-content: flex-start;
-    border: 0; border-image: none; background: #291e2c;
-    box-shadow: inset 0 0 0 var(--u) var(--faction-color, #795048);
-    text-align: left; line-height: 1;
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-passive,
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-empty {
+    position: relative; display: grid; justify-items: center; align-content: start; gap: var(--u);
+    width: calc(20 * var(--u)); height: auto; min-height: 0; padding: 0;
+    border: 0; border-image: none; background: none; box-shadow: none; line-height: 1;
   }
-  .ui5-game:not(.touch-play) .deck-rack .gear-passive.is-golden { box-shadow: inset 0 0 0 var(--u) #d8b04a, inset 0 0 0 calc(2 * var(--u)) #6e5520; }
-  .ui5-game:not(.touch-play) .deck-rack .gear-passive:is(:hover, :focus-visible) { background: #3a2c40; outline: none; }
-  .ui5-game:not(.touch-play) .deck-rack .gear-passive b { padding: 0; font-size: var(--hud-fs-s, 12px); }
-  .ui5-game:not(.touch-play) .deck-rack .gear-tier {
-    position: absolute; top: 0; bottom: 0; left: 0; width: calc(8 * var(--u)); display: flex; align-items: center; justify-content: center;
-    color: #0d0b14; background: var(--faction-color, #795048); font-size: var(--hud-fs-s, 12px); line-height: 1;
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-passive .gi {
+    --gk: var(--u); display: block; margin: var(--u); background-color: #1b1622;
+    box-shadow: 0 0 0 var(--u) var(--faction-color, #4a4260);
   }
-  .ui5-game:not(.touch-play) .deck-rack .gear-res { top: 0; right: 0; padding: 0 var(--u); font-size: var(--hud-fs-s, 12px); }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-passive.is-golden .gi { background-color: #3a2c1c; box-shadow: 0 0 0 var(--u) #f2c94c; }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-empty .gi { background-color: #15121c; box-shadow: 0 0 0 var(--u) #3a3448; }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-passive:is(:hover, :focus-visible) { outline: none; }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-passive:is(:hover, :focus-visible) .gi { background-color: #3a2c40; box-shadow: 0 0 0 var(--u) #f2a84a; }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-passive > :is(b, .gear-tier) { display: none; }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-res {
+    --p1: var(--faction-color); --p2: #3a3448; --p3: #3a3448;
+    position: static; width: calc(8 * var(--u)); height: calc(2 * var(--u)); padding: 0; font-size: 0; color: transparent;
+    background: linear-gradient(90deg, var(--p1) 0 calc(2 * var(--u)), transparent 0 calc(3 * var(--u)), var(--p2) 0 calc(5 * var(--u)), transparent 0 calc(6 * var(--u)), var(--p3) 0);
+  }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-res[data-lv="2"] { --p2: var(--faction-color); }
+  body:is([data-crew="1"], [data-crew="2"]).ui5-game:not(.touch-play) .deck-rack .gear-res[data-lv="3"] { --p2: var(--faction-color); --p3: var(--faction-color); }
 
   /* ---- 2 人：读数一行 / 手牌一行 / 装备两行（4+3），装备名最长 5 字 + ★ 也放得下 ---- */
   body[data-crew="2"].ui5-game:not(.touch-play) .deck-console {
@@ -354,11 +362,13 @@
     border-width: calc(2 * var(--u)); border-image-width: calc(2 * var(--u)); padding: 0;
   }
   body[data-crew="2"].ui5-game:not(.touch-play) .miner-hand-card b { font-size: var(--hud-fs-s, 12px); flex: 0 1 auto; min-width: 0; }
+  /* 2 人底栏高度只够 17 格：图标降一档（3→2 倍、2→1 倍），整排高度和改前的两行字条一样 */
   body[data-crew="2"].ui5-game:not(.touch-play) .deck-rack {
-    max-width: none; margin: 0; flex: none;
-    grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: calc(8 * var(--u)); gap: var(--u);
+    --gk: max(1px, calc(var(--u) - 1px));
+    margin: 0; justify-content: start; grid-template-columns: repeat(7, calc(18 * var(--gk) + 2 * var(--u)));
   }
-  body[data-crew="2"].ui5-game:not(.touch-play) .deck-rack .gear-passive b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body[data-crew="2"].ui5-game:not(.touch-play) .deck-rack .gear-passive { width: auto; }
+  body[data-crew="2"].ui5-game:not(.touch-play) .deck-rack .gear-passive .gi { --gk: inherit; }
 
   /* ---- 3、4 人：四行。读数和重掷拆开，装备只显示部位字 ---- */
   body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-console {
@@ -389,10 +399,22 @@
     grid-area: rack; align-self: stretch; height: 100%; max-width: none; margin: 0;
     grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 100%; gap: var(--u);
   }
-  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive { padding: 0; justify-content: center; }
-  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-tier { position: static; width: 100%; height: 100%; }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive {
+    position: relative; height: 100%; min-height: 0; min-width: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 0; border-image: none; background: #291e2c; line-height: 1;
+    box-shadow: inset 0 0 0 var(--u) var(--faction-color, #795048);
+  }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive:is(:hover, :focus-visible) { outline: none; filter: brightness(1.2); }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive .gi { display: none; }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-tier {
+    position: static; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    color: #0d0b14; background: var(--faction-color, #795048); font-size: var(--hud-fs-s, 12px); line-height: 1;
+  }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-empty { background: #15121c; box-shadow: inset 0 0 0 var(--u) #3a3448; }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-empty .gear-tier { color: #5a5068; background: none; }
   body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive.is-golden .gear-tier { box-shadow: inset 0 0 0 var(--u) #fff0b0; }
-  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive :is(b, .gear-res) { display: none; }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive > :is(b, .gear-res) { display: none; }
 
   /* 教程那几步：底栏上的说明放进同样的深色面板 */
   .ui5-game:not(.touch-play) .tutorial-lane {
@@ -460,22 +482,16 @@
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftGear:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }
   .ui5-game:not(.touch-play) #shaftSheet :is(#deckBag, #gearBag) { gap: calc(4 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet .deck-bag-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(114 * var(--u))), 1fr)); gap: calc(3 * var(--u)); }
-  .ui5-game:not(.touch-play) #shaftSheet :is(.deck-bag-card, .gear-talent-col, .gear-kw) {
+  .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card {
     padding: calc(3 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u)) calc(3 * var(--u));
     background: #0d0b14; border-width: var(--u); border-color: #3a3448;
   }
   .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card { border-left-width: calc(2 * var(--u)); grid-template-columns: calc(12 * var(--u)) 1fr auto; gap: var(--u) calc(3 * var(--u)); }
-  .ui5-game:not(.touch-play) #shaftSheet .gear-talent-col { border-top-width: calc(2 * var(--u)); gap: calc(2 * var(--u)); }
-  .ui5-game:not(.touch-play) #shaftSheet .gear-kw { border-left-width: calc(2 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet .deck-bag-cost { width: calc(12 * var(--u)); height: calc(12 * var(--u)); box-shadow: inset 0 0 0 var(--u) #1b4a4e; }
-  .ui5-game:not(.touch-play) #shaftSheet .gear-slot .deck-bag-cost { box-shadow: inset 0 0 0 var(--u) var(--type-color); }
-  .ui5-game:not(.touch-play) #shaftSheet .gear-talents { gap: calc(3 * var(--u)); }
-  .ui5-game:not(.touch-play) #shaftSheet .gear-keys { gap: calc(2 * var(--u)); }
-  .ui5-game:not(.touch-play) #shaftSheet .gear-key { padding: var(--u) calc(3 * var(--u)); border-left-width: var(--u); background: #1a1626; }
-  .ui5-game:not(.touch-play) #shaftSheet :is(.gear-key-pick small, .gear-kw small) { font-size: var(--hud-fs-s, 12px); }
-  /* 7 个部位排成 4 + 3 两行（原来 3 + 3 + 1 三行），整张册子少一行高 */
-  .ui5-game:not(.touch-play) #shaftSheet #gearBag .deck-bag-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ui5-game:not(.touch-play) #shaftSheet #gearBag .gear-kws { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(130 * var(--u))), 1fr)); gap: calc(3 * var(--u)); }
+  /* 装备 · 天赋：三栏（纸娃娃 + 共鸣 / 天赋轨 / 说明栏），尺寸单位换成 --u */
+  .ui5-game:not(.touch-play) #gearBag { --gu: var(--u); }
+  .ui5-game:not(.touch-play) #gearBag .gb-main { grid-template-columns: calc(116 * var(--u)) minmax(0, 1fr) calc(112 * var(--u)); align-items: stretch; }
+  .ui5-game:not(.touch-play) #gearBag .gb-pane { align-self: stretch; }
   /* 图鉴 · 战报：和装备册同宽，怪物按 --u 整数倍放大（列表 1 倍、上方大图 2 倍、Boss 1 倍） */
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftCodex:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }
   .ui5-game:not(.touch-play) #codexBook { gap: calc(4 * var(--u)); --k: var(--u); --k-big: calc(2 * var(--u)); --k-boss: var(--u); }

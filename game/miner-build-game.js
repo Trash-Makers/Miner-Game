@@ -1512,21 +1512,34 @@ function gearStatus(p) {
   return inner ? `<span class="gear-status">${inner}</span>` : '';
 }
 
-// 战斗里的装备条：7 个部位里穿着的装备，点一下打开「装备 · 天赋」
+// 战斗里的装备条：7 个部位都摆出来（电脑版是图标格，空部位是灰影；手机只列穿着的），点一下打开「装备 · 天赋」
+// 部位字用不撞的单字：钩头「头」、钩索「索」（以前两个都叫「钩」）
+const RACK_SLOT_MARK = { head: '头', rope: '索', glove: '手', lamp: '灯', pack: '包', charm1: '符', charm2: '符' };
 function v5RackChips(p, rolling) {
-  return V5.SLOTS.filter(slot => p.rack.equip[slot]).map(slot => {
+  const icon = key => globalThis.MinerGameUI?.gearIcon?.(key) ?? '';
+  return V5.SLOTS.map(slot => {
     const id = p.rack.equip[slot];
+    const slotName = V5.SLOT_NAME[slot];
+    if (!id) {
+      const hint = `${slotName} · 空着 · 拿到${slotName}装备会自动穿上`;
+      return `<button type="button" class="miner-hand-card gear-passive gear-empty" data-miner-slot="${p.slot}" data-gear-open="${p.slot}"
+        aria-disabled="${rolling}" aria-label="${hint}">${icon(`slot:${slot.replace(/\d$/, '')}`)}<span class="gear-tier">${RACK_SLOT_MARK[slot]}</span>
+        <span class="ui5-card-info" aria-hidden="true">${hint}</span></button>`;
+    }
     const view = V5.describeVariant(p.rack, id);
     const tier = V4.TIER_NAME[view.tier] ?? '';
     const bonus = view.bonusPct ? ` · 天赋加成 +${view.bonusPct}%` : '';
     const level = p.resonance?.[view.keyword] ?? 0;
     const res = level ? ` · ${view.keywordName}共鸣 ${'ⅠⅡⅢ'[level - 1]}` : '';
-    const hint = `${V5.SLOT_NAME[slot]} · ${view.name}${view.golden ? '（金色 ×1.5）' : ''} · ${view.keywordName || '无色'}${res}${bonus} · ${view.text}`;
+    const hint = `${slotName} · ${view.name}${view.golden ? '（金色 ×1.5）' : ''} · ${view.keywordName || '无色'}${res}${bonus} · ${view.text}`;
+    // 悬停说明分三行：名字、部位和加成、效果（以前一整串挤在一起，换行会把「天赋」拆开）
+    const tags = [slotName, view.keywordName || '无色', level ? `共鸣${'ⅠⅡⅢ'[level - 1]}` : '', view.golden ? '金色 ×1.5' : '', view.bonusPct ? `天赋 +${view.bonusPct}%` : ''].filter(Boolean).map(t => `<i>${t}</i>`).join(' · ');
+    const info = `<b>${view.name}${view.golden ? ' ★' : ''}</b><small>${tags}</small><span>${view.text}</span>`;
     return `<button type="button" class="miner-hand-card gear-passive${view.golden ? ' is-golden' : ''}" data-miner-slot="${p.slot}"
       data-gear-open="${p.slot}" data-gear-id="${id}" data-tier="${tier[0] ?? ''}" style="--faction-color:${view.colorHex}"
-      aria-disabled="${rolling}" aria-label="${hint}">
-      <span class="gear-tier">${V5.SLOT_NAME[slot][0]}</span><b>${view.name}${view.golden ? '★' : ''}</b>${level ? `<span class="gear-res" aria-hidden="true">${'ⅠⅡⅢ'[level - 1]}</span>` : ''}
-      <span class="ui5-card-info" aria-hidden="true">${hint}</span></button>`;
+      aria-disabled="${rolling}" aria-label="${hint}">${icon(id)}
+      <span class="gear-tier">${RACK_SLOT_MARK[slot]}</span><b>${view.name}${view.golden ? '★' : ''}</b>${level ? `<span class="gear-res" data-lv="${level}" aria-hidden="true">${'ⅠⅡⅢ'[level - 1]}</span>` : ''}
+      <span class="ui5-card-info gear-info" aria-hidden="true">${info}</span></button>`;
   }).join('');
 }
 
@@ -1624,7 +1637,7 @@ function renderBuildHUD() {
         <button type="button" class="deck-bag-open" data-deck-bag="${p.slot}" aria-label="打开卡牌袋（C）· ${status}${loads}" title="卡牌袋 · C"><span class="deck-bag-label">牌组</span><span data-deck-status>${shortStatus}${s.loads.length ? ` 装${s.loads.length}` : ''}</span></button>
         ${rackVisible ? `${control}${gearStatus(p)}` : `<span>${keys}</span>`}</div>
       <div class="deck-slots"><div class="deck-hand" style="--hand-size:${handSize}" aria-label="主动格">${cards}</div>
-        ${rack ? `<div class="deck-hand deck-rack" style="--hand-size:${rackCount}" aria-label="身上的装备">${rack}</div>` : ''}</div>
+        ${rack ? `<div class="deck-hand deck-rack${rackCount ? '' : ' is-bare'}" style="--hand-size:${rackCount}" aria-label="身上的装备">${rack}</div>` : ''}</div>
     </div>`;
   }).join('');
 
