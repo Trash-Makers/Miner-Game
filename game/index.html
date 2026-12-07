@@ -4100,8 +4100,22 @@ function pixelSprite(pixels, colors) {
   return variants.get(key);
 }
 
+// 矿石 v3：每种矿按大小各有一张像素图（oreArt），按 2 倍整数放大；
+// 大小按画的半径挑（炮台甲板上 r < 8 的小弹药用 1 倍），找不到就退回旧图。
+function oreArtEntry(type, r) {
+  const set = battleArt?.manifest.oreArt?.[type.rarity.id];
+  if (!set) return null;
+  if (r < 8) return set.one ?? set[r < 6 ? 'small' : 'medium'];
+  return set.one ?? set[r >= 16 ? 'large' : r >= 11 ? 'medium' : 'small'];
+}
+
 function drawPixelOre(type, x, y, r) {
   if (type.critterId) return drawFieldSprite(type.critterId, x, y, r);
+  const art = oreArtEntry(type, r);
+  if (art) {
+    battleArt.pixel(ctx, art, x, y, { scale: r < 8 ? 1 : 2 });
+    return;
+  }
   const entry = battleArt?.manifest.ores[type.rarity.id];
   if (entry) {
     const size = Math.round(r * 2 + 4);
@@ -4742,10 +4756,11 @@ function pixelRock(r, angle = 0) {
   return canvas;
 }
 
-// 像素美术 v2：每种怪/首领一张自己的图（找不到就退回旧的 4 种通用守卫图）。
+// 像素美术 v3：每种怪/首领一张自己的图；教程里的练习怪借用长得最像的那种（找不到就退回旧的通用守卫图）。
+const TRAINING_MONSTER_ART = { melee: 'digger', armored: 'armored', charger: 'charger', ranged: 'crossbow' };
 function monsterPixelArt(m) {
   const set = battleArt?.manifest.monsters;
-  return set && (set[m.worldBoss] ?? set[m.worldKind]) || null;
+  return set && (set[m.worldBoss] ?? set[m.worldKind] ?? set[TRAINING_MONSTER_ART[m.trainingKind]]) || null;
 }
 // 会飞的怪上下浮动 1 个美术像素（2 个矿场像素）；减少动态时不动。
 function monsterBob(m) {

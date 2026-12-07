@@ -6,7 +6,9 @@ import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
 import build_miners, build_chars, fc_faces
-import monsters as MO
+import bestiary as BE
+import bosses3 as BS
+import ores3 as OR
 import world_art as WA
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -25,12 +27,17 @@ def board_size(fig):
 
 def build_world():
     items = {}   # path tuple -> entry
-    for group, table in (('monsters', MO.MONSTERS), ('monsters', MO.BOSSES)):
+    # 怪物 v3（bestiary.py）+ 首领 v3（bosses3.py）：三帧共用一个锚点（碰撞圆心）
+    for table in (BE.MONSTERS, BS.BOSSES):
         for kind, fn in table.items():
-            base = fn()
-            w, h = board_size(base)
-            for name, fig in zip(('idle', 'windup', 'hit'), MO.variants(base)):
-                items[(group, kind, name)] = entry_of(fig, w, h)
+            sp = fn()
+            anchor = getattr(sp, 'anchor', None)
+            for name, fig in zip(('idle', 'windup', 'hit'), BE.variants(sp)):
+                items[('monsters', kind, name)] = entry_of(fig, sp.w, sp.h, anchor)
+    # 矿石 v3（ores3.py）：oreArt[稀有度][小/中/大]，矿渣 / 钻石 / 问号袋只有 'one'
+    for rid, sizes in OR.all_ores().items():
+        for size, sp in sizes.items():
+            items[('oreArt', rid, size)] = entry_of(sp.pix, sp.w, sp.h)
     for kind, states in WA.DEVICES.items():
         ref = None
         for st, fn in states.items():
