@@ -1977,6 +1977,11 @@ function renderCrewSetup() {
     online.send({ type: 'crew', kind: 'tutorial', id: 'skip' });
   }
   const skipTutorialOn = online ? miner.skipTutorial ?? canSkipTutorial : localSkipsTutorial();
+  const myUnlocks = localUnlocks().join(',');
+  if (online && myUnlocks && (miner.unlocks ?? []).join(',') !== myUnlocks && sentUnlocks !== chapter.runSeed + ':' + myUnlocks) {
+    sentUnlocks = chapter.runSeed + ':' + myUnlocks;
+    online.send({ type: 'crew', kind: 'unlocks', id: myUnlocks });
+  }
   const pickedBy = id => seatsShown ? team.filter(p => (!online || online.isConnected(p.slot)) && p.character === id) : [];
 
   stage.innerHTML = `
@@ -2086,6 +2091,12 @@ function configureMiner(miner, kind, id) {
     renderChapter(false);
     return;
   }
+  // 联机：各人开局前报上自己浏览器里的局外解锁
+  if (kind === 'unlocks') {
+    miner.unlocks = V5.unlockList(id);
+    renderChapter(false);
+    return;
+  }
   // 开局不再选起始被动：人人空手下井，被动装备都在一路上拿
   if (kind !== 'character' || !Object.hasOwn(CHARACTERS, id) || miner.character === id) return;
   chooseCharacter(miner, id);
@@ -2097,7 +2108,10 @@ function startRun() {
   if (chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
   const team = getOccupiedPlayers();
-  if (!headless) for (const p of team) p.skipTutorial = localSkipsTutorial();
+  if (!headless) for (const p of team) {
+    p.skipTutorial = localSkipsTutorial();
+    p.unlocks = localUnlocks();
+  }
   // 联机多人照旧先进第一段，服务器再给每人开教程房；跳不跳在各自的教程房里定（startTutorialSeat）
   if (!(headless && currentPlayerCount > 1) && team.every(p => p.skipTutorial)) {
     skipTutorial();
@@ -2151,6 +2165,50 @@ function skipTutorial() {
   makeClearRewards('growth', players);
   chapter.phase = 'report';
   renderChapter();
+}
+
+// ---------- 局外解锁：第一次打倒第 1、2 章 Boss（到达熔岩矿脊、雷光深渊）、第一次通关 ----------
+// 记在这台电脑的浏览器里；之后每一局开局时带上，解锁的装备才会进自己的奖励和商店。团灭也不丢。
+const UNLOCKS_KEY = 'deepclaw.unlocks.v1';
+const UNLOCK_BOSS_STAGE = { lava: 0, storm: 1, clear: 2 };
+let sentUnlocks = null; // 联机：这一局已经把哪份解锁告诉过服务器
+let unlockToastTimer = null;
+
+function localUnlocks() {
+  if (headless) return [];
+  try { return V5.unlockList(JSON.parse(localStorage.getItem(UNLOCKS_KEY) ?? '[]')); } catch { return []; }
+}
+
+// 看这一局打到哪了；新到的写进存档并弹出提示
+function recordUnlocks() {
+  if (headless) return;
+  const had = localUnlocks();
+  const reached = Object.keys(UNLOCK_BOSS_STAGE).filter(key => !had.includes(key) &&
+    (chapter.stage > UNLOCK_BOSS_STAGE[key] || chapter.history.some(entry => entry.type === 'boss' && entry.stage === UNLOCK_BOSS_STAGE[key])));
+  if (!reached.length) return;
+  try { localStorage.setItem(UNLOCKS_KEY, JSON.stringify(V5.unlockList([...had, ...reached]))); } catch { return; }
+  showUnlockToast(reached);
+}
+
+function showUnlockToast(keys) {
+  let box = document.getElementById('unlockToast');
+  if (!box) {
+    box = document.createElement('aside');
+    box.id = 'unlockToast';
+    box.className = 'unlock-toast';
+    box.setAttribute('role', 'status');
+    box.addEventListener('click', () => { box.hidden = true; });
+    document.body.append(box);
+  }
+  box.innerHTML = keys.map(key => {
+    const group = V5.UNLOCKS[key];
+    return `<section><b class="unlock-toast-head">新解锁 · ${group.name}</b><small>${group.when}</small>
+      <span class="unlock-toast-gear">${group.gear.map(id => `<i>${gearName(id)}</i>`).join('')}</span></section>`;
+  }).join('') + '<p class="unlock-toast-foot">从下一局起会出现在奖励和商店里 · 点一下收起</p>';
+  box.hidden = false;
+  playSound('setComplete');
+  clearTimeout(unlockToastTimer);
+  unlockToastTimer = setTimeout(() => { box.hidden = true; }, 9000);
 }
 
 function startTrainingRound(round) {
@@ -2411,6 +2469,7 @@ function updateLift() {
 function paintChapter(moveFocus) {
   const phase = chapter.phase;
   if (chapter.history.some(entry => entry.id === `training-${TUTORIALS.ledger.length - 1}`)) markTutorialDoneHere();
+  recordUnlocks();
   const fighting = phase === 'combat';
   if (!fighting && gamePaused) togglePause(false);
   const sheet = document.getElementById('shaftSheet');

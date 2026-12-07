@@ -84,6 +84,56 @@
     if (V3.ITEMS.bl_vial) { V3.ITEMS.bl_vial.mods = GEAR.bl_vial.mods; V3.ITEMS.bl_vial.text = GEAR.bl_vial.text; }
   }
 
+  // ---------------------------------------------------------------- 局外解锁的装备
+  // 第一次到达熔岩矿脊、雷光深渊，第一次通关，各解锁一组。只进解锁过的那名玩家的奖励和商店（rollGear 的 unlocked）。
+  // 进度存在玩家自己的浏览器里；联机时开局前把自己的解锁告诉服务器。
+  const UNLOCKS = {
+    lava: { name: '熔岩装备', when: '第一次到达熔岩矿脊', gear: [] },
+    storm: { name: '雷光装备', when: '第一次到达雷光深渊', gear: [] },
+    clear: { name: '神话装备', when: '第一次通关', gear: [] },
+  };
+  function addUnlockGear(group, slot, id, name, faction, tier, data, text) {
+    addGear(id, name, faction, tier, data, text);
+    GEAR[id].unlock = group;
+    V3.ITEMS[id].unlock = group;
+    SLOT_OF[id] = slot;
+    UNLOCKS[group].gear.push(id);
+  }
+  // 熔岩矿脊：灼痕、矿渣、热浪
+  addUnlockGear('lava', 'head', 'lv_forge', '炉心钩头', 'blood', 2, { mods: { burn: 2, burnDmgMult: 0.25 } },
+    '甩出的矿命中挂 2 层灼痕；你点的灼痕伤害 +25%。');
+  addUnlockGear('lava', 'glove', 'lv_slag', '熔渣手套', 'supply', 2,
+    { mods: { slagDmgPct: 0.4 }, on: [on('reel', E('energy', 0.25), { when: { kind: 'slag' }, icd: 1 })] },
+    '甩出的矿渣伤害 +40%；拉回矿渣 +0.25 矿能（每秒最多一次）。');
+  addUnlockGear('lava', 'charm', 'lv_heat', '热浪护符', 'pack', 2,
+    { on: [on('fling', E('addLoad', { burn: 2 }), { when: { comboAtLeast: 8 } })] },
+    '连击 ≥8 时，每一甩命中挂 2 层灼痕。');
+  addUnlockGear('lava', 'lamp', 'lv_firecoat', '耐火矿灯', 'sanct', 2,
+    { mods: { dmgTaken: -0.06 }, on: [on('oilLost', E('shield', 3), { icd: 3 })] },
+    '受到伤害 -6%；掉灯油时 +3 灯罩（3 秒最多一次）。');
+  // 雷光深渊：电链、弹射放电、萤灵、定身
+  addUnlockGear('storm', 'rope', 'st_rod', '避雷钩索', 'snipe', 2,
+    { mods: { chain: 1 }, on: [on('interrupt', E('charge', 1))] },
+    '命中后电到旁边 1 个敌人（50%）；每次打断 +1 电荷。');
+  addUnlockGear('storm', 'glove', 'st_coil', '雷鳗线圈', 'ricochet', 3,
+    { on: [on('hit', E('dmgNearest', { dmg: 6, n: 1 }), { when: { bounce: true }, icd: 0.5 })] },
+    '每次弹射命中，再电最近的 1 个敌人 6 点（0.5 秒最多一次）。');
+  addUnlockGear('storm', 'lamp', 'st_wisp', '引雷萤灯', 'soul', 3,
+    { on: [on('roomStart', [E('charge', 2), E('summon', { kind: 'wisp', n: 1 })])] },
+    '每个房间开局 +2 电荷；炉心另唤出 1 只萤灵。');
+  addUnlockGear('storm', 'charm', 'st_ground', '接地锚链', 'anchor', 2,
+    { on: [on('interrupt', E('root', { sec: 1.2 }), { icd: 3 })] },
+    '打断时定住最近的敌人 1.2 秒（3 秒最多一次）。');
+  // 第一次通关：两件无色终阶
+  addUnlockGear('clear', 'head', 'my_crown', '空灯王冠', 'neutral', 4,
+    { mods: { maxOil: 15 }, on: [on('roomStart', E('teamShield', 8))] },
+    '终阶：灯油上限 +15；每个房间开局全队 +8 灯罩。');
+  addUnlockGear('clear', 'charm', 'my_oath', '掘金团誓约', 'neutral', 4,
+    { mods: { dmgPct: 0.1 }, on: [on('roomStart', [E('energy', 1), E('teamEnergy', 0.5)])] },
+    '终阶：直击 +10%；每个房间开局你 +1 矿能，队友各 +0.5 矿能。');
+  const unlockList = list => (Array.isArray(list) ? list : String(list ?? '').split(','))
+    .filter((key, i, all) => Object.hasOwn(UNLOCKS, key) && all.indexOf(key) === i);
+
   function kwOfGear(g) {
     if (!g) return null;
     if (g.faction === 'neutral') return g.gamble ? 'luck' : 'gold';
@@ -441,24 +491,26 @@
 
   // ---------------------------------------------------------------- 奖励 / 商店（不锁职业，所有装备一个池）
   const CAPSTONE_NEED = 2;
-  function rewardPool(rack, banished = []) {
+  function rewardPool(rack, banished = [], unlocked = []) {
     const kwc = keywordCounts(rack);
     const ban = new Set(banished.map(baseOf));
+    const open = new Set(unlockList(unlocked));
     return Object.values(GEAR).filter(g => {
       if (ban.has(g.id)) return false;
+      if (g.unlock && !open.has(g.unlock)) return false;
       if (g.kind === 'A' && rack.owned.includes(g.id)) return false;
       if (g.kind === 'P' && isGolden(rack, g.id)) return false;
       if (g.tier === 4 && g.faction !== 'neutral' && (kwc[kwOfGear(g)] ?? 0) < CAPSTONE_NEED) return false;
       return true;
     });
   }
-  function rollGear(rack, rng, { kind = 'normal', stage = 0, n = 3, banished = [], luck = 0, neutralShare = 0.2, exclude = [] } = {}) {
+  function rollGear(rack, rng, { kind = 'normal', stage = 0, n = 3, banished = [], luck = 0, neutralShare = 0.2, exclude = [], unlocked = [] } = {}) {
     const odds = (V4.TIER_ODDS[kind] ?? V4.TIER_ODDS.normal)[Math.max(0, Math.min(2, stage))].slice();
     const shift = Math.max(0, Math.min(1, 0.25 * luck));
     for (let t = 3; t > 0; t--) { const mv = odds[t - 1] * shift; odds[t - 1] -= mv; odds[t] += mv; }
     const kwc = keywordCounts(rack);
     const worn = new Set(equipBases(rack));
-    const pool = rewardPool(rack, banished);
+    const pool = rewardPool(rack, banished, unlocked);
     const seen = new Set(exclude);
     const out = [];
     const pick = (rngTable) => { const total = rngTable.reduce((a, r) => a + r[0], 0); let t = rng() * total; for (const r of rngTable) { t -= r[0]; if (t < 0) return r[1]; } return rngTable[rngTable.length - 1][1]; };
@@ -481,9 +533,9 @@
     }
     return out;
   }
-  function rollShop(rack, stage, rng, { luck = 0, removed = 0, mods = {} } = {}) {
-    const ids = rollGear(rack, rng, { kind: 'shop', stage, luck, n: 4, neutralShare: 0 });
-    ids.push(...rollGear(rack, rng, { kind: 'shop', stage, luck, n: 1, neutralShare: 1, exclude: ids }));
+  function rollShop(rack, stage, rng, { luck = 0, removed = 0, mods = {}, unlocked = [] } = {}) {
+    const ids = rollGear(rack, rng, { kind: 'shop', stage, luck, n: 4, neutralShare: 0, unlocked });
+    ids.push(...rollGear(rack, rng, { kind: 'shop', stage, luck, n: 1, neutralShare: 1, exclude: ids, unlocked }));
     const sale = Math.floor(rng() * ids.length);
     return { gear: ids.map((id, i) => ({ id, kind: GEAR[id].kind, price: Math.round(V4.gearPrice(id, stage, rng, mods) * (i === sale ? 0.5 : 1)), sale: i === sale })),
       remove: V3.removeCardPrice(removed, []) };
@@ -532,7 +584,7 @@
     variantId, variantDef, baseOf, kwOf, kwOfGear, colorOf, slotOf, scaleMods,
     previewEquip, equip, gainGear, unequip, gearSellValue, awardTalent, spendTalent, pickKeystone, keystoneOptions,
     bailout, addRally, rallyOnHit, addBoil, takeBoil, boilNeed, hasKeyword, tick, prepare, oreScale, fxScale,
-    rewardPool, rollGear, rollShop, describeVariant, talentSummary, EXT,
+    rewardPool, rollGear, rollShop, describeVariant, talentSummary, EXT, UNLOCKS, unlockList,
   };
   install();
   if (typeof module === 'object' && module.exports) module.exports = MinerBuildV5;

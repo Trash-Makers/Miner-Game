@@ -656,7 +656,7 @@
     boss: [[0, 0.35, 0.50, 0.15], [0, 0.15, 0.55, 0.30], [0, 0, 0.55, 0.45]],
   };
   const CAPSTONE_NEED = 3; // 拥有同流派 ≥3 件，该流派终阶才会出现
-  function gearPool(charId) { return Object.values(GEAR).filter(g => g.char === charId || g.faction === 'neutral'); }
+  function gearPool(charId) { return Object.values(GEAR).filter(g => !g.unlock && (g.char === charId || g.faction === 'neutral')); }
   // 3 选 1 等：返回装备 id；本房间被掷掉的（banished）和已拥有的不出
   function rollGear(charId, rng, { kind = 'normal', stage = 0, n = 3, owned = [], banished = [], luck = 0, neutralShare = 0.25, strictPool = false } = {}) {
     const odds = (TIER_ODDS[kind] ?? TIER_ODDS.normal)[Math.max(0, Math.min(2, stage))].slice();

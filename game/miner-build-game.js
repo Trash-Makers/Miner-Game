@@ -1109,7 +1109,7 @@ function updateThrownMines(step) {
 }
 
 function gearReward(p, kind, n, rng = worldOrRandom()) {
-  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck });
+  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks });
 }
 
 // 天赋点：成长房、精英房 +1，Boss +2，营火「悟」+1
@@ -1228,7 +1228,7 @@ function rewardHelpLines(displayItems, sharedScreen, canSkip) {
 function openShop() {
   chapter.shop = getOccupiedPlayers().map(p => ({
     ...V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
-      luck: p.mods.luck, removed: p.removedCards, mods: p.mods,
+      luck: p.mods.luck, removed: p.removedCards, mods: p.mods, unlocked: p.unlocks,
     }),
     remove: removeCardPrice(p.removedCards, V4.equipped(p.rack)),
     recipientSlot: p.slot,
