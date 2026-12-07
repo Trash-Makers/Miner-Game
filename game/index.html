@@ -1452,6 +1452,8 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed(), { soloS
     vote: null,
     voteLosers: [],
     notice: '',
+    deepLevel: headless ? 0 : localDeepLevel(),
+    startedAt: null,
   };
   crewSetupSlot = 0;
   chapter.route = generateRoute(chapter.runSeed);
@@ -1627,7 +1629,8 @@ function updateTopbarUI() {
   document.getElementById('rescueTip').hidden = currentPlayerCount === 1;
   document.getElementById('roster').classList.toggle('solo', currentPlayerCount === 1);
   document.getElementById('presetInfo').textContent =
-    `精英头目 ${currentPlayerCount} 只 · Boss ${World.bossHp(World.BOSS_ARENAS[chapter.stage], currentPlayerCount)} HP`;
+    `精英头目 ${currentPlayerCount} 只 · Boss ${Math.round(World.bossHp(World.BOSS_ARENAS[chapter.stage], currentPlayerCount) * deepMod('bossHp'))} HP` +
+    (chapter.deepLevel ? ` · 井深 ${chapter.deepLevel}` : '');
 }
 
 // ---------- Chapter Route ----------
@@ -1670,6 +1673,7 @@ function startRouteVote() {
 }
 
 function openRouteMap() {
+  applyDeepCurses();
   chapter.phase = 'map';
   startRouteVote();
   renderChapter();
@@ -1993,6 +1997,21 @@ function renderCrewSetup() {
     online.send({ type: 'crew', kind: 'unlocks', id: myUnlocks });
   }
   const pickedBy = id => seatsShown ? team.filter(p => (!online || online.isConnected(p.slot)) && p.character === id) : [];
+  // 井深：通关过一次才出现。同屏直接选；联机房主选，开房时先把自己上次选的档告诉服务器，队友只看
+  const deepStore = readDeepStore();
+  const deepLead = !online || online.canLead();
+  const deepLevel = chapter.deepLevel ?? 0;
+  if (online && deepLead && deepStore.unlocked && sentDeep !== chapter.runSeed) {
+    sentDeep = chapter.runSeed;
+    if (localDeepLevel() !== deepLevel) online.send({ type: 'crew', kind: 'depth', id: String(localDeepLevel()) });
+  }
+  const deepShown = deepLead ? deepStore.unlocked > 0 : deepLevel > 0;
+  const deepTop = deepLead ? deepStore.unlocked : Math.max(deepLevel, deepStore.unlocked);
+  const deepRules = DEEP_RULES.map((rule, index) => {
+    const n = index + 1;
+    if (n > deepTop) return `<li class="lock">${n}　通关井深 ${n - 1} 解锁</li>`;
+    return `<li class="${n <= deepLevel ? 'on' : ''}">${n}　${rule.text}</li>`;
+  }).join('');
 
   stage.innerHTML = `
     <img class="ui5-bg-art" src="miner-pixel-v2/screens/station.png" alt="">
@@ -2030,6 +2049,17 @@ function renderCrewSetup() {
         <div class="head"><span>${card.name}</span><span class="s cost">${card.cost} 矿能</span></div>
         <p class="s">${card.text}</p></div>`).join('')}
     </section>
+    ${deepShown ? `<div class="crew5-depth" role="group" aria-label="井深难度">
+      <button type="button" class="crew5-depth-step" data-crew-control="depth-down" data-crew-depth="${deepLevel - 1}"
+        aria-label="浅一档" ${!deepLead || deepLevel <= 0 ? 'disabled' : ''}>◀</button>
+      <span class="crew5-depth-label" tabindex="0" data-crew-control="depth-info">井深 <b>${deepLevel}</b></span>
+      <button type="button" class="crew5-depth-step" data-crew-control="depth-up" data-crew-depth="${deepLevel + 1}"
+        aria-label="深一档" ${!deepLead || deepLevel >= deepTop ? 'disabled' : ''}>▶</button>
+      <div class="crew5-depth-rules ui5-paper s" aria-hidden="true">
+        <div class="head">${deepLead ? '' : '房主选的 · '}井深 ${deepLevel}：${deepLevel ? `叠上前 ${deepLevel} 条` : '常规难度'}</div>
+        <ol>${deepRules}</ol>
+      </div>
+    </div>` : ''}
     ${canSkipTutorial ? `<button type="button" class="crew5-skip" data-crew-control="skip-tutorial" data-crew-skip
       aria-pressed="${skipTutorialOn}"><span class="box" aria-hidden="true"></span><span class="s">跳过教程，直接领教程奖励</span></button>` : ''}
     <div class="crew5-go"></div>
@@ -2040,6 +2070,10 @@ function renderCrewSetup() {
     if (chapter.phase !== 'setup') return;
     const control = event.target.closest('[data-crew-control]');
     if (!control || control.disabled) return;
+    if (control.hasAttribute('data-crew-depth')) {
+      setDeepLevel(Number(control.dataset.crewDepth));
+      return;
+    }
     if (control.hasAttribute('data-crew-skip')) {
       const skip = control.getAttribute('aria-pressed') !== 'true';
       if (online) online.send({ type: 'crew', kind: 'tutorial', id: skip ? 'skip' : 'play' });
@@ -2082,7 +2116,7 @@ function renderCrewSetup() {
       setup.querySelector(`[data-crew-control="seat-${next.slot}"]`)?.focus({ preventScroll: true });
       return true;
     }
-    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip')) {
+    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip, .crew5-depth')) {
       const go = stage.querySelector('.crew5-go .chapter-action');
       if (go && !go.disabled) go.click();
       return true;
@@ -2098,6 +2132,15 @@ function configureMiner(miner, kind, id) {
   if (chapter.phase !== 'setup') return;
   if (kind === 'tutorial') {
     miner.skipTutorial = id === 'skip';
+    renderChapter(false);
+    return;
+  }
+  // 井深：同屏直接改；联机只有房主报上来的才算（服务器那边已经挡掉别人的）
+  if (kind === 'depth') {
+    const level = Math.max(0, Math.min(DEEP_MAX, Number.parseInt(id, 10) || 0));
+    if (chapter.deepLevel === level) return;
+    chapter.deepLevel = level;
+    updateTopbarUI();
     renderChapter(false);
     return;
   }
@@ -2117,6 +2160,8 @@ function configureMiner(miner, kind, id) {
 function startRun() {
   if (chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
+  chapter.startedAt = Date.now();
+  if (!online && !headless) chapter.deepLevel = localDeepLevel();
   const team = getOccupiedPlayers();
   if (!headless) for (const p of team) {
     p.skipTutorial = localSkipsTutorial();
@@ -2182,6 +2227,7 @@ function skipTutorial() {
 const UNLOCKS_KEY = 'deepclaw.unlocks.v1';
 const UNLOCK_BOSS_STAGE = { lava: 0, storm: 1, clear: 2 };
 let sentUnlocks = null; // 联机：这一局已经把哪份解锁告诉过服务器
+let sentDeep = null;    // 联机房主：这一局已经把自己上次选的井深告诉过服务器
 let unlockToastTimer = null;
 
 function localUnlocks() {
@@ -2201,6 +2247,15 @@ function recordUnlocks() {
 }
 
 function showUnlockToast(keys) {
+  pushUnlockToast(keys.map(key => {
+    const group = V5.UNLOCKS[key];
+    return `<section><b class="unlock-toast-head">新解锁 · ${group.name}</b><small>${group.when}</small>
+      <span class="unlock-toast-gear">${group.gear.map(id => `<i>${gearName(id)}</i>`).join('')}</span></section>`;
+  }).join(''), '从下一局起会出现在奖励和商店里 · 点一下收起');
+}
+
+// 同一刻可能既解锁装备又解锁井深（第一次通关）：木牌还亮着就把新的一段接在后面，不顶掉前面那段
+function pushUnlockToast(sections, foot) {
   let box = document.getElementById('unlockToast');
   if (!box) {
     box = document.createElement('aside');
@@ -2210,15 +2265,108 @@ function showUnlockToast(keys) {
     box.addEventListener('click', () => { box.hidden = true; });
     document.body.append(box);
   }
-  box.innerHTML = keys.map(key => {
-    const group = V5.UNLOCKS[key];
-    return `<section><b class="unlock-toast-head">新解锁 · ${group.name}</b><small>${group.when}</small>
-      <span class="unlock-toast-gear">${group.gear.map(id => `<i>${gearName(id)}</i>`).join('')}</span></section>`;
-  }).join('') + '<p class="unlock-toast-foot">从下一局起会出现在奖励和商店里 · 点一下收起</p>';
+  const showing = !box.hidden && box.querySelector('section');
+  if (showing) box.querySelector('.unlock-toast-foot').insertAdjacentHTML('beforebegin', sections);
+  else box.innerHTML = sections + `<p class="unlock-toast-foot">${foot}</p>`;
   box.hidden = false;
-  playSound('setComplete');
+  if (!showing) playSound('setComplete');
   clearTimeout(unlockToastTimer);
   unlockToastTimer = setTimeout(() => { box.hidden = true; }, 9000);
+}
+
+// ---------- 井深：第一次通关后在井口选人界面出现的难度档 ----------
+// 井深 N 把前 N 条规则全部叠上。通关井深 N（N 是已经解锁的最深一档）解锁 N+1，最深 10 档。
+// 记在这台电脑的浏览器里；联机由房主选，服务器照房主报的档开局。
+const DEEP_KEY = 'deepclaw.depth.v1';
+const DEEP_MAX = 10;
+const DEEP_RULES = [
+  { text: '怪物血量 +10%', monsterHp: 1.1 },
+  { text: '精英伤害 +20%', eliteDmg: 1.2 },
+  { text: '商店价格 +15%', shop: 1.15 },
+  { text: '下井时牌组多一张「锈钩」', curse: 'x_rust' },
+  { text: 'Boss 血量 +15%', bossHp: 1.15 },
+  { text: '怪物伤害 +10%', monsterDmg: 1.1 },
+  { text: '怪物走得快 10%', monsterSpeed: 1.1 },
+  { text: '精英血量 +20%', eliteHp: 1.2 },
+  { text: '下井时再多一张「漏油」', curse: 'x_leak' },
+  { text: 'Boss 伤害 +20%', bossDmg: 1.2 },
+];
+let localDeepPick = null;
+
+function readDeepStore() {
+  if (headless) return { unlocked: 0, pick: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEEP_KEY) ?? '{}') ?? {};
+    const unlocked = Math.max(0, Math.min(DEEP_MAX, saved.unlocked | 0));
+    return { unlocked, pick: Math.max(0, Math.min(unlocked, saved.pick | 0)) };
+  } catch { return { unlocked: 0, pick: 0 }; }
+}
+
+function writeDeepStore(store) {
+  try { localStorage.setItem(DEEP_KEY, JSON.stringify(store)); } catch { /* 隐私模式下照样能玩 */ }
+}
+
+function localDeepLevel() {
+  const store = readDeepStore();
+  return Math.min(store.unlocked, localDeepPick ?? store.pick);
+}
+
+// 本局各项倍率：井深 N 叠前 N 条
+function deepMod(key, level = chapter?.deepLevel ?? 0) {
+  let mult = 1;
+  for (const rule of DEEP_RULES.slice(0, level)) if (typeof rule[key] === 'number') mult *= rule[key];
+  return mult;
+}
+
+function deepCurses(level = chapter?.deepLevel ?? 0) {
+  return DEEP_RULES.slice(0, level).map(rule => rule.curse).filter(Boolean);
+}
+
+function setDeepLevel(level) {
+  if (chapter.phase !== 'setup') return;
+  const store = readDeepStore();
+  const next = Math.max(0, Math.min(headless ? DEEP_MAX : store.unlocked, level | 0));
+  if (online) {
+    if (!online.canLead()) return;
+    online.send({ type: 'crew', kind: 'depth', id: String(next) });
+    localDeepPick = next;
+    writeDeepStore({ ...store, pick: next });
+    return;
+  }
+  localDeepPick = next;
+  chapter.deepLevel = next;
+  if (!headless) writeDeepStore({ ...store, pick: next });
+  updateTopbarUI();
+  renderChapter(false);
+}
+
+// 进采矿区那一刻把井深的诅咒牌塞进每个人的牌组（教程里不放）
+function applyDeepCurses() {
+  if (chapter.deepCursed) return;
+  chapter.deepCursed = true;
+  const curses = deepCurses();
+  if (!curses.length) return;
+  for (const p of getOccupiedPlayers()) for (const id of curses) addCurse(p.deck, id);
+}
+
+// 通关时：打的是已解锁的最深一档就再往下开一档
+function recordDeepClear() {
+  if (headless || chapter.phase !== 'won' || chapter.deepRecorded) return;
+  chapter.deepRecorded = true;
+  const store = readDeepStore();
+  const level = chapter.deepLevel ?? 0;
+  if (level < store.unlocked || store.unlocked >= DEEP_MAX) return;
+  const unlocked = level + 1;
+  writeDeepStore({ unlocked, pick: unlocked });
+  localDeepPick = null;
+  showDeepToast(unlocked);
+}
+
+function showDeepToast(level) {
+  const rule = DEEP_RULES[level - 1];
+  pushUnlockToast(`<section><b class="unlock-toast-head">新解锁 · 井深 ${level}</b>
+    <small>${level === 1 ? '第一次通关' : `通关井深 ${level - 1}`} · 选人界面右上角可选</small>
+    <span class="unlock-toast-gear"><i>多一条：${rule.text}</i></span></section>`, '点一下收起');
 }
 
 // ---------- 图鉴与战报：见过的怪、打倒的 Boss、拿过的装备从灰影点亮；每局结束记一份战报 ----------
@@ -2319,6 +2467,7 @@ function buildRunReport(at = Date.now()) {
     stage: chapter.stage + 1, depth: node?.depth != null ? node.depth + 1 : null,
     where: node && node.training == null ? nodeName(node) : '', boss: node?.type === 'boss' ? bossOfStage(chapter.stage) : null,
     rooms: floors, kills: chapter.runKills ?? 0, gold: getTeamGold(), players: currentPlayerCount, online: Boolean(online),
+    deepLevel: chapter.deepLevel ?? 0, secs: chapter.startedAt ? Math.max(0, Math.round((at - chapter.startedAt) / 1000)) : null,
     bosses: chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean),
     miners: codexMiners().map(p => ({
       character: p.character, gear: V5.equipBases(p.rack).filter(id => V4.GEAR[id]),
@@ -2335,6 +2484,8 @@ function addRunReport(store, report) {
   store.totals.runs = (store.totals.runs ?? 0) + 1;
   if (report.result === 'won') store.totals.won = (store.totals.won ?? 0) + 1;
   store.totals.best = Math.max(store.totals.best ?? 0, report.result === 'won' ? STAGES.length + 1 : report.stage);
+  if (report.result === 'won') store.totals.deepWon = Math.max(store.totals.deepWon ?? 0, report.deepLevel ?? 0);
+  if (report.result === 'won' && report.secs) store.totals.fastest = Math.min(store.totals.fastest ?? Infinity, report.secs);
   return store;
 }
 
@@ -2612,6 +2763,7 @@ function paintChapter(moveFocus) {
   const phase = chapter.phase;
   if (chapter.history.some(entry => entry.id === `training-${TUTORIALS.ledger.length - 1}`)) markTutorialDoneHere();
   recordUnlocks();
+  recordDeepClear();
   recordCodex();
   const fighting = phase === 'combat';
   if (!fighting && gamePaused) togglePause(false);
@@ -5370,7 +5522,7 @@ function updateHUD() {
   } else if (timed) {
     objective = `淘金 ${timedGrowthGold()}/${encounter.valueQuota}`;
   } else if (encounter.type === 'boss') {
-    objective = `阶段 ${1 + (world.boss.phase ?? 0)} · HP ${Math.max(0, Math.ceil(boss?.hp ?? 0))}/${World.bossHp(world.boss.id, world.players)}`;
+    objective = `阶段 ${1 + (world.boss.phase ?? 0)} · HP ${Math.max(0, Math.ceil(boss?.hp ?? 0))}/${boss?.maxHp ?? World.bossHp(world.boss.id, world.players)}`;
   } else {
     objective = `波次 ${world.wave ?? 0}/${world.waveCount} · 场上 ${monsters.length}`;
   }
@@ -5806,6 +5958,14 @@ function codexKiller(source, reason) {
   return (type === 'boss' ? World.BOSSES[id]?.name : World.MONSTERS[id]?.name) ?? '未知的东西';
 }
 
+// 一局用了多久：「23 分 05 秒」，过一小时写「1 时 02 分」
+function codexDuration(secs) {
+  if (!Number.isFinite(secs) || secs <= 0) return '';
+  const m = Math.floor(secs / 60), sec = secs % 60;
+  if (m >= 60) return `${Math.floor(m / 60)} 时 ${String(m % 60).padStart(2, '0')} 分`;
+  return m ? `${m} 分 ${String(sec).padStart(2, '0')} 秒` : `${sec} 秒`;
+}
+
 function codexTime(at) {
   const d = new Date(at);
   const two = n => String(n).padStart(2, '0');
@@ -5902,7 +6062,8 @@ function codexRunsTab(store) {
   const top = Object.entries(killers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([source, n]) => `${codexKiller(source)} ×${n}`);
   const rows = runs.slice().reverse().map(run => {
     const won = run.result === 'won';
-    const place = won ? '通关三章' : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`;
+    const place = (won ? '通关三章' : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`) +
+      (run.deepLevel ? ` · 井深 ${run.deepLevel}` : '');
     const crew = (run.miners ?? []).map(m => {
       const fall = won ? '' : ` · ${m.downedBy ? '倒在 ' + codexKiller(m.downedBy) : '没倒下'}`;
       const gear = (m.gear ?? []).map(id => V4.GEAR[id] ? `<img src="${MinerGameUI.gearArtUrl(id)}" alt="" title="${gearName(id)}"><i>${gearName(id)}</i>` : '').join('');
@@ -5912,10 +6073,14 @@ function codexRunsTab(store) {
     const mode = run.players > 1 ? `${run.players} 人${run.online ? '联机' : '同屏'}` : '单人';
     return `<li class="codex-run ${won ? 'is-won' : 'is-lost'}">
       <header><b>${place}</b>${won ? '' : `<span>${run.reason || '本局结束'}</span>`}<time>${codexTime(run.at)}</time></header>
-      <p class="codex-meta">${mode} · 过了 ${run.rooms} 个房间 · 击败 ${run.kills} · 库存 ${run.gold} 金${run.bosses?.length ? ` · 打倒 ${run.bosses.map(id => World.BOSSES[id]?.name).join('、')}` : ''}</p>
+      <p class="codex-meta">${mode}${run.secs ? ` · 用时 ${codexDuration(run.secs)}` : ''} · 过了 ${run.rooms} 个房间 · 击败 ${run.kills} · 库存 ${run.gold} 金${run.bosses?.length ? ` · 打倒 ${run.bosses.map(id => World.BOSSES[id]?.name).join('、')}` : ''}</p>
       ${crew}</li>`;
   }).join('');
-  return `<p class="codex-totals">共 ${totals.runs} 局 · 通关 ${totals.won ?? 0} 次 · 最深 ${best}${top.length ? ` · 最常倒在：${top.join('、')}` : ''}</p>
+  const records = [
+    totals.deepWon ? `通关过井深 ${totals.deepWon}` : '',
+    totals.fastest ? `最快通关 ${codexDuration(totals.fastest)}` : '',
+  ].filter(Boolean).map(text => ` · ${text}`).join('');
+  return `<p class="codex-totals">共 ${totals.runs} 局 · 通关 ${totals.won ?? 0} 次 · 最深 ${best}${records}${top.length ? ` · 最常倒在：${top.join('、')}` : ''}</p>
     <ol class="codex-runs">${rows}</ol>`;
 }
 

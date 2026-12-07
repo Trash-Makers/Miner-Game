@@ -231,6 +231,9 @@
   .ui5-game:not(.touch-play).at-mine-title #topbar :is(#presetInfo, #onlineStatus) { display: none; }
   .ui5-game:not(.touch-play)[data-phase="setup"] #topbar #onlineStatus { top: calc(var(--stage-t, 0px) + 21 * var(--u)); color: #8fe3b0; }
   .ui5-game:not(.touch-play)[data-phase="setup"] #topbar #onlineStatus:empty { display: none; }
+  /* 多人时木牌右边是坑位，难度说明和联机状态挪到坑位下面那条空着的横梁上 */
+  .ui5-game:not(.touch-play)[data-phase="setup"]:has(#crewSetup .crew5-seats) #topbar :is(#presetInfo, #onlineStatus) { left: calc(var(--stage-l, 0px) + 92 * var(--u)); top: calc(var(--stage-t, 0px) + 33 * var(--u)); }
+  .ui5-game:not(.touch-play)[data-phase="setup"]:has(#crewSetup .crew5-seats) #topbar #onlineStatus { top: calc(var(--stage-t, 0px) + 45 * var(--u)); }
 
   /* ---------- 战斗底栏 ----------
      每人一块深色面板，按同屏人数换排法（body[data-crew] 由 renderBuildHUD 写）：

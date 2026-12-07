@@ -60,7 +60,8 @@ function setupWorldRoom(type, growthMode) {
   }
   if (!room.boss) return;
   const { id, x, y } = room.boss;
-  const hp = World.bossHp(id, currentPlayerCount);
+  const hpMult = deepMod('bossHp');
+  const hp = hpMult === 1 ? World.bossHp(id, currentPlayerCount) : Math.round(World.bossHp(id, currentPlayerCount) * hpMult);
   const r = World.BOSSES[id].r;
   room.boss = { ...room.boss, ...World.newBoss(id, { seed }) };
   monsters.push({
@@ -519,11 +520,16 @@ function spawnWorldMonster(spec) {
   const pos = mouth && spec.x == null ? World.mouthSpawnPoint(mouth) : { x: spec.x, y: spec.y };
   const stats = World.monsterStats(kind, { chapter: room.chapter, players: room.players, room: room.room, elite, champion });
   const def = World.MONSTERS[kind];
+  // 井深：怪物、精英各自的血量和伤害倍率，走路速度（井深 0 全是 1）
+  const eliteRank = stats.rank !== 'normal';
+  const hpMult = deepMod('monsterHp') * (eliteRank ? deepMod('eliteHp') : 1);
+  const hp = hpMult === 1 ? stats.hp : Math.round(stats.hp * hpMult);
+  const dmg = stats.dmg * deepMod('monsterDmg') * (eliteRank ? deepMod('eliteDmg') : 1);
   const monster = {
     ...pos, worldKind: kind, id: ++worldMonsterId, alive: true,
     r: stats.r, kind: stats.keep ? 'ranged' : 'melee', rank: stats.rank, champion: stats.champion,
-    hp: stats.hp, maxHp: stats.hp, speed: stats.speed * activePreset.monsterSpeedScale * STAGES[chapter.stage].speed,
-    attackDamage: stats.dmg, attackRange: stats.range, attackKeep: stats.keep,
+    hp, maxHp: hp, speed: stats.speed * activePreset.monsterSpeedScale * STAGES[chapter.stage].speed * deepMod('monsterSpeed'),
+    attackDamage: dmg, attackRange: stats.range, attackKeep: stats.keep,
     state: 'approach', windup: 0, windupMax: (stats.windup || def.attack.fuse || def.attack.latch || 0) * 60,
     interruptImmuneUntil: 0, hitFlash: 0, bornAt: combatTime,
     armorVsSmall: def.armor?.vsSmall, championShield: World.CHAMPIONS[champion]?.blockFirst,
@@ -1272,7 +1278,7 @@ function startWorldBossAttack(b, m, player, event, players) {
 function finishWorldBossAttack(m) {
   const a = m.bossAttack;
   const scale = World.ROOM_SCALE.boss.dmg(chapter.stage);
-  const damage = Math.min(World.HIT_CAP, Math.round(a.dmg * World.DMG_UNIT[chapter.stage][currentPlayerCount] * scale));
+  const damage = Math.min(World.HIT_CAP, Math.round(a.dmg * World.DMG_UNIT[chapter.stage][currentPlayerCount] * scale * deepMod('bossDmg')));
   m.state = 'approach';
   m.bossAttack = null;
   const players = getAliveOccupiedPlayers();
@@ -1351,7 +1357,7 @@ function updateWorldBoss(m, dt, step, pulses, players) {
   if (tether?.downed) delete b.tetherSlot;
   // 吸油线的 drain 和灯蛾一样按 DMG_UNIT 折算（之前直接当「每秒 0.12 灯油」，几乎不掉，剪不剪都一样）
   else if (tether) drainWorldOil(tether, b, dt, World.BOSSES.empty_lamp.phases[1].attacks.siphon.drain *
-    World.DMG_UNIT[chapter.stage][currentPlayerCount] * World.ROOM_SCALE.boss.dmg(chapter.stage));
+    World.DMG_UNIT[chapter.stage][currentPlayerCount] * World.ROOM_SCALE.boss.dmg(chapter.stage) * deepMod('bossDmg'));
 
   if (m.stunUntil > combatTime || m.rootedUntil > combatTime || b.stunUntil > b.t) return;
   if (m.state === 'windup') {

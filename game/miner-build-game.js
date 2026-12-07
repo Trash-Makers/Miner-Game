@@ -1237,16 +1237,23 @@ function rewardHelpLines(displayItems, sharedScreen, canSkip) {
 }
 
 function openShop() {
-  chapter.shop = getOccupiedPlayers().map(p => ({
-    ...V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
+  // 井深 3 起商店整体涨价（删牌、重洗天赋一起涨）
+  const markup = deepMod('shop');
+  const marked = price => markup === 1 ? price : Math.round(price * markup);
+  chapter.shop = getOccupiedPlayers().map(p => {
+    const shop = V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
       luck: p.mods.luck, removed: p.removedCards, mods: p.mods, unlocked: p.unlocks,
-    }),
-    remove: removeCardPrice(p.removedCards, V4.equipped(p.rack)),
-    respec: V5.respecPrice(chapter.stage),
+    });
+    return {
+    ...shop,
+    gear: shop.gear.map(offer => ({ ...offer, price: marked(offer.price) })),
+    remove: marked(removeCardPrice(p.removedCards, V4.equipped(p.rack))),
+    respec: marked(V5.respecPrice(chapter.stage)),
     respecUsed: false,
     recipientSlot: p.slot,
     removeUsed: false,
-  }));
+    };
+  });
   chapter.shopRecipient = 0;
 }
 

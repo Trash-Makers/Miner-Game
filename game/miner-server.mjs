@@ -114,7 +114,11 @@ function command(slot, lead, full, message) {
   if (typeof message.id !== 'string' || message.id.length > 40) return;
   const { id } = message;
   if (message.type === 'reward') return claimReward(p, id);
-  if (message.type === 'crew') return configureMiner(p, message.kind, id);
+  if (message.type === 'crew') {
+    // 井深是整局的难度，只认房主
+    if (message.kind === 'depth' && !lead) return;
+    return configureMiner(p, message.kind, id);
+  }
   if (message.type === 'supply') return useSupply(id, p);
   if (message.type === 'action' && isPersonalShopAction(id)) return shopAction(p, id);
   if (message.type === 'action' && isShrineAction(id)) return shrineAction(p, id);
