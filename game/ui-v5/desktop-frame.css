@@ -391,12 +391,20 @@
     grid-area: hand; align-self: stretch; height: 100%;
     grid-template-columns: repeat(var(--hand-size), minmax(0, 1fr));
   }
+  /* 手牌一行只有 30 来像素高，卡名和费用上下叠两行会把卡名压扁：卡里只放卡名（最长「地毯式爆破+」也放得下），
+     费用只留数字，挂在右上角的黄底小牌上 */
   body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-hand:not(.deck-rack) .miner-hand-card {
-    border-width: calc(2 * var(--u)); border-image-width: calc(2 * var(--u)); padding: 0;
+    border-width: calc(2 * var(--u)); border-image-width: calc(2 * var(--u)); padding: 0 var(--u);
+    display: flex; align-items: center; justify-content: center;
   }
-  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .miner-hand-card b { font-size: var(--hud-fs-s, 12px); }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .miner-hand-card b { font-size: var(--hud-fs-s, 12px); min-width: 0; }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .miner-hand-card .slot-cost {
+    position: absolute; top: calc(-2 * var(--u)); right: calc(-2 * var(--u));
+    min-width: calc(6 * var(--u)); padding: var(--u) var(--u) 0; text-align: center; color: #0d0b14; background: #ffe3a1;
+  }
+  body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .miner-hand-card .slot-cost i { display: none; }
   body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack {
-    grid-area: rack; align-self: stretch; height: 100%; max-width: none; margin: 0;
+    grid-area: rack; align-self: stretch; height: 100%; max-width: none; margin: 0; display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 100%; gap: var(--u);
   }
   body:is([data-crew="3"], [data-crew="4"]).ui5-game:not(.touch-play) .deck-rack .gear-passive {

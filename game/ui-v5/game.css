@@ -624,6 +624,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game.has-equipment-rack #teamSuppliesToggle { bottom: calc(var(--hud-bottom) + 3px); }
 .ui5-game.has-equipment-rack #teamSupplies { bottom: calc(var(--hud-bottom) + 30px); }
 .ui5-game .slot-cost { display: block; color: #ffe3a1; font-size: 12px; }
+.ui5-game .slot-cost i { font-style: normal; }
 @media (max-width: 880px) {
   body.ui5-game.has-equipment-rack { --hud-bottom: 108px; }
   .ui5-game.has-equipment-rack .deck-readout [data-deck-status] { display: none; }
@@ -1107,6 +1108,9 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .gb-slot:is(:hover, :focus-visible, :focus) { outline: none; background: #3a2c40; box-shadow: inset 0 0 0 var(--gu) #f2a84a; }
 /* 共鸣：关键词图标 + 名字 + 件数 + 6 格（2/4/6 各一段）+ 等级 */
 .ui5-game .gb-kws { display: grid; gap: var(--gu); margin: 0; padding: 0; list-style: none; }
+/* 册子里通用的 h3 外边距、ul 左缩进会撑开纸娃娃和共鸣之间的空隙：这里压回去 */
+.ui5-game #shaftSheet #gearBag .gb-left > .gb-h { margin: var(--gu) 0 0; }
+#gearBag .gb-left > .gb-kws { padding: 0; }
 .ui5-game .gb-kw {
   display: flex; align-items: center; gap: calc(2 * var(--gu)); width: 100%; height: calc(13 * var(--gu)); padding: 0 calc(2 * var(--gu));
   font: inherit; line-height: 1; text-align: left; color: #9d90a8; background: #1a1626;
@@ -1438,6 +1442,8 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game #clearReward .ui5-ped .swap-old.is-empty::after, .ui5-game #clearReward .ui5-ped .swap-old.is-dup::after { content: none; }
 /* 商店货架：图标 1 倍；名字一行、对比一行、效果两行 */
 .ui5-game .ui5-shop-item .ped .gi.icon { position: absolute; left: 4px; top: 1px; }
+/* 展台石头上刻部位名：买之前就知道它进哪一格 */
+.ui5-game .ui5-shop-item .ped .base span { position: absolute; inset: -3px; display: flex; align-items: center; justify-content: center; font-size: var(--fs-s); line-height: 1; color: #c9b08a; }
 .ui5-game .ui5-shop-row.items .info .meta { display: flex; align-items: center; gap: 1px; height: calc(var(--fs-s) + 2px); overflow: hidden; white-space: nowrap; color: #e8c890; }
 .ui5-game .ui5-shop-row.items .info .meta .gi { margin: -2px 0; }
 .ui5-game .ui5-shop-row.items .info .meta span { overflow: hidden; text-overflow: ellipsis; }

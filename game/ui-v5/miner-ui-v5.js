@@ -1318,7 +1318,7 @@
       const icon = it.iconHtml ? it.iconHtml.replace('class="gi"', 'class="gi icon"') : `<img class="icon" src="${it.artUrl}" alt="">`;
       // 第二行：部位 · 换下谁 · 关键词计数（升级标箭头）；第三、四行是效果
       const meta = it.shortText || it.tags?.join(' · ') || '';
-      p.innerHTML = `<div class="ped">${icon}<div class="ui5-stone base"></div></div>
+      p.innerHTML = `<div class="ped">${icon}<div class="ui5-stone base">${it.slotName ? `<span>${it.slotName}</span>` : ''}</div></div>
         <div class="info"><div class="name">${it.name}${it.sale ? ' · 半价' : ''}</div>
           <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
           ${meta ? `<div class="meta s">${it.kwIconHtml || ''}<span>${meta}</span></div>` : ''}

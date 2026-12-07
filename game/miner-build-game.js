@@ -1621,7 +1621,7 @@ function renderBuildHUD() {
       return `<button type="button" class="miner-hand-card" data-miner-slot="${p.slot}" data-hand-index="${index}"
         data-card-key="${cardKey(entry)}" data-hand-type="${card.type}" data-rarity="${card.rarity}" aria-disabled="${!enough}"
         aria-label="${card.name} · ${cost} 矿能 · ${rolling ? '重掷' : status} · ${card.text}">
-        ${key}<b>${card.name}</b><span class="slot-cost">${cost} 矿能</span><span class="ui5-card-info" aria-hidden="true">${card.text}</span></button>`;
+        ${key}<b>${card.name}</b><span class="slot-cost">${cost}<i> 矿能</i></span><span class="ui5-card-info" aria-hidden="true">${card.text}</span></button>`;
     }).join('');
     const status = s.shuffleT > 0 ? '洗牌中' : `抽 ${s.draw.length} · 弃 ${s.discard.length} · 耗 ${s.exhaust.length}`;
     const shortStatus = s.shuffleT > 0 ? '洗牌中' : `抽${s.draw.length} 弃${s.discard.length} 耗${s.exhaust.length}`;

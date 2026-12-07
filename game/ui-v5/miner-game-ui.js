@@ -160,6 +160,7 @@
         tags: [card ? `主动 · ${card.cost} 矿能` : info.slotName, info.keywordName].filter(Boolean),
         text: card?.text ?? gear.text, color: info.colorHex, artUrl: card?.artUrl ?? equipment(gearArt(gear, V5.slotOf(id))),
         iconHtml: gearIcon(id), kwIconHtml: info.keyword ? gearIcon(`kw:${info.keyword}`) : '',
+        slotName: info.slotName || (card ? '主动' : ''),
         swap, res, swapHtml: swap ? `<span class="gd-swap">${swap.icon}<span>${swap.html}</span></span>` : '',
         resHtml: res.length ? `<span class="gd-res">${res.map(r => `<span class="gd-kw">${r.html}</span>`).join('')}</span>` : '',
         // 商店一行：本件关键词计数（升级标箭头）· 换下谁 · 换下那件让哪个共鸣掉级 · 新亮的联动
