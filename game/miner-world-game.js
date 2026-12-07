@@ -1325,8 +1325,13 @@ function updateWorldBoss(m, dt, step, pulses, players) {
       worldSound('bossAdds');
       const mouth = room.mouths[e.mouthIndex % room.mouths.length];
       const rng = World.makeRng(World.hashSeed(b.seed, 'squad', b.addCount));
+      let members = World.squadMembers(e.squad, rng, { chapter: room.chapter });
+      if (room.players === 1 && def.soloAdds) {
+        const seen = {};
+        members = members.filter(({ kind }) => (seen[kind] = (seen[kind] ?? 0) + 1) <= (def.soloAdds[kind] ?? Infinity));
+      }
       World.Director.inject(worldDirector, {
-        id: e.squad, mouth: mouth.id, members: World.squadMembers(e.squad, rng, { chapter: room.chapter }),
+        id: e.squad, mouth: mouth.id, members,
         lane: rng.int(0, room.players - 1),
       });
     } else if (e.type === 'bossSignature') {
@@ -1344,7 +1349,9 @@ function updateWorldBoss(m, dt, step, pulses, players) {
   }
   const tether = slots[b.tetherSlot]?.player;
   if (tether?.downed) delete b.tetherSlot;
-  else if (tether) drainWorldOil(tether, b, dt, World.BOSSES.empty_lamp.phases[1].attacks.siphon.drain);
+  // 吸油线的 drain 和灯蛾一样按 DMG_UNIT 折算（之前直接当「每秒 0.12 灯油」，几乎不掉，剪不剪都一样）
+  else if (tether) drainWorldOil(tether, b, dt, World.BOSSES.empty_lamp.phases[1].attacks.siphon.drain *
+    World.DMG_UNIT[chapter.stage][currentPlayerCount] * World.ROOM_SCALE.boss.dmg(chapter.stage));
 
   if (m.stunUntil > combatTime || m.rootedUntil > combatTime || b.stunUntil > b.t) return;
   if (m.state === 'windup') {

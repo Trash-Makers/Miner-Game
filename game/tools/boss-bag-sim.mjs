@@ -3,7 +3,8 @@
 // The bot reacts every REACT s with an aim error: it sometimes breaks wind-ups aimed at it with a
 // bare hook, fills its ore bag first, then throws down to one ore (kept as a blocker), and
 // otherwise hooks the nearest ore it has a clear line to.
-// Prints, per chapter boss and player count: win rate, median kill time, oil lost, blocks.
+// Prints, per chapter boss and player count: win rate, median kill time, oil lost, blocks, and how often the
+// bot used each boss mechanism (泄压阀 valve hooks, 吊灯 lamps lit, 吸油线 tether cuts).
 import { readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
@@ -16,6 +17,9 @@ const seeds = Number(process.argv[4] ?? 12);
 // Human-ish bot: think every REACT s, break wind-ups with chance BREAK, aim error ±AIM/2 rad.
 const POLICY = process.env.POLICY ?? 'stock'; // 'stock' fills the bag first, 'asap' throws on every catch
 const REACT = Number(process.env.REACT ?? 0.4), BREAK = Number(process.env.BREAK ?? 0.45), AIM = Number(process.env.AIM ?? 0.14);
+// Boss mechanisms: hook a ready 泄压阀 / an unlit 吊灯 with chance USE per think, and cut the 吸油线 by
+// flinging an ore across it. MECH=0 turns this off (the bot then plays like before the mechanisms existed).
+const MECH = process.env.MECH !== '0', USE = Number(process.env.USE ?? 0.6);
 // Chapter-end decks per class, copied from tools/build-v3-sim.mjs (cards only; items there are v3 ids).
 const BUILDS = {
   hammer: [
@@ -58,6 +62,12 @@ const game = new Script([
       return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     }
     const CHARS = DEFAULT_CHARACTERS;
+    let mechHits = { valve: 0, lampLit: 0, cut: 0 };
+    const applyWorldEventsBase = applyWorldEvents;
+    applyWorldEvents = function (events, ...rest) {
+      for (const e of events ?? []) if (e.type in mechHits) mechHits[e.type]++;
+      return applyWorldEventsBase(events, ...rest);
+    };
     function runBoss(stage, count, seed) {
       initGame(count, false, seed);
       const players = getOccupiedPlayers();
@@ -86,7 +96,12 @@ const game = new Script([
       const bossHp = boss.maxHp;
       let t = 0;
       const LIMIT = 240;
+      mechHits = { valve: 0, lampLit: 0, cut: 0 };
+      let tetherWas = null;
       while (t < LIMIT) {
+        const tether = encounter.world?.boss?.tetherSlot;
+        if (tetherWas != null && tether == null && !slots[tetherWas]?.player?.downed) mechHits.cut++;
+        tetherWas = tether ?? null;
         for (const p of getAliveOccupiedPlayers()) {
           if ((nextThink.get(p.slot) ?? 0) > t) continue;
           nextThink.set(p.slot, t + REACT * (0.75 + rnd() * 0.5));
@@ -105,6 +120,7 @@ const game = new Script([
         downed: players.filter(p => p.downed).length,
         blocks: stats.reduce((sum, s) => sum + s.blocks, 0),
         flings: players.reduce((sum, p) => sum + (p.flings ?? 0), 0),
+        ...mechHits,
       };
     }
     function aimCast(p, x, y, rnd) {
@@ -120,15 +136,60 @@ const game = new Script([
         if (s.hand.length !== before) return;
       }
     }
+    // A point on the 吸油线 (boss → drained miner) at least 30 px below y, so a throw from y can reach it
+    // going downward (throws are clamped to the lower half-plane).
+    function tetherPoint(bossM, target, y) {
+      if (bossM.y < y + 30) return null;
+      const s = Math.max(0.15, Math.min(0.85, (y + 40 - target.y) / (bossM.y - target.y)));
+      return { x: target.x + (bossM.x - target.x) * s, y: target.y + (bossM.y - target.y) * s };
+    }
+    function cutTether(p, rnd) {
+      const room = encounter.world, b = room?.boss;
+      const target = slots[b?.tetherSlot]?.player;
+      const bossM = monsters.find(m => m.alive && m.worldBoss);
+      if (!target || target.downed || !bossM || combatTime < p.flingReadyAt) return false;
+      const h = p.hook;
+      // Fling the ore being reeled from where the hook is (works for the drained miner too)
+      if (h?.state === 'reel' && canFlingReelingOre(p, h)) {
+        const at = tetherPoint(bossM, target, h.y);
+        if (!at) return false;
+        p.aimSource = 'keyboard';
+        p.facing = Math.atan2(at.y - h.y, at.x - h.x) + (rnd() - 0.5) * AIM;
+        flingOrThrow(p);
+        return true;
+      }
+      // Another miner throws a held ore across the line from their own spot
+      if (!h && target !== p && p.holding) {
+        const at = tetherPoint(bossM, target, p.y);
+        if (!at) return false;
+        p.aimSource = 'keyboard';
+        p.facing = Math.atan2(at.y - p.y, at.x - p.x) + (rnd() - 0.5) * AIM;
+        flingOrThrow(p);
+        return true;
+      }
+      return false;
+    }
+    function bossDevice(p) {
+      const room = encounter.world;
+      if (!room?.boss) return null;
+      const pit = slots[p.slot];
+      return room.mechanisms.find(m => ((m.kind === 'valve' && room.time >= m.state.readyAt) ||
+        (m.kind === 'lamp' && room.dark && room.time >= m.state.litUntil &&
+          !room.mechanisms.some(o => o.kind === 'lamp' && o.state.litUntil > room.time))) &&
+        inHookArc(p, m.x, m.y) && hasClearHookPath(pit, m.x, m.y));
+    }
     function think(p, rnd) {
       if (p.downed) return;
       playCards(p);
+      if (MECH && cutTether(p, rnd)) return;
       if (p.hook) return;
       const foes = monsters.filter(m => m.alive && !m.worldIntangible);
       const boss = foes.find(m => m.rank === 'boss');
       const threat = foes.filter(m => m.state === 'windup' && m.targetSlot === p.slot && inHookArc(p, m.x, m.y) &&
         hasClearHookPath(slots[p.slot], m.x, m.y)).sort((a, b) => b.windup / b.windupMax - a.windup / a.windupMax)[0];
       if (threat && !whiffLocked(p) && rnd() < BREAK) return aimCast(p, threat.x, threat.y, rnd);
+      const device = MECH && !whiffLocked(p) && bossDevice(p);
+      if (device && rnd() < USE) return aimCast(p, device.x, device.y, rnd);
       const pit = slots[p.slot];
       const reachable = ores.filter(o => o.alive && !o.pedestal && hasClearHookPath(pit, o.x, o.y));
       const n = p.oreBag?.length ?? 0;
@@ -158,15 +219,17 @@ const game = new Script([
   `,
 ].join('\n'), { filename: 'boss-bag-sim.js' });
 
-const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, SEEDS: seeds, REACT, BREAK, AIM, POLICY, process_decks: process.env.DECKS !== 'starter' }));
+const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, SEEDS: seeds, REACT, BREAK, AIM, POLICY, MECH, USE, process_decks: process.env.DECKS !== 'starter' }));
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
-console.log(`ore bag ${bag}, slag cap ${slagCap}, ${seeds} seeds per row, policy ${POLICY}, decks ${process.env.DECKS === 'starter' ? 'starter' : 'chapter-end'}, react ${REACT}s, break ${BREAK}, aim ±${AIM / 2}`);
-console.log('boss  players  win   kill-time(med)  boss-hp-left(med)  oil-lost(avg)  downed  blocks  throws');
+console.log(`ore bag ${bag}, slag cap ${slagCap}, ${seeds} seeds per row, policy ${POLICY}, decks ${process.env.DECKS === 'starter' ? 'starter' : 'chapter-end'}, react ${REACT}s, break ${BREAK}, aim ±${AIM / 2}, ` +
+  (MECH ? `mechanisms on (use ${USE})` : 'mechanisms off'));
+console.log('boss  players  win   kill-time(med)  boss-hp-left(med)  oil-lost(avg)  downed  blocks  throws  valve/lamp/cut');
 for (const { stage, count, runs } of rows) {
   const wins = runs.filter(r => r.win);
   const avg = key => runs.reduce((s, r) => s + r[key], 0) / runs.length;
   console.log(`ch${stage + 1}   ${count}P       ${String(Math.round(wins.length / runs.length * 100)).padStart(3)}%  ` +
     `${wins.length ? median(wins.map(r => r.time)).toFixed(0).padStart(5) + ' s' : '    —  '}         ` +
     `${(median(runs.map(r => r.bossLeft)) * 100).toFixed(0).padStart(3)}%              ${avg('oilLost').toFixed(0).padStart(4)}         ` +
-    `${avg('downed').toFixed(2)}    ${avg('blocks').toFixed(1).padStart(4)}   ${avg('flings').toFixed(0).padStart(4)}`);
+    `${avg('downed').toFixed(2)}    ${avg('blocks').toFixed(1).padStart(4)}   ${avg('flings').toFixed(0).padStart(4)}    ` +
+    ['valve', 'lampLit', 'cut'].map(k => avg(k).toFixed(1)).join(' / '));
 }

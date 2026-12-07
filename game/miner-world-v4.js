@@ -101,11 +101,12 @@
     { 1: 9, 2: 12, 3: 14, 4: 15 },
     { 1: 11, 2: 15, 3: 16, 4: 18 },
   ];
-  // Boss 血量 = 旧 boss 血量 × v3 boss 系数
+  // Boss 血量 = 旧 boss 血量 × v3 boss 系数；2026-12 按 tools/boss-bag-sim.mjs（会用泄压阀、吊灯、剪线的机器人）
+  // 调过：炉心 +12%（原来双人 100% 胜、15 秒打完），空灯之王 −10%（吸油线改成真掉油以后单双人都只剩四成多）
   const BOSS_HP = [
     { 1: 364, 2: 572, 3: 780, 4: 1040 },
-    { 1: 650, 2: 1030, 3: 1404, 4: 1872 },
-    { 1: 1166, 2: 1839, 3: 2508, 4: 3344 },
+    { 1: 728, 2: 1154, 3: 1572, 4: 2097 },
+    { 1: 1050, 2: 1655, 3: 2257, 4: 3010 },
   ];
   const ELITE = { hp: 1.65, dmg: 1.4, r: 1.3, cost: 2.2 };
   const HIT_CAP = 25;                // 任何单次伤害最多扣 25 灯油
@@ -458,10 +459,13 @@
           adds: { every: 24, first: 12, squads: ['haunt'] } },
         { from: 0.5, text: '空灯之王伸出一根细线，开始偷灯油！',
           attacks: { chain: { every: 4.2, first: 2, type: 'zap', windup: 1.1, dmg: 0.8, chain: { range: 260, pct: 0.6 } },
-            siphon: { every: 14, first: 3, type: 'tether', drain: 0.12, cutStun: 2 } },
+            siphon: { every: 14, first: 3, type: 'tether', drain: 0.07, cutStun: 2 } },
           signature: { id: 'lights_out', every: 16, first: 6, duration: 8, radius: 150 },
           adds: { every: 20, first: 8, squads: ['haunt', 'storm'] } },
       ],
+      // 单人时增援每种怪最多这么多只：空灯魂专挑一个人咬，两只一起来单人躲不开（tools/boss-bag-sim.mjs：
+      // 单人胜率 13% → 见提交说明）。多人照旧，伤害本来就分给几个人
+      soloAdds: { wraith: 1 },
     },
   };
 
