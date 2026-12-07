@@ -1457,6 +1457,7 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed(), { soloS
   };
   crewSetupSlot = 0;
   chapter.route = generateRoute(chapter.runSeed);
+  if (localDaily && dailyAllowed()) useDailySeed(true);
   for (const p of getOccupiedPlayers()) refreshStats(p);
   encounter = null;
   resetArena();
@@ -1630,7 +1631,7 @@ function updateTopbarUI() {
   document.getElementById('roster').classList.toggle('solo', currentPlayerCount === 1);
   document.getElementById('presetInfo').textContent =
     `精英头目 ${currentPlayerCount} 只 · Boss ${Math.round(World.bossHp(World.BOSS_ARENAS[chapter.stage], currentPlayerCount) * deepMod('bossHp'))} HP` +
-    (chapter.deepLevel ? ` · 井深 ${chapter.deepLevel}` : '');
+    (chapter.deepLevel ? ` · 井深 ${chapter.deepLevel}` : '') + (chapter.daily ? ' · 今日矿脉' : '');
 }
 
 // ---------- Chapter Route ----------
@@ -2005,7 +2006,12 @@ function renderCrewSetup() {
     sentDeep = chapter.runSeed;
     if (localDeepLevel() !== deepLevel) online.send({ type: 'crew', kind: 'depth', id: String(localDeepLevel()) });
   }
-  const deepShown = deepLead ? deepStore.unlocked > 0 : deepLevel > 0;
+  const deepAvail = deepLead ? deepStore.unlocked > 0 : deepLevel > 0;
+  const deepShown = deepAvail && !chapter.daily;
+  // 今日矿脉：单人、不联机才有；悬停看今天最好成绩
+  const dailyShown = !seatsShown && dailyAllowed();
+  const dailyOn = Boolean(chapter.daily);
+  const dailyDay = dailyShown ? readCodex().daily[dailyKey()] : null;
   const deepTop = deepLead ? deepStore.unlocked : Math.max(deepLevel, deepStore.unlocked);
   const deepRules = DEEP_RULES.map((rule, index) => {
     const n = index + 1;
@@ -2049,6 +2055,16 @@ function renderCrewSetup() {
         <div class="head"><span>${card.name}</span><span class="s cost">${card.cost} 矿能</span></div>
         <p class="s">${card.text}</p></div>`).join('')}
     </section>
+    ${dailyShown ? `<div class="crew5-daily-wrap${deepAvail ? ' beside-depth' : ''}">
+      <button type="button" class="crew5-daily" data-crew-control="daily" data-crew-daily aria-pressed="${dailyOn}">
+        <span class="box" aria-hidden="true"></span><span>今日矿脉</span></button>
+      <div class="crew5-daily-card ui5-paper s" aria-hidden="true">
+        <div class="head">今日矿脉 · ${dailyKey().slice(5)}</div>
+        <p>今天谁来挖都是同一张图：路线、房间、奖励和商店都一样，不叠井深。</p>
+        <p class="best">${dailyDay?.best ? `今天最好：<b>${dailyResult(dailyDay.best)}</b>　挖了 ${dailyDay.tries} 次` : '今天还没挖过'}</p>
+        ${dailyOn ? `<p class="seed">种子 ${World.seedLabel(chapter.runSeed)}</p>` : ''}
+      </div>
+    </div>` : ''}
     ${deepShown ? `<div class="crew5-depth" role="group" aria-label="井深难度">
       <button type="button" class="crew5-depth-step" data-crew-control="depth-down" data-crew-depth="${deepLevel - 1}"
         aria-label="浅一档" ${!deepLead || deepLevel <= 0 ? 'disabled' : ''}>◀</button>
@@ -2059,7 +2075,7 @@ function renderCrewSetup() {
         <div class="head">${deepLead ? '' : '房主选的 · '}井深 ${deepLevel}：${deepLevel ? `叠上前 ${deepLevel} 条` : '常规难度'}</div>
         <ol>${deepRules}</ol>
       </div>
-    </div>` : ''}
+    </div>` : deepAvail ? '<div class="crew5-depth off" aria-label="今日矿脉不叠井深">井深 <b>0</b><i>今日不叠</i></div>' : ''}
     ${canSkipTutorial ? `<button type="button" class="crew5-skip" data-crew-control="skip-tutorial" data-crew-skip
       aria-pressed="${skipTutorialOn}"><span class="box" aria-hidden="true"></span><span class="s">跳过教程，直接领教程奖励</span></button>` : ''}
     <div class="crew5-go"></div>
@@ -2070,6 +2086,10 @@ function renderCrewSetup() {
     if (chapter.phase !== 'setup') return;
     const control = event.target.closest('[data-crew-control]');
     if (!control || control.disabled) return;
+    if (control.hasAttribute('data-crew-daily')) {
+      setDaily(control.getAttribute('aria-pressed') !== 'true');
+      return;
+    }
     if (control.hasAttribute('data-crew-depth')) {
       setDeepLevel(Number(control.dataset.crewDepth));
       return;
@@ -2116,7 +2136,7 @@ function renderCrewSetup() {
       setup.querySelector(`[data-crew-control="seat-${next.slot}"]`)?.focus({ preventScroll: true });
       return true;
     }
-    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip, .crew5-depth')) {
+    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip, .crew5-depth, .crew5-daily-wrap')) {
       const go = stage.querySelector('.crew5-go .chapter-action');
       if (go && !go.disabled) go.click();
       return true;
@@ -2161,7 +2181,7 @@ function startRun() {
   if (chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
   chapter.startedAt = Date.now();
-  if (!online && !headless) chapter.deepLevel = localDeepLevel();
+  if (!online && !headless) chapter.deepLevel = chapter.daily ? 0 : localDeepLevel();
   const team = getOccupiedPlayers();
   if (!headless) for (const p of team) {
     p.skipTutorial = localSkipsTutorial();
@@ -2274,6 +2294,61 @@ function pushUnlockToast(sections, foot) {
   unlockToastTimer = setTimeout(() => { box.hidden = true; }, 9000);
 }
 
+// ---------- 今日矿脉：单人每天一张固定的图 ----------
+// 种子由本地日期算出：今天谁来挖都是同一条路线、同样的房间、奖励和商店。不叠井深。
+// 每天的最好成绩记在图鉴里（只留最近 14 天）。
+const DAILY_KEEP = 14;
+let localDaily = false; // 选人界面的开关；只在单人、不联机时出现
+
+function dailyKey(date = new Date()) {
+  const two = n => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+function dailySeed(key = dailyKey()) {
+  return World.hashSeed('daily', key);
+}
+
+function dailyAllowed() {
+  return !headless && !online && currentPlayerCount === 1 && !tutorialSandbox;
+}
+
+function useDailySeed(on) {
+  const key = dailyKey();
+  chapter.daily = on ? key : null;
+  chapter.runSeed = on ? dailySeed(key) : readRunSeed() ?? Math.floor(Math.random() * 0x100000000);
+  chapter.route = generateRoute(chapter.runSeed);
+  chapter.deepLevel = on ? 0 : localDeepLevel();
+}
+
+function setDaily(on) {
+  if (chapter.phase !== 'setup' || !dailyAllowed()) return;
+  localDaily = on;
+  useDailySeed(on);
+  updateTopbarUI();
+  renderChapter(false);
+}
+
+// 今日矿脉排名：通关比没通关好，通关越快越好；没通关比谁挖得深（章、层）
+function dailyRank(run) {
+  return run.result === 'won' ? 1e6 - Math.min(run.secs ?? 99999, 99999) : run.stage * 1000 + (run.depth ?? 0) * 10;
+}
+
+function dailyResult(run) {
+  if (!run) return '';
+  return run.result === 'won' ? `通关${run.secs ? ' · ' + codexDuration(run.secs) : ''}` : `第 ${run.stage} 章${run.depth ? ` 第 ${run.depth} 层` : ''}`;
+}
+
+function addDailyReport(store, report) {
+  if (!report.daily) return;
+  const day = store.daily[report.daily] ?? { tries: 0, best: null };
+  day.tries++;
+  const summary = { result: report.result, stage: report.stage, depth: report.depth, secs: report.secs, kills: report.kills, rooms: report.rooms };
+  if (!day.best || dailyRank(summary) > dailyRank(day.best)) day.best = summary;
+  store.daily[report.daily] = day;
+  for (const key of Object.keys(store.daily).sort().slice(0, -DAILY_KEEP)) delete store.daily[key];
+}
+
 // ---------- 井深：第一次通关后在井口选人界面出现的难度档 ----------
 // 井深 N 把前 N 条规则全部叠上。通关井深 N（N 是已经解锁的最深一档）解锁 N+1，最深 10 档。
 // 记在这台电脑的浏览器里；联机由房主选，服务器照房主报的档开局。
@@ -2323,7 +2398,7 @@ function deepCurses(level = chapter?.deepLevel ?? 0) {
 }
 
 function setDeepLevel(level) {
-  if (chapter.phase !== 'setup') return;
+  if (chapter.phase !== 'setup' || chapter.daily) return;
   const store = readDeepStore();
   const next = Math.max(0, Math.min(headless ? DEEP_MAX : store.unlocked, level | 0));
   if (online) {
@@ -2377,7 +2452,7 @@ let codexReported = false; // 这一局（停在结算画面时）的战报写�
 let codexSightAt = 0;
 
 function emptyCodex() {
-  return { monsters: {}, bosses: {}, beaten: {}, gear: {}, runs: [], totals: { runs: 0, won: 0, best: 0 } };
+  return { monsters: {}, bosses: {}, beaten: {}, gear: {}, runs: [], totals: { runs: 0, won: 0, best: 0 }, daily: {} };
 }
 
 function readCodex() {
@@ -2386,7 +2461,7 @@ function readCodex() {
   try {
     const saved = JSON.parse(localStorage.getItem(CODEX_KEY) ?? 'null');
     if (!saved || typeof saved !== 'object') return store;
-    for (const key of ['monsters', 'bosses', 'beaten', 'gear']) {
+    for (const key of ['monsters', 'bosses', 'beaten', 'gear', 'daily']) {
       if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key])) store[key] = saved[key];
     }
     if (Array.isArray(saved.runs)) store.runs = saved.runs.filter(run => run && typeof run === 'object').slice(-CODEX_RUNS);
@@ -2468,6 +2543,7 @@ function buildRunReport(at = Date.now()) {
     where: node && node.training == null ? nodeName(node) : '', boss: node?.type === 'boss' ? bossOfStage(chapter.stage) : null,
     rooms: floors, kills: chapter.runKills ?? 0, gold: getTeamGold(), players: currentPlayerCount, online: Boolean(online),
     deepLevel: chapter.deepLevel ?? 0, secs: chapter.startedAt ? Math.max(0, Math.round((at - chapter.startedAt) / 1000)) : null,
+    daily: chapter.daily ?? null,
     bosses: chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean),
     miners: codexMiners().map(p => ({
       character: p.character, gear: V5.equipBases(p.rack).filter(id => V4.GEAR[id]),
@@ -2486,6 +2562,7 @@ function addRunReport(store, report) {
   store.totals.best = Math.max(store.totals.best ?? 0, report.result === 'won' ? STAGES.length + 1 : report.stage);
   if (report.result === 'won') store.totals.deepWon = Math.max(store.totals.deepWon ?? 0, report.deepLevel ?? 0);
   if (report.result === 'won' && report.secs) store.totals.fastest = Math.min(store.totals.fastest ?? Infinity, report.secs);
+  addDailyReport(store, report);
   return store;
 }
 
@@ -6062,7 +6139,8 @@ function codexRunsTab(store) {
   const top = Object.entries(killers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([source, n]) => `${codexKiller(source)} ×${n}`);
   const rows = runs.slice().reverse().map(run => {
     const won = run.result === 'won';
-    const place = (won ? '通关三章' : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`) +
+    const place = (run.daily ? `今日矿脉 ${run.daily.slice(5)} · ` : '') +
+      (won ? '通关三章' : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`) +
       (run.deepLevel ? ` · 井深 ${run.deepLevel}` : '');
     const crew = (run.miners ?? []).map(m => {
       const fall = won ? '' : ` · ${m.downedBy ? '倒在 ' + codexKiller(m.downedBy) : '没倒下'}`;
@@ -6076,8 +6154,10 @@ function codexRunsTab(store) {
       <p class="codex-meta">${mode}${run.secs ? ` · 用时 ${codexDuration(run.secs)}` : ''} · 过了 ${run.rooms} 个房间 · 击败 ${run.kills} · 库存 ${run.gold} 金${run.bosses?.length ? ` · 打倒 ${run.bosses.map(id => World.BOSSES[id]?.name).join('、')}` : ''}</p>
       ${crew}</li>`;
   }).join('');
+  const today = store.daily?.[dailyKey()];
   const records = [
     totals.deepWon ? `通关过井深 ${totals.deepWon}` : '',
+    today?.best ? `今日矿脉最好 ${dailyResult(today.best)}` : '',
     totals.fastest ? `最快通关 ${codexDuration(totals.fastest)}` : '',
   ].filter(Boolean).map(text => ` · ${text}`).join('');
   return `<p class="codex-totals">共 ${totals.runs} 局 · 通关 ${totals.won ?? 0} 次 · 最深 ${best}${records}${top.length ? ` · 最常倒在：${top.join('、')}` : ''}</p>
