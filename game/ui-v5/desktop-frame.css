@@ -476,4 +476,35 @@
   /* 7 个部位排成 4 + 3 两行（原来 3 + 3 + 1 三行），整张册子少一行高 */
   .ui5-game:not(.touch-play) #shaftSheet #gearBag .deck-bag-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ui5-game:not(.touch-play) #shaftSheet #gearBag .gear-kws { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(130 * var(--u))), 1fr)); gap: calc(3 * var(--u)); }
+  /* 图鉴 · 战报：和装备册同宽，怪物按 --u 整数倍放大（列表 1 倍、上方大图 2 倍、Boss 1 倍） */
+  .ui5-game:not(.touch-play) #shaftSheet:has(#shaftCodex:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }
+  .ui5-game:not(.touch-play) #codexBook { gap: calc(4 * var(--u)); --k: var(--u); --k-big: calc(2 * var(--u)); --k-boss: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook .codex-body { gap: calc(4 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-grid { grid-template-columns: repeat(auto-fill, minmax(calc(50 * var(--u)), 1fr)); gap: calc(3 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-entry {
+    grid-template-rows: calc(26 * var(--u)) auto auto; gap: var(--u); padding: calc(3 * var(--u)) calc(2 * var(--u));
+    font: var(--hud-fs-s, 12px)/1.35 var(--pixel-font); border-width: var(--u);
+  }
+  .ui5-game:not(.touch-play) #codexBook .codex-entry[aria-pressed="true"] { box-shadow: inset 0 0 0 var(--u) #ffd27e; }
+  .ui5-game:not(.touch-play) #codexBook .codex-entry:focus-visible { outline-width: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook .codex-art img { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-gear .codex-entry { grid-template-rows: calc(22 * var(--u)) auto auto; }
+  .ui5-game:not(.touch-play) #codexBook :is(.codex-detail, .codex-boss) {
+    grid-template-columns: calc(66 * var(--u)) 1fr; gap: calc(6 * var(--u));
+    padding: calc(4 * var(--u)) calc(5 * var(--u)); border-width: var(--u); border-left-width: calc(2 * var(--u));
+  }
+  .ui5-game:not(.touch-play) #codexBook :is(.codex-detail, .codex-boss) > div { gap: calc(2 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-art-big { height: calc(56 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-art-big img { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-detail { top: calc(-4 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-group { gap: calc(4 * var(--u)); margin-top: calc(2 * var(--u)); border-bottom-width: var(--u); padding-bottom: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook :is(.codex-unlocks, .codex-runs, .codex-bosses) { gap: calc(3 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-unlocks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ui5-game:not(.touch-play) #codexBook :is(.codex-unlock, .codex-run) {
+    gap: var(--u); padding: calc(3 * var(--u)) calc(5 * var(--u)); border-width: var(--u); border-left-width: calc(2 * var(--u));
+  }
+  .ui5-game:not(.touch-play) #codexBook .codex-run header { gap: var(--u) calc(6 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-gear { gap: var(--u) calc(4 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-gear img { width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-gear i { margin-left: calc(-2 * var(--u)); }
 }

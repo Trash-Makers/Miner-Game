@@ -125,8 +125,9 @@ html.shaft-pause-open { overflow: hidden; }
 }
 
 .shaft-junction {
-  --first-row: 54px;
-  --row-spacing: 42px;
+  /* 五条岔路（单人、多人、设置、教程、图鉴）左右交替：同一侧相隔两行，招牌不会互相压住 */
+  --first-row: 50px;
+  --row-spacing: 37px;
   position: absolute;
   top: 0;
   left: calc(257px * var(--px));
@@ -149,6 +150,7 @@ html.shaft-pause-open { overflow: hidden; }
 .shaft-cage[data-row="1"] { --row: 1; }
 .shaft-cage[data-row="2"] { --row: 2; }
 .shaft-cage[data-row="3"] { --row: 3; }
+.shaft-cage[data-row="4"] { --row: 4; }
 .shaft-cage.is-arriving { animation: shaft-cage-arrive .6s steps(12, end); }
 @keyframes shaft-cage-arrive { from { top: calc(-34px * var(--junction-px)); } }
 
@@ -200,6 +202,7 @@ html.shaft-pause-open { overflow: hidden; }
 .shaft-tunnel:nth-child(2) { --row: 1; }
 .shaft-tunnel:nth-child(3) { --row: 2; }
 .shaft-tunnel:nth-child(4) { --row: 3; }
+.shaft-tunnel:nth-child(5) { --row: 4; }
 
 .shaft-tunnel-art, .shaft-lamp-glow, .shaft-cart { position: absolute; pointer-events: none; }
 .shaft-tunnel-art {
@@ -336,8 +339,8 @@ html.shaft-pause-open { overflow: hidden; }
   .shaft-frame { height: auto; }
   .shaft-frame-view { height: auto; aspect-ratio: 16 / 9; }
   .shaft-junction {
-    --first-row: 30px;
-    --row-spacing: 39px;
+    --first-row: 28px;
+    --row-spacing: 33px;
     position: relative;
     left: 50%;
     height: calc(202px * var(--junction-px));

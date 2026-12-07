@@ -393,6 +393,14 @@
             <img src="miner-pixel-v2/ui/tutorial.png" alt="">教程
           </button>
         </div>
+        <div class="shaft-tunnel" data-side="L">
+          <img class="shaft-tunnel-art" data-dim="miner-pixel-v2/scenes/tunnel-codex-dim.png" data-lit="miner-pixel-v2/scenes/tunnel-codex-lit.png" src="miner-pixel-v2/scenes/tunnel-codex-dim.png" alt="">
+          <img class="shaft-cart" src="miner-pixel-v2/scenes/cart.png" alt="">
+          <img class="shaft-lamp-glow" src="miner-pixel-v2/scenes/lamp-glow.png" alt="">
+          <button class="action-btn shaft-branch" data-shaft-sheet="codex" type="button" tabindex="-1">
+            <img src="miner-pixel-v2/ui/codex.png" alt="">图鉴
+          </button>
+        </div>
       </nav>
     </div>
     <p class="shaft-hint">↑↓ 选择岔路　Enter 确认</p>
@@ -494,6 +502,7 @@
   <section id="shaftCrew" hidden><div id="roster"></div></section>
   <section id="shaftDeck" hidden><div id="deckBag"></div></section>
   <section id="shaftGear" hidden><div id="gearBag"></div></section>
+  <section id="shaftCodex" hidden><div id="codexBook"></div></section>
   <section id="shaftManual" hidden>
     <ul>
       <li><b>出钩</b> · 钩头只在脚下矿层里来回摆，等它扫到矿石方向，按 W 或点击左键。空钩收回后要缓半秒（钩头变暗）才能再出钩。</li>
@@ -2211,6 +2220,138 @@ function showUnlockToast(keys) {
   unlockToastTimer = setTimeout(() => { box.hidden = true; }, 9000);
 }
 
+// ---------- 图鉴与战报：见过的怪、打倒的 Boss、拿过的装备从灰影点亮；每局结束记一份战报 ----------
+// 和局外解锁一样记在这台电脑的浏览器里。联机也照记：怪按自己画面上见到的算，装备只算自己拿到的。
+const CODEX_KEY = 'deepclaw.codex.v1';
+const CODEX_RUNS = 20; // 战报留最近 20 局；总局数、通关数、最深记录另外累计
+let codexReported = false; // 这一局（停在结算画面时）的战报写过了没有
+let codexSightAt = 0;
+
+function emptyCodex() {
+  return { monsters: {}, bosses: {}, beaten: {}, gear: {}, runs: [], totals: { runs: 0, won: 0, best: 0 } };
+}
+
+function readCodex() {
+  const store = emptyCodex();
+  if (headless) return store;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CODEX_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return store;
+    for (const key of ['monsters', 'bosses', 'beaten', 'gear']) {
+      if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key])) store[key] = saved[key];
+    }
+    if (Array.isArray(saved.runs)) store.runs = saved.runs.filter(run => run && typeof run === 'object').slice(-CODEX_RUNS);
+    if (saved.totals && typeof saved.totals === 'object') Object.assign(store.totals, saved.totals);
+  } catch { /* 存档坏了就当新的 */ }
+  return store;
+}
+
+function writeCodex(store) {
+  if (headless) return;
+  try { localStorage.setItem(CODEX_KEY, JSON.stringify(store)); } catch { /* 存不下就算了 */ }
+}
+
+// 把新见到的东西并进图鉴；返回新点亮了几样。纯函数，不碰存档
+function mergeCodex(store, found, at = Date.now()) {
+  let lit = 0;
+  for (const key of ['monsters', 'bosses', 'beaten', 'gear']) {
+    for (const id of found[key] ?? []) {
+      if (store[key][id]) continue;
+      store[key][id] = at;
+      lit++;
+    }
+  }
+  return lit;
+}
+
+const bossOfStage = stage => Object.keys(World.BOSSES).find(id => World.BOSSES[id].chapter === stage) ?? null;
+
+// 这台电脑上的矿工：本地（单人、同屏）是所有人，联机只算自己那个座位
+function codexMiners() {
+  if (online) {
+    const p = slots[online.slot]?.player;
+    return p ? [p] : [];
+  }
+  return getOccupiedPlayers();
+}
+
+// 现在画面上的怪（含 Boss）
+function codexSightings() {
+  const found = { monsters: [], bosses: [] };
+  for (const m of monsters ?? []) {
+    if (m.worldBoss) found.bosses.push(m.worldBoss);
+    else if (m.worldKind && World.MONSTERS[m.worldKind]) found.monsters.push(m.worldKind);
+  }
+  return found;
+}
+
+function codexFound() {
+  const gear = new Set();
+  for (const p of codexMiners()) {
+    for (const id of [...(p.rack?.owned ?? []), ...(p.equipment ?? [])]) {
+      const base = V5.baseOf(id);
+      if (V4.GEAR[base]) gear.add(base);
+    }
+  }
+  const beaten = chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean);
+  const sight = chapter.phase === 'combat' ? codexSightings() : { monsters: [], bosses: [] };
+  return { monsters: sight.monsters, bosses: [...sight.bosses, ...beaten], beaten, gear: [...gear] };
+}
+
+// 战斗中每半秒看一眼画面上的怪；有新的就马上记下（很少发生，不怕频繁写）
+function noteCodexSightings(now) {
+  if (headless || now - codexSightAt < 500) return;
+  codexSightAt = now;
+  const found = codexSightings();
+  if (!found.monsters.length && !found.bosses.length) return;
+  const store = readCodex();
+  if (mergeCodex(store, found)) writeCodex(store);
+}
+
+// 一局的战报：打到哪、被谁打倒、带了什么。结算画面（团灭或通关）时写一次
+function buildRunReport(at = Date.now()) {
+  const won = chapter.phase === 'won';
+  const node = chapter.current;
+  const floors = chapter.history.filter(entry => entry.id && !String(entry.id).startsWith('training-')).length;
+  return {
+    at, result: won ? 'won' : 'lost', reason: won ? '通关' : chapter.notice || '',
+    stage: chapter.stage + 1, depth: node?.depth != null ? node.depth + 1 : null,
+    where: node && node.training == null ? nodeName(node) : '', boss: node?.type === 'boss' ? bossOfStage(chapter.stage) : null,
+    rooms: floors, kills: chapter.runKills ?? 0, gold: getTeamGold(), players: currentPlayerCount, online: Boolean(online),
+    bosses: chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean),
+    miners: codexMiners().map(p => ({
+      character: p.character, gear: V5.equipBases(p.rack).filter(id => V4.GEAR[id]),
+      owned: (p.rack?.owned ?? []).filter(id => V4.GEAR[V5.baseOf(id)]).length,
+      deck: p.deck.length, talents: p.rack?.talent?.earned ?? 0, downedBy: p.downed ? p.downedBy ?? null : null,
+    })),
+  };
+}
+
+// 把这一局记进战报：留最近 20 局，累计总局数、通关数、最深到第几章
+function addRunReport(store, report) {
+  store.runs.push(report);
+  store.runs = store.runs.slice(-CODEX_RUNS);
+  store.totals.runs = (store.totals.runs ?? 0) + 1;
+  if (report.result === 'won') store.totals.won = (store.totals.won ?? 0) + 1;
+  store.totals.best = Math.max(store.totals.best ?? 0, report.result === 'won' ? STAGES.length + 1 : report.stage);
+  return store;
+}
+
+function recordCodex() {
+  if (headless) return;
+  const phase = chapter.phase;
+  const over = phase === 'lost' || phase === 'won';
+  if (!over) codexReported = false;
+  const store = readCodex();
+  let changed = mergeCodex(store, codexFound()) > 0;
+  if (over && !codexReported && chapter.history.length) {
+    codexReported = true;
+    addRunReport(store, buildRunReport());
+    changed = true;
+  }
+  if (changed) writeCodex(store);
+}
+
 function startTrainingRound(round) {
   chapter.current = { id: `training-${round}`, type: 'growth', growthMode: 'hunt', training: round };
   chapter.notice = '';
@@ -2470,6 +2611,7 @@ function paintChapter(moveFocus) {
   const phase = chapter.phase;
   if (chapter.history.some(entry => entry.id === `training-${TUTORIALS.ledger.length - 1}`)) markTutorialDoneHere();
   recordUnlocks();
+  recordCodex();
   const fighting = phase === 'combat';
   if (!fighting && gamePaused) togglePause(false);
   const sheet = document.getElementById('shaftSheet');
@@ -3092,6 +3234,14 @@ function nearbyMonsters(target, radius) {
     .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
 }
 
+// 战报用：是谁把人打倒的。怪写 monster:种类，Boss（包括吸油线）写 boss:编号，别的（下井耗油、付油）写 null
+function hurtSource(attacker) {
+  if (attacker?.worldBoss) return 'boss:' + attacker.worldBoss;
+  if (attacker?.worldKind) return 'monster:' + attacker.worldKind;
+  if (typeof attacker?.id === 'string' && World.BOSSES[attacker.id]) return 'boss:' + attacker.id;
+  return null;
+}
+
 function losePlayerOil(p, amount, flash = true, attacker = null) {
   if (!p || p.downed || amount <= 0) return;
   if (flash) {
@@ -3140,6 +3290,7 @@ function losePlayerOil(p, amount, flash = true, attacker = null) {
       return;
     }
     p.downed = true;
+    p.downedBy = hurtSource(attacker);
     p.summons = [];
     p.rescueTarget = null;
     p.hook = null;
@@ -3630,6 +3781,7 @@ function openSheet(id) {
     crew: ['矿工名册', 'shaftCrew'],
     deck: ['卡牌袋', 'shaftDeck'],
     gear: ['装备 · 天赋', 'shaftGear'],
+    codex: ['图鉴 · 战报', 'shaftCodex'],
   };
   for (const [name, [, panel]] of Object.entries(panels)) document.getElementById(panel).hidden = name !== id;
   const lobby = document.getElementById('onlineLobby');
@@ -3654,6 +3806,7 @@ function openSheet(id) {
     if (id === 'crew') renderRosterDOM();
     if (id === 'deck') renderDeckBag();
     if (id === 'gear') renderGearBag();
+    if (id === 'codex') renderCodex();
     sheetTitle.focus({ preventScroll: true });
   }
 }
@@ -5514,6 +5667,180 @@ function renderGearBag() {
   if (again) container.querySelector(again)?.focus({ preventScroll: true });
 }
 
+// ---------- 图鉴 · 战报（主菜单「图鉴」岔路）----------
+// 怪物、Boss、装备：见过 / 拿过的点亮，没见过的是灰影 + ???；装备页另列局外解锁的条件。战报：最近 20 局。
+const CODEX_TABS = [['monsters', '怪物'], ['bosses', 'Boss'], ['gear', '装备'], ['runs', '战报']];
+const codexView = { tab: 'monsters', pick: {} };
+
+function codexKiller(source, reason) {
+  if (!source) return reason || '灯油耗尽';
+  const [type, id] = String(source).split(':');
+  return (type === 'boss' ? World.BOSSES[id]?.name : World.MONSTERS[id]?.name) ?? '未知的东西';
+}
+
+function codexTime(at) {
+  const d = new Date(at);
+  const two = n => String(n).padStart(2, '0');
+  return Number.isNaN(d.getTime()) ? '' : `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+function codexWhere(def) {
+  if (!def.chapters?.length) return '藏在别的东西里';
+  if (def.chapters.length === STAGES.length) return '三章都有';
+  return def.chapters.map(c => STAGES[c].name).join('、');
+}
+
+function codexEntryButton(tab, id, lit, name, sub, picked, art) {
+  return `<li><button type="button" class="codex-entry ${lit ? 'is-lit' : 'is-dim'}" data-codex-pick="${tab}:${id}" aria-pressed="${picked}">
+    <span class="codex-art">${art}</span><b>${lit ? name : '???'}</b><small>${sub}</small></button></li>`;
+}
+
+function codexMonsterTab(store) {
+  const ids = Object.keys(World.MONSTERS);
+  const pick = ids.includes(codexView.pick.monsters) ? codexView.pick.monsters : ids.find(id => store.monsters[id]) ?? ids[0];
+  codexView.pick.monsters = pick;
+  const def = World.MONSTERS[pick];
+  const seen = store.monsters[pick];
+  const detail = `<section class="codex-detail ${seen ? 'is-lit' : 'is-dim'}">
+    <span class="codex-art codex-art-big"><canvas data-codex-sprite="${pick}"></canvas></span>
+    <div><h3>${seen ? def.name : '??? · 还没见过'}</h3>
+      <p class="codex-meta">${def.hidden && !seen ? '隐藏的怪' : '出没：' + codexWhere(def)}${seen ? ` · 第一次见到 ${codexTime(seen)}` : ''}</p>
+      <p>${seen ? MinerUIv5.highlight(def.hint || '') : def.hidden ? '它不会自己从出怪口出来。' : '下到它出没的矿层就能遇到。'}</p></div></section>`;
+  const grid = ids.map(id => {
+    const d = World.MONSTERS[id];
+    return codexEntryButton('monsters', id, store.monsters[id], d.name, d.hidden && !store.monsters[id] ? '隐藏' : codexWhere(d), id === pick,
+      `<canvas data-codex-sprite="${id}"></canvas>`);
+  }).join('');
+  return `${detail}<ul class="codex-grid">${grid}</ul>`;
+}
+
+function codexBossTab(store) {
+  return `<ul class="codex-bosses">${Object.keys(World.BOSSES).map(id => {
+    const def = World.BOSSES[id];
+    const seen = store.bosses[id];
+    const beaten = store.beaten[id];
+    const status = beaten ? `打倒过 · 第一次 ${codexTime(beaten)}` : seen ? '见过，还没打倒' : '还没见过';
+    return `<li class="codex-boss ${seen ? 'is-lit' : 'is-dim'}${beaten ? ' is-beaten' : ''}">
+      <span class="codex-art codex-art-big"><canvas data-codex-sprite="${id}"></canvas></span>
+      <div><h3>${seen ? def.name : '???'}</h3><p class="codex-meta">第 ${def.chapter + 1} 章 · ${STAGES[def.chapter].name}守卫 · <b>${status}</b></p>
+        ${seen ? `<p>${def.intro || ''}</p><p class="codex-tip">${MinerUIv5.highlight(def.hint || '')}</p>` : '<p>打到这一章的最深处才会见到它。</p>'}</div></li>`;
+  }).join('')}</ul>`;
+}
+
+function codexGearTab(store) {
+  const unlocked = localUnlocks();
+  const ids = Object.keys(V4.GEAR);
+  const pick = ids.includes(codexView.pick.gear) ? codexView.pick.gear : ids.find(id => store.gear[id]) ?? ids[0];
+  codexView.pick.gear = pick;
+  const g = V4.GEAR[pick];
+  const owned = store.gear[pick];
+  const locked = g.unlock && !unlocked.includes(g.unlock);
+  const kw = V5.kwOfGear(g);
+  const kwName = V5.KEYWORDS[kw]?.name ?? '无色';
+  const slotName = g.kind === 'A' ? '主动' : V5.SLOT_NAME[V5.slotOf(pick)] ?? '';
+  const detail = `<section class="codex-detail ${owned ? 'is-lit' : 'is-dim'}">
+    <span class="codex-art codex-art-big"><img src="${MinerGameUI.gearArtUrl(pick)}" alt=""></span>
+    <div><h3>${owned ? g.name : locked ? '未解锁 · ' + g.name : '??? · 还没拿到过'}</h3>
+      <p class="codex-meta">${slotName} · ${kwName} · ${V4.TIER_NAME[g.tier]}${owned ? ` · 第一次拿到 ${codexTime(owned)}` : ''}</p>
+      <p>${owned || locked ? MinerUIv5.highlight(g.text || '') : '在奖励、商店、神殿里拿到一次就会点亮。'}</p>
+      ${locked ? `<p class="codex-lock">解锁条件：${V5.UNLOCKS[g.unlock].when}</p>` : ''}</div></section>`;
+  const unlockRows = Object.entries(V5.UNLOCKS).map(([key, group]) => {
+    const open = unlocked.includes(key);
+    return `<li class="codex-unlock ${open ? 'is-open' : ''}"><b>${open ? '已解锁' : '未解锁'} · ${group.name}</b>
+      <small>${group.when}</small><span>${group.gear.map(id => gearName(id)).join('、')}</span></li>`;
+  }).join('');
+  const groups = Object.entries(V5.KEYWORDS).map(([key, info]) => {
+    const list = ids.filter(id => V5.kwOfGear(V4.GEAR[id]) === key);
+    if (!list.length) return '';
+    const got = list.filter(id => store.gear[id]).length;
+    return `<h4 class="codex-group" style="--kw-color:${V5.COLORS[info.color].color}">${info.name} <small>${got}/${list.length}</small></h4>
+      <ul class="codex-grid codex-gear">${list.map(id => {
+        const item = V4.GEAR[id];
+        const lock = item.unlock && !unlocked.includes(item.unlock);
+        return codexEntryButton('gear', id, store.gear[id], item.name, (lock ? '锁 · ' : '') + V4.TIER_NAME[item.tier], id === pick,
+          `<img src="${MinerGameUI.gearArtUrl(id)}" alt="">`);
+      }).join('')}</ul>`;
+  }).join('');
+  return `${detail}<h4 class="codex-group">局外解锁 <small>第一次到达新矿区、第一次通关，下一局起这些装备进奖励和商店</small></h4>
+    <ul class="codex-unlocks">${unlockRows}</ul>${groups}`;
+}
+
+function codexRunsTab(store) {
+  const { runs, totals } = store;
+  if (!runs.length) return '<p class="deck-bag-empty">还没有战报。打完一局（团灭或通关）就会记在这里，最多留最近 20 局。</p>';
+  const best = totals.best > STAGES.length ? '通关' : `第 ${totals.best} 章`;
+  const killers = {};
+  for (const run of runs) for (const m of run.miners ?? []) if (m.downedBy) killers[m.downedBy] = (killers[m.downedBy] ?? 0) + 1;
+  const top = Object.entries(killers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([source, n]) => `${codexKiller(source)} ×${n}`);
+  const rows = runs.slice().reverse().map(run => {
+    const won = run.result === 'won';
+    const place = won ? '通关三章' : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`;
+    const crew = (run.miners ?? []).map(m => {
+      const fall = won ? '' : ` · ${m.downedBy ? '倒在 ' + codexKiller(m.downedBy) : '没倒下'}`;
+      const gear = (m.gear ?? []).map(id => V4.GEAR[id] ? `<img src="${MinerGameUI.gearArtUrl(id)}" alt="" title="${gearName(id)}"><i>${gearName(id)}</i>` : '').join('');
+      return `<p class="codex-run-miner"><b>${CHARACTERS[m.character]?.name ?? m.character}</b>${fall} · 牌 ${m.deck} 张 · 装备 ${m.owned ?? (m.gear ?? []).length} 件 · 天赋 ${m.talents ?? 0} 点</p>
+        ${gear ? `<p class="codex-run-gear">${gear}</p>` : ''}`;
+    }).join('');
+    const mode = run.players > 1 ? `${run.players} 人${run.online ? '联机' : '同屏'}` : '单人';
+    return `<li class="codex-run ${won ? 'is-won' : 'is-lost'}">
+      <header><b>${place}</b>${won ? '' : `<span>${run.reason || '本局结束'}</span>`}<time>${codexTime(run.at)}</time></header>
+      <p class="codex-meta">${mode} · 过了 ${run.rooms} 个房间 · 击败 ${run.kills} · 库存 ${run.gold} 金${run.bosses?.length ? ` · 打倒 ${run.bosses.map(id => World.BOSSES[id]?.name).join('、')}` : ''}</p>
+      ${crew}</li>`;
+  }).join('');
+  return `<p class="codex-totals">共 ${totals.runs} 局 · 通关 ${totals.won ?? 0} 次 · 最深 ${best}${top.length ? ` · 最常倒在：${top.join('、')}` : ''}</p>
+    <ol class="codex-runs">${rows}</ol>`;
+}
+
+async function drawCodexSprites(container) {
+  const art = await globalThis.MinerPixelArt?.ready?.catch(() => null);
+  if (!art) return;
+  for (const canvas of container.querySelectorAll('canvas[data-codex-sprite]')) {
+    const entry = art.manifest.monsters?.[canvas.dataset.codexSprite]?.idle;
+    if (!entry) continue;
+    canvas.width = entry.rect[2];
+    canvas.height = entry.rect[3];
+    canvas.style.setProperty('--w', entry.rect[2]); // CSS 按整数倍放大：大怪比小怪大
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    art.sprite(ctx, entry, 0, 0);
+  }
+}
+
+function renderCodex() {
+  const container = document.getElementById('codexBook');
+  const store = readCodex();
+  const lit = (ids, key) => ids.filter(id => store[key][id]).length;
+  const monsterIds = Object.keys(World.MONSTERS);
+  const bossIds = Object.keys(World.BOSSES);
+  const gearIds = Object.keys(V4.GEAR);
+  const counts = {
+    monsters: `${lit(monsterIds, 'monsters')}/${monsterIds.length}`,
+    bosses: `${lit(bossIds, 'beaten')}/${bossIds.length}`,
+    gear: `${lit(gearIds, 'gear')}/${gearIds.length}`,
+    runs: String(store.totals.runs ?? 0),
+  };
+  const tab = codexView.tab;
+  const body = { monsters: codexMonsterTab, bosses: codexBossTab, gear: codexGearTab, runs: codexRunsTab }[tab](store);
+  const focus = document.activeElement && container.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+  container.innerHTML = `
+    <div class="deck-bag-tabs codex-tabs" role="group" aria-label="图鉴分页">${CODEX_TABS.map(([id, name]) =>
+      `<button type="button" class="ui5-btn" data-codex-tab="${id}" aria-pressed="${id === tab}">${name} <small>${counts[id]}</small></button>`).join('')}</div>
+    <p class="deck-bag-note">记在这台电脑的浏览器里：见过的怪、打倒的 Boss、拿过的装备会从灰影点亮。</p>
+    <div class="codex-body" data-tab="${tab}">${body}</div>`;
+  container.querySelectorAll('[data-codex-tab]').forEach(button => button.onclick = () => {
+    codexView.tab = button.dataset.codexTab;
+    renderCodex();
+  });
+  container.querySelectorAll('[data-codex-pick]').forEach(button => button.onclick = () => {
+    const [kind, id] = button.dataset.codexPick.split(':');
+    codexView.pick[kind] = id;
+    renderCodex();
+  });
+  const again = focus?.codexTab ? `[data-codex-tab="${focus.codexTab}"]` : focus?.codexPick ? `[data-codex-pick="${focus.codexPick}"]` : null;
+  if (again) container.querySelector(again)?.focus({ preventScroll: true });
+  drawCodexSprites(container);
+}
+
 function renderRosterDOM() {
   const container = document.getElementById('roster');
   const fighting = chapter.phase === 'combat';
@@ -5712,6 +6039,7 @@ function loop(now) {
   if (!online || online.hasState) syncAudio();
   touchPadTick?.();
   syncGuide();
+  if (chapter.phase === 'combat' && (!online || online.hasState)) noteCodexSightings(now);
   if (online) {
     if (online.hasState && chapter.phase === 'combat') draw(now);
     updateLift();

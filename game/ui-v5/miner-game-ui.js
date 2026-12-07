@@ -626,6 +626,7 @@
   window.MinerGameUI = {
     renderRoute, renderReward, renderReport, renderRoom, showOverlay, hideOverlay, renderSettings, advance,
     focusStage, itemView, reduceMotion: () => prefs.motion,
+    gearArtUrl: id => equipment(gearArt(V4.GEAR[id], V5.slotOf(id))),
     textTiers: () => ({ ...tiers }),
     init() {
       fitViewport();
