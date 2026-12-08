@@ -1179,6 +1179,8 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game #gearBag :is(h3, h4) { margin: 0; font-size: inherit; font-weight: normal; }
 .ui5-game #gearBag small { font-size: inherit; }
 .ui5-game #gearBag .gb-note { color: #b9a98f; }
+.ui5-game #gearBag .gb-duos b { color: #ffd36a; font-weight: normal; }
+.ui5-game #gearBag .gb-duos b, .ui5-game #gearBag .gb-duos span { white-space: nowrap; }
 .ui5-game .gb-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--gu)); align-items: start; }
 .ui5-game .gb-left { display: grid; gap: calc(3 * var(--gu)); align-content: start; justify-items: stretch; }
 .ui5-game .gb-h { color: #ffd98a; }
@@ -1424,6 +1426,7 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .unlock-toast-gear { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(2px * var(--gk)) calc(4px * var(--gk)); margin-top: calc(2px * var(--gk)); }
 .unlock-toast-gear i { font-style: normal; padding: 0 calc(3px * var(--gk)); color: #f3e6c8; background: #2b2433; box-shadow: 0 0 0 calc(1px * var(--gk)) #0d0b14, inset 0 calc(-1px * var(--gk)) 0 #4a4058; }
 .unlock-toast-foot { margin: calc(3px * var(--gk)) 0 0; color: #e0a860; }
+.unlock-toast-text { display: block; margin-top: calc(2px * var(--gk)); color: #f3e6c8; font-size: var(--hud-fs-s, 12px); line-height: 1.35; }
 /* 继续同屏多人的存档：每人一格，左边一条自己的颜色 */
 .unlock-toast-gear i.seat { box-shadow: 0 0 0 calc(1px * var(--gk)) #0d0b14, inset calc(3px * var(--gk)) 0 0 var(--who), inset 0 calc(-1px * var(--gk)) 0 #4a4058; padding-left: calc(6px * var(--gk)); }
 @keyframes unlock-drop { from { transform: translate(-50%, -40%); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }

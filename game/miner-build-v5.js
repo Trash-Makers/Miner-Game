@@ -272,6 +272,12 @@
     duo_snipelamp: { keys: ['snipe', 'lamp'], name: '护盾电容', mods: {}, on: [on('shieldBreak', E('dmgNearest', { dmg: 12, n: 3 }))], text: '灯罩被打破时电最近 3 个敌人 12 点。' },
     duo_soulblood: { keys: ['soul', 'blood'], name: '血祭', mods: {}, on: [on('summonDie', E('oil', 3))], text: '魂仆倒下时回 3 灯油。' },
     duo_goldheavy: { keys: ['gold', 'heavy'], name: '金锤', mods: { coloredDmgPct: 0.25 }, text: '甩彩矿伤害 +25%。' },
+    duo_blastbounce: { keys: ['blast', 'bounce'], name: '连环雷', mods: { bounceFuse: 1 }, text: '弹射每打中一个敌人，给它挂 1 层引信。' },
+    duo_snipeanchor: { keys: ['snipe', 'anchor'], name: '钉枪', mods: { interruptRoot: 1 }, text: '被你打断的敌人定身 1 秒。' },
+    duo_heavylamp: { keys: ['heavy', 'lamp'], name: '铁灯', mods: {}, on: [on('fling', E('shield', 4), { when: { size: 'large' } })], text: '每甩出一块大矿 +4 灯罩。' },
+    duo_soulanchor: { keys: ['soul', 'anchor'], name: '镇魂', mods: {}, on: [on('summonDie', E('root', { sec: 1, target: 'all' }), { icd: 6 })], text: '魂仆倒下时定住全场 1 秒（6 秒一次）。' },
+    duo_debtblood: { keys: ['debt', 'blood'], name: '赊血', mods: {}, on: [on('oilLost', [E('oil', 2), E('debt', 3)], { when: { paid: true }, icd: 1 })], text: '付灯油时退回 2 油，记 3 债（每秒一次）。' },
+    duo_luckcombo: { keys: ['luck', 'combo'], name: '手气', mods: {}, on: [on('fling', E('gamble', [[3, {}], [2, { energy: 1 }], [1, { addLoad: { mult: 2 } }]]), { every: 5, when: { comboAtLeast: 10 } })], text: '连击 ≥10 时每第 5 甩掷骰：1/3 +1 矿能，1/6 这一甩 ×2。' },
   };
 
   // 静态伪装备：每点天赋、关键天赋、共鸣、联动。注册进 v3 ITEMS（数值）；有触发器的走 v4 扩展（DEFS）

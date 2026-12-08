@@ -944,7 +944,8 @@ function hurtWithMine(p, m, type, prof, scale, volley, impact = {}) {
       zap(p, other, index < nativeChain || !prof.chain ? nativeDamage : damage * prof.chain.pct, m, volley);
     }
   }
-  addFuse(m, p, prof.fuse, volley);
+  // 连环雷：弹射打中的敌人多挂引信
+  addFuse(m, p, prof.fuse + ((impact.bounceIdx ?? 0) > 0 ? p.mods.bounceFuse ?? 0 : 0), volley);
 }
 
 function throwProfile(p, type, consumed = {}) {
@@ -1756,9 +1757,33 @@ function trainingStepGoal(p, lane, step) {
   return `第 ${lane.step + 1}/${trainingSpec(p).steps.length} 步 · ${step.goal} · ${counts.join(' · ')}`;
 }
 
+// 新亮起的联动弹一块木牌。每个坑位按「这一局」记一份：第一次看到只记下不弹，继续上一局也不会把旧联动再弹一遍
+const seenDuos = {};
+function noticeNewDuos(miners) {
+  if (isTraining() || typeof pushUnlockToast !== 'function') return;
+  const fresh = [];
+  for (const p of miners) {
+    if (!p.rack?.v5) continue;
+    const lit = V5.activeDuos(p.rack);
+    const run = `${chapter.startedAt ?? 0}:${p.character}`;
+    const seen = seenDuos[p.slot];
+    seenDuos[p.slot] = { run, lit };
+    if (!seen || seen.run !== run) continue;
+    for (const k of lit) if (!seen.lit.includes(k)) fresh.push([p, k]);
+  }
+  if (!fresh.length) return;
+  const many = miners.length > 1;
+  pushUnlockToast(fresh.map(([p, k]) => {
+    const duo = V5.DUOS[k];
+    return `<section><b class="unlock-toast-head">${many ? `${p.id} · ` : ''}联动亮了 · ${duo.name}</b>
+      <small>${duo.keys.map(kw => V5.KEYWORDS[kw].name).join(' + ')} 各 2 件</small><span class="unlock-toast-text">${duo.text}</span></section>`;
+  }).join(''), '装备栏「共鸣」里能看 · 点一下收起');
+}
+
 function renderBuildHUD() {
   const dock = document.getElementById('buildDock');
   const miners = online ? [slots[online.slot]?.player].filter(Boolean) : getOccupiedPlayers();
+  noticeNewDuos(miners);
   const localCrew = !online && currentPlayerCount > 1;
   // 底栏按同屏人数换排法（电脑版外框 desktop-frame.css 用 body[data-crew]），联机只显示自己 = 1
   const crew = String(Math.max(1, miners.length));

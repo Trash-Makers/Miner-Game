@@ -3882,6 +3882,7 @@ function interruptMonster(p, m) {
   const lane = encounter.training?.[m.ownerSlot];
   if (lane) lane.interrupts++;
   if (p?.deckState?.inCombat) applyDeckEvents(p, Deck.onInterrupt(p.deckState));
+  if (p?.mods?.interruptRoot) rootMonster(m, p.mods.interruptRoot, p); // 钉枪
   if (p) {
     emitGear(p, 'interrupt', monsterGearContext(m));
     tutorialHint(p, 'interrupt');
@@ -6639,8 +6640,14 @@ function gearDetail(p, summary, key) {
       .concat(V5.keystonesOf(rack).filter(k => V5.KS[k]?.kw === id).map(k => `关键天赋「${V5.KS[k].name}」`));
     const blood = id === 'blood'
       ? `<p class="gb-note">沸血 ${rack.boilReady ? '已满，下一甩爆发' : `${Math.floor(rack.boil)}/${V5.boilNeed(p.mods)}`}；付出去的灯油 5 秒内每次直击要回 20%（最多 60%）。</p>` : '';
+    // 这个关键词能组的联动：亮了的加粗，没亮的写另一边还差几件
+    const lit = V5.activeDuos(rack);
+    const duoList = Object.entries(V5.DUOS).filter(([, d]) => d.keys.includes(id)).map(([k, d]) => {
+      const other = d.keys.find(kw => kw !== id);
+      return lit.includes(k) ? `<b>${d.name}</b>` : `<span>${d.name}（+${V5.KEYWORDS[other].name} ${Math.min(2, counts[other] ?? 0)}/2）</span>`;
+    });
     return `<div class="gb-d-head" style="--kw:${gearKwColor(id)}">${icon('kw:' + id, 'mid')}<div><h4>${info.name}</h4><small>${info.tag}</small></div></div>
-      ${resBlock(id)}${blood}${from.length ? `<p class="gb-note">来自：${from.join('、')}</p>` : ''}`;
+      ${resBlock(id)}${blood}${from.length ? `<p class="gb-note">来自：${from.join('、')}</p>` : ''}${duoList.length ? `<p class="gb-note gb-duos">联动：${duoList.join('、')}</p>` : ''}`;
   }
   if (type === 'duo') {
     const duo = V5.DUOS[id];
