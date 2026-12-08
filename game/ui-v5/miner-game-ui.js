@@ -54,6 +54,19 @@
     shrine: '可交易装备', reliquary: '专属装备或金币', camp: '灯油或牌组升级', shop: '可购买商品',
     mystery: '揭晓后可见', event: '由事件选择决定',
   };
+  // 路线图上的装备倾向：前两件是这个颜色（开局头两次三选一是红蓝绿各一件，这个颜色一定在里面）
+  const leanColor = node => ['growth', 'elite'].includes(node.type) ? V5.COLORS[node.lean] : null;
+  const leanName = c => `${c.short === '无' ? '金' : c.short}色`;
+  function leanReward(node) {
+    const c = leanColor(node);
+    if (!c) return null;
+    return `${node.type === 'elite' ? '较高阶装备' : '装备'}偏<b style="color:${c.color}">${leanName(c)}</b>`;
+  }
+  // 信息栏「偏向」一行：这个颜色的三个关键词（开局头两次三选一是红蓝绿各一件，这个颜色排第一）
+  function leanKeys(node, past) {
+    const c = !past && leanColor(node);
+    return c ? `<span style="color:${c.color}">${c.keys.map(k => V5.KEYWORDS[k].name).join('·')}</span>` : '';
+  }
   const cardKinds = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒' };
   const nodeIcon = node => kit(({ boss: 'skull', event: 'card' })[node.type] ?? node.growthMode ?? node.type);
   const miners = () => getOccupiedPlayers();
@@ -211,7 +224,7 @@
       chapterLabel: `<div class="s">第 ${chapter.stage + 1} 章 · 井深 ${depth(chapter.stage, 0)}~${depth(chapter.stage, RouteV5.ROWS - 1)} m</div><div>${STAGES[chapter.stage].name}</div>`,
       legend: ['mine', 'timed', 'hunt', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'].map(id => ({
         icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室', mystery: '未知' })[id],
-      })),
+      })).concat([{ html: '<i class="ui5-lean-key" aria-hidden="true"></i>', label: '装备偏向' }]),
       getNodeView(node) {
         const past = revealed.get(node.id);
         if (past) node = { ...node, ...past };
@@ -225,9 +238,10 @@
           revealed: Boolean(past),
           depthLabel: depth(chapter.stage, node.depth), oilCost,
           lowOilNames: charges.filter(({ player, oil }) => player.oil <= oil).map(({ player }) => player.id),
-          previewHtml: [['地形', archetypeName, ''], ['词缀', modifierName, ' bad']].filter(([, value]) => value)
+          previewHtml: [['地形', archetypeName, ''], ['词缀', modifierName, ' bad'], ['偏向', leanKeys(node, past), '']].filter(([, value]) => value)
             .map(([label, value, tone]) => `<div class="row s ui5-preview"><span>${label}</span><b class="${tone}">${value}</b></div>`).join(''),
-          rewardText: roomRewards[node.type],
+          rewardText: leanReward(node) ?? roomRewards[node.type],
+          lean: node.lean && !past ? V5.COLORS[node.lean]?.color : null,
         };
       },
     }, {

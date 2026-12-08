@@ -516,7 +516,8 @@
     });
   }
   // spread：开局前两次三选一，三件各是一种颜色（红、蓝、绿各一），不出无色，先让玩家看到三条路
-  function rollGear(rack, rng, { kind = 'normal', stage = 0, n = 3, banished = [], luck = 0, neutralShare = 0.2, exclude = [], unlocked = [], spread = false } = {}) {
+  // lean：路线图上这间标的装备倾向（red/blue/green/none）。平时前两件是这个颜色，开局 spread 时第一件是
+  function rollGear(rack, rng, { kind = 'normal', stage = 0, n = 3, banished = [], luck = 0, neutralShare = 0.2, exclude = [], unlocked = [], spread = false, lean = null } = {}) {
     const odds = (V4.TIER_ODDS[kind] ?? V4.TIER_ODDS.normal)[Math.max(0, Math.min(2, stage))].slice();
     const shift = Math.max(0, Math.min(1, 0.25 * luck));
     for (let t = 3; t > 0; t--) { const mv = odds[t - 1] * shift; odds[t - 1] -= mv; odds[t] += mv; }
@@ -527,6 +528,7 @@
     const usedColors = new Set();
     const colorOf = g => KEYWORDS[kwOfGear(g)]?.color ?? 'none';
     const out = [];
+    const leanFirst = COLORS[lean] ? (spread ? 1 : 2) : 0;
     const pick = (rngTable) => { const total = rngTable.reduce((a, r) => a + r[0], 0); let t = rng() * total; for (const r of rngTable) { t -= r[0]; if (t < 0) return r[1]; } return rngTable[rngTable.length - 1][1]; };
     for (let i = 0; i < n; i++) {
       let tier = 1 + pick(odds.map((w, j) => [w, j]));
@@ -536,6 +538,10 @@
       if (spread) {
         const fresh = preferred.filter(g => colorOf(g) !== 'none' && !usedColors.has(colorOf(g)));
         if (fresh.length) preferred = fresh;
+      }
+      if (i < leanFirst) {
+        const leaning = available.filter(g => colorOf(g) === lean);
+        if (leaning.length) preferred = leaning;
       }
       let cands = [];
       for (; tier >= 1 && !cands.length; tier--) cands = preferred.filter(g => g.tier === tier);

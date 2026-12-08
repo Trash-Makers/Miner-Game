@@ -1116,8 +1116,8 @@ function updateThrownMines(step) {
   }
 }
 
-function gearReward(p, kind, n, rng = worldOrRandom(), spread = false) {
-  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread });
+function gearReward(p, kind, n, rng = worldOrRandom(), spread = false, lean = null) {
+  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread, lean });
 }
 // 开局前两次清场三选一：红、蓝、绿各一件（V5.rollGear 的 spread）
 const SPREAD_OFFERS = 2;
@@ -1181,7 +1181,8 @@ function makeClearRewards(type, players) {
       else if (!rounds) chapter.notice += ` ${p.id} 的赌徒契约落空。`;
     } else if (type === 'growth' || type === 'elite') {
       const offers = p.rack.gearOffers ?? 0;
-      const items = gearReward(p, type === 'elite' ? 'elite' : 'normal', 3, undefined, offers < SPREAD_OFFERS);
+      // 路线图上标的颜色倾向（chapter.current.lean）：三选一里前两件是这个颜色
+      const items = gearReward(p, type === 'elite' ? 'elite' : 'normal', 3, undefined, offers < SPREAD_OFFERS, chapter.current?.lean);
       p.rack.gearOffers = offers + 1;
       if (items.length) chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true };
     }

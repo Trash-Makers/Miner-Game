@@ -301,6 +301,11 @@
       const view = data.getNodeView ? data.getNodeView(n) : { icon: '' };
       if (view.icon) { const img = el('img'); img.src = view.icon; img.alt = ''; b.appendChild(img); }
       if (view.revealed) b.append(el('span', 'ui5-revealed-mark', '?'));
+      if (view.lean && !data.path.includes(n.id)) {
+        const pip = el('span', 'ui5-lean');
+        pip.style.setProperty('--lean', view.lean);
+        b.append(pip);
+      }
       if (isNext && data.voting) {
         const meter = el('span', 'ui5-vote-meter');
         meter.setAttribute('aria-hidden', 'true');
@@ -388,7 +393,7 @@
     });
 
     const legend = stage.querySelector('.ui5-legend'); legend.innerHTML = '';
-    (data.legend || []).forEach(it => legend.appendChild(el('span', '', `<img src="${it.icon}" alt="">${it.label}`)));
+    (data.legend || []).forEach(it => legend.appendChild(el('span', it.cls || '', `${it.html ?? `<img src="${it.icon}" alt="">`}${it.label}`)));
 
     const go = stage.querySelector('.ui5-go-btn');
     go.innerHTML = `${data.voting ? '甩钩' : '下井'} <span class="ui5-key s">Enter</span>`;

@@ -84,6 +84,12 @@
   display: grid; place-items: center; border: 0; margin: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
 }
 .ui5-node img { opacity: .45; width: 12px; height: 12px; }
+/* 装备倾向：节点右下角一颗 4×4 色点（红蓝绿金），描一圈深色边；走不到的房间跟着变暗 */
+.ui5-node .ui5-lean { position: absolute; right: 1px; bottom: 1px; width: 4px; height: 4px; background: var(--lean); box-shadow: 0 0 0 1px #0d0b14; pointer-events: none; }
+.ui5-node.unreachable .ui5-lean { opacity: .35; }
+/* 图例里的那颗：红蓝绿金四格拼一块 8×8 */
+.ui5-lean-key { display: inline-block; width: 8px; height: 8px; vertical-align: middle; margin-right: 2px;
+  background: linear-gradient(90deg, #e0583c 50%, #5fb8ff 50%) top / 100% 50% no-repeat, linear-gradient(90deg, #7bd389 50%, #f2c94c 50%) bottom / 100% 50% no-repeat; }
 .ui5-node.next { background-image: url("kit/node-next.png"); animation: ui5NodePulse 1s steps(2) infinite; }
 .ui5-node.next img { opacity: 1; }
 .ui5-node.done { background-image: url("kit/node-done.png"); }

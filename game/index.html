@@ -932,7 +932,20 @@ const PHASE_MUSIC = { setup: 'title', map: 'map', report: 'report', won: 'victor
 // The three-chapter playtest skips the crystal rift from the four-floor story.
 const LEGACY_MUSIC_FLOORS = [1, 3, 4];
 function generateRoute(seed, stage = 0) {
-  return World.decorateRoute(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage);
+  return addRouteLeans(World.decorateRoute(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage), seed, stage);
+}
+
+// 发育房、精英房各带一个装备颜色倾向，路线图上标出来，清场三选一照着偏（V5.rollGear 的 lean）。
+// 只用哈希、不动路线自己的随机数，所以同一个种子的路线、房间和以前完全一样；联机各端算出来也一样
+const ROUTE_LEANS = [['red', 30], ['blue', 30], ['green', 30], ['none', 10]];
+function routeLeanFor(seed, stage, id) {
+  let t = (RouteV5.hash(seed >>> 0, 'lean', stage, id) % 1000) / 1000 * ROUTE_LEANS.reduce((a, [, w]) => a + w, 0);
+  for (const [color, weight] of ROUTE_LEANS) if ((t -= weight) < 0) return color;
+  return ROUTE_LEANS[0][0];
+}
+function addRouteLeans(route, seed, stage) {
+  return route.map(node => ['growth', 'elite'].includes(node.type) && node.training == null
+    ? { ...node, lean: routeLeanFor(seed, stage, node.id) } : node);
 }
 
 const STAGES = [
