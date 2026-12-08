@@ -1552,3 +1552,26 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .deck-rack .gi, .ui5-game .deck-rack .gear-empty, .ui5-game .deck-rack.is-bare { display: none; }
 /* 说明栏里效果文字的数字和卡牌袋一样标橙 */
 .ui5-game .gb-pane :is(p, .gb-opt > span, .gb-pick-btn > span) b { font-weight: normal; color: #ff9d7a; }
+
+/* ---------- 按键一览（F1 / ?）：每组一块深色小板，现在这个画面那组描金边、排第一 ---------- */
+.ui5-game .shaft-manual-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ui5-game #shaftSheet:has(#shaftKeys:not([hidden])) { width: min(560px, 100vw - 20px); }
+.ui5-game .keys-lead { margin: 0 0 6px; color: #b9a98f; }
+.ui5-game #keysBook { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 6px; align-items: start; }
+.ui5-game .keys-group { padding: 4px 6px 5px; background: #0d0b14; border: 1px solid #3a3448; border-left: 2px solid #5a5268; }
+.ui5-game .keys-group.now { grid-column: 1 / -1; border-color: #6b5a3a; border-left-color: #ffd27e; background: #17121e; }
+.ui5-game #shaftSheet .keys-group h3 { margin: 0 0 3px; color: #ffd27e; font-size: inherit; }
+.ui5-game .keys-group h3 small { margin-left: .6em; padding: 0 4px; font-size: inherit; color: #1a1626; background: #ffd27e; }
+.ui5-game .keys-group dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; align-items: baseline; }
+.ui5-game .keys-group dt { justify-self: end; white-space: nowrap; }
+.ui5-game .keys-group dd { margin: 0; color: #e8e4d4; }
+.ui5-game .keys-group.now dl { grid-template-columns: auto 1fr auto 1fr; }
+.ui5-game .keys-label { color: #b9a98f; }
+.ui5-game .keys-chips { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.ui5-game .keys-chips i { font-style: normal; color: #7d7590; padding: 0 1px; }
+.ui5-game .keys-cap { display: inline-block; min-width: 1.3em; padding: 0 3px; font: inherit; line-height: 1.35; text-align: center; color: #fff3d0; background: #2b3040;
+  box-shadow: 0 1px 0 #0d0b14, inset 0 -1px 0 #4a5266, inset 0 0 0 1px #0d0b14; }
+.ui5-game .keys-table { display: grid; grid-template-columns: auto repeat(calc(var(--cols) - 1), auto); justify-content: start; gap: 3px 12px; margin: 2px 0 5px; align-items: center; }
+.ui5-game .keys-table > b { font-weight: normal; color: #b9a98f; }
+.ui5-game .keys-table > b:nth-child(-n + 6) { color: #7d7590; }
+@media (max-width: 700px) { .ui5-game .keys-group.now dl { grid-template-columns: auto 1fr; } }

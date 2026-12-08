@@ -527,7 +527,14 @@
   <b>空钩：</b>零伤害，可打断蓄力并击退怪物，成功后个人基础冷却 3.5 秒。怪物成功被打断后会暂时免疫，重锤的空钩可以穿过这段免疫。<br>
   <b>灯油：</b>进入房间按地图标价扣油，战斗中受击扣个人灯油。<span id="rescueTip">收钩后按住救援键，靠近队友即可传油。</span>
 </div>
-    <button class="ui5-btn" id="shaftPractice" type="button">去井口练习</button>
+    <div class="shaft-manual-actions">
+      <button class="ui5-btn" id="shaftPractice" type="button">去井口练习</button>
+      <button class="ui5-btn kbd-only" id="shaftKeysBtn" type="button">按键一览 · F1</button>
+    </div>
+  </section>
+  <section id="shaftKeys" hidden>
+    <p class="keys-lead">按 <kbd class="keys-cap">F1</kbd> 或 <kbd class="keys-cap">?</kbd> 随时打开、再按一次关上。现在这个画面用得上的排在最前面。</p>
+    <div id="keysBook"></div>
   </section>
 </dialog>
 
@@ -3937,7 +3944,7 @@ if (!headless) {
   const PREVENT_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
     ...MINER_CONTROLS.map(pit => pit.rescueKey), ...BUILD_KEYS, ...CARD_KEYS]);
   window.addEventListener('keydown', e => {
-    if (deckBagKey(e) || gearBagKey(e)) {
+    if (keysSheetKey(e) || deckBagKey(e) || gearBagKey(e)) {
       e.preventDefault();
       return;
     }
@@ -4226,6 +4233,7 @@ if (!headless) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveRunAtMap(); });
   paintContinueCard();
   document.getElementById('shaftPractice').addEventListener('click', () => chooseLocal(1));
+  document.getElementById('shaftKeysBtn').addEventListener('click', openKeysSheet);
   document.querySelectorAll('[data-shaft-count]').forEach(button => {
     button.addEventListener('click', () => chooseLocal(Number(button.dataset.shaftCount)));
   });
@@ -4242,6 +4250,7 @@ function openSheet(id) {
     deck: ['卡牌袋', 'shaftDeck'],
     gear: ['装备 · 天赋', 'shaftGear'],
     codex: ['图鉴 · 战报', 'shaftCodex'],
+    keys: ['按键一览', 'shaftKeys'],
   };
   for (const [name, [, panel]] of Object.entries(panels)) document.getElementById(panel).hidden = name !== id;
   const lobby = document.getElementById('onlineLobby');
@@ -4271,8 +4280,192 @@ function openSheet(id) {
     if (id === 'deck') renderDeckBag();
     if (id === 'gear') renderGearBag();
     if (id === 'codex') renderCodex();
+    if (id === 'keys') renderKeysSheet();
     sheetTitle.focus({ preventScroll: true });
   }
+}
+
+// ---------- 按键一览（F1 / ?）----------
+// 按现在所在的画面把用得上的那组排第一；同屏多人时「矿场作业」列出每个人自己的键（直接从 MINER_CONTROLS 读，改键位不会漏改这里）。
+const KEY_WORDS = { Space: '空格', Enter: '回车', ShiftRight: '右Shift', Slash: '/', Period: '.', Escape: 'Esc',
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+function keyWord(code) {
+  return KEY_WORDS[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, '小键盘');
+}
+
+function keysScene() {
+  if (showingTitle) return 'title';
+  if (chapter.phase === 'setup') return 'setup';
+  if (chapter.phase === 'combat') return 'combat';
+  if (chapter.phase === 'map') return 'map';
+  if (['report', 'won'].includes(chapter.phase) && Object.keys(chapter.personalRewards ?? {}).length) return 'reward';
+  if (chapter.phase === 'room') return chapter.current?.type === 'shop' ? 'shop' : 'room';
+  return 'report';
+}
+
+// 每行 { keys: ['左键', 'W'], text }：数组里几项是「随便按哪个」，一项里用空格隔开的是挨着的几个键（A D）
+function keysSheetGroups(scene = keysScene(), crew = online ? 1 : currentPlayerCount, isOnline = Boolean(online)) {
+  const local = !isOnline && crew > 1;
+  const combat = { id: 'combat', title: '矿场作业', rows: [] };
+  if (local) {
+    combat.table = {
+      head: ['', '转向', '出钩', '甩出', '出牌', '救援'],
+      rows: MINER_CONTROLS.slice(0, crew).map(c => ({
+        id: c.id, color: c.color,
+        cells: [
+          [keyWord(c.keys.left[0]) + ' ' + keyWord(c.keys.right[0]), ...(c.mouseEnabled ? ['鼠标'] : [])],
+          [keyWord(c.keys.cast[0]), ...(c.mouseEnabled ? ['左键'] : [])],
+          [...c.keys.fling.slice(0, c.mouseEnabled ? 2 : 1).map(keyWord), ...(c.mouseEnabled ? ['右键'] : [])],
+          [BUILD_KEY_LABELS[c.slot]],
+          [keyWord(c.rescueKey)],
+        ],
+      })),
+    };
+    combat.rows.push(
+      { label: '出牌键', text: '短按打出第一张，长按换下一张' },
+      { label: '救援键', text: '收钩后按住，靠近队友传油' },
+      { keys: ['Shift+R'], text: '重掷：再按 1 / 2，Esc 取消' },
+      { label: 'P2', text: '也能用小键盘 4 / 6 / 8 / 5' },
+    );
+  } else {
+    combat.rows.push(
+      { keys: ['鼠标', 'A D'], text: '瞄准 · 转向' },
+      { keys: ['左键', 'W'], text: '出钩' },
+      { keys: ['右键', 'S', '空格'], text: '甩出手上的矿' },
+      { keys: ['1 2'], text: '打出主动牌' },
+      { keys: ['R'], text: '重掷：再按 1 / 2，Esc 取消' },
+      ...(isOnline ? [{ keys: ['E'], text: '收钩后按住，靠近队友传油' }] : []),
+    );
+  }
+  combat.rows.push({ keys: ['Esc'], text: isOnline ? '打开菜单（联机时矿场不停）' : '暂停' });
+  const groups = [
+    combat,
+    { id: 'map', title: '路线图', rows: [
+      { keys: ['← →'], text: '在能走的岔路之间换' },
+      { keys: ['↑ ↓'], text: '上下看整张路线' },
+      { keys: ['回车'], text: '走选中的这条' },
+      { keys: ['1–4'], text: '全队选路时，投给第几条岔路' },
+      { keys: ['空格'], text: '全队选路时「咬牙拉」' },
+    ] },
+    { id: 'reward', title: '清场三选一', rows: [
+      { keys: ['← →'], text: '挑一件' },
+      { keys: ['1–3'], text: '直接拿第几件' },
+      { keys: ['回车'], text: '拿下选中的' },
+      { keys: ['R'], text: '重摇一组（每章第一次免费）' },
+      { keys: ['S'], text: '不要了，换金币' },
+      { keys: ['H'], text: '说明' },
+      ...(local ? [{ keys: ['Tab'], text: '换下一个人领' }] : []),
+    ] },
+    { id: 'shop', title: '商店', rows: [
+      { keys: ['↑ ↓'], text: '挑货' },
+      { keys: ['回车'], text: '买下（先弹确认）' },
+      { keys: ['L'], text: '留到下一家，价格不变' },
+      { keys: ['Y'], text: '确认框里：确定' },
+      { keys: ['N', 'Esc'], text: '确认框里：算了' },
+    ] },
+    { id: 'room', title: '营火 · 事件 · 祭坛', rows: [
+      { keys: ['↑ ↓'], text: '选一项' },
+      { keys: ['回车'], text: '确定' },
+    ] },
+    { id: 'report', title: '战报 · 结算', rows: [
+      { keys: ['回车'], text: '继续' },
+      { keys: ['Tab'], text: '看明细' },
+      { keys: ['Esc'], text: '收起明细' },
+    ] },
+    { id: 'setup', title: '选矿工', rows: [
+      { keys: ['← →'], text: '换矿工' },
+      ...(local ? [{ keys: ['Tab'], text: '换下一个座位' }] : []),
+      { keys: ['回车'], text: '下井' },
+    ] },
+    { id: 'title', title: '主菜单', rows: [
+      { keys: ['↑ ↓'], text: '选岔路' },
+      { keys: ['回车'], text: '进去' },
+    ] },
+    { id: 'any', title: '随时', rows: [
+      { keys: ['F1', '?'], text: '打开 / 关上这页' },
+      { keys: ['C'], text: '卡牌袋' },
+      { keys: ['V'], text: '装备 · 天赋' },
+      { keys: ['Esc'], text: '关上册子 · 返回' },
+      { keys: ['空格', '回车'], text: '对话翻页，Esc 跳过' },
+      { keys: ['Q E'], text: '设置里换页' },
+    ] },
+  ];
+  const now = groups.find(group => group.id === scene) ?? groups.find(group => group.id === 'any');
+  now.now = true;
+  const any = groups.find(group => group.id === 'any');
+  return [now, ...(now === any ? [] : [any]), ...groups.filter(group => group !== now && group !== any)];
+}
+
+function keyChips(keys) {
+  const wrap = document.createElement('span');
+  wrap.className = 'keys-chips';
+  keys.forEach((alt, i) => {
+    if (i) wrap.append(Object.assign(document.createElement('i'), { textContent: '/' }));
+    for (const key of alt.split(' ')) wrap.append(Object.assign(document.createElement('kbd'), { className: 'keys-cap', textContent: key }));
+  });
+  return wrap;
+}
+
+function renderKeysSheet() {
+  const book = document.getElementById('keysBook');
+  book.replaceChildren(...keysSheetGroups().map(group => {
+    const box = document.createElement('section');
+    box.className = 'keys-group' + (group.now ? ' now' : '');
+    const title = document.createElement('h3');
+    title.textContent = group.title;
+    if (group.now) title.append(Object.assign(document.createElement('small'), { textContent: '现在' }));
+    box.append(title);
+    if (group.table) {
+      const table = document.createElement('div');
+      table.className = 'keys-table';
+      table.style.setProperty('--cols', group.table.head.length);
+      for (const head of group.table.head) table.append(Object.assign(document.createElement('b'), { textContent: head }));
+      for (const row of group.table.rows) {
+        const who = Object.assign(document.createElement('b'), { textContent: row.id });
+        who.style.color = row.color;
+        table.append(who, ...row.cells.map(keyChips));
+      }
+      box.append(table);
+    }
+    const list = document.createElement('dl');
+    for (const row of group.rows) {
+      const dt = document.createElement('dt');
+      if (row.label) dt.append(Object.assign(document.createElement('span'), { className: 'keys-label', textContent: row.label }));
+      else dt.append(keyChips(row.keys));
+      list.append(dt, Object.assign(document.createElement('dd'), { textContent: row.text }));
+    }
+    box.append(list);
+    return box;
+  }));
+}
+
+function openKeysSheet() {
+  const sheet = document.getElementById('shaftSheet');
+  if (sheet.open) sheet.close(); // 别的册子开着就换成这一页（关上那页的收尾交给这页关上的时候）
+  if (chapter.phase === 'combat' && !online && !gamePaused) {
+    // 和卡牌袋一样：松掉手上的键、停住矿场但不弹暂停菜单，关上就接着打
+    gamePaused = true;
+    deckBag.held = true;
+    cancelLocalKeys();
+  }
+  openSheet('keys');
+}
+
+function keysSheetKey(e) {
+  const f1 = e.code === 'F1';
+  // 同屏多人打矿时 P2 的救援键是 /，按着右 Shift 再按就成了 ?，这时只认 F1
+  const ask = e.key === '?' && !(chapter.phase === 'combat' && !online && currentPlayerCount > 1);
+  if ((!f1 && !ask) || e.altKey || e.ctrlKey || e.metaKey) return false;
+  if (e.target instanceof Element && e.target.closest('input, textarea, select')) return false;
+  if (e.repeat) return true;
+  const sheet = document.getElementById('shaftSheet');
+  if (sheet.open && !document.getElementById('shaftKeys').hidden) {
+    sheet.close();
+    return true;
+  }
+  if (chapter.phase === 'combat' && (ridingLift() || mineTransitions?.covering())) return f1;
+  openKeysSheet();
+  return true;
 }
 
 // ---------- Update ----------

@@ -488,7 +488,18 @@
   .ui5-game:not(.touch-play) #shaftSheet:not(.ui5-on) .ui5-roomcode-wrap .cell { width: calc(9 * var(--u)); height: calc(12 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet #shaftOnlineControls #onlineLobby,
   .ui5-game:not(.touch-play) #shaftSheet #localModes { gap: calc(3 * var(--u)); align-items: center; }
-  .ui5-game:not(.touch-play) #shaftSheet #shaftManual #shaftPractice { margin-top: calc(4 * var(--u)); }
+  .ui5-game:not(.touch-play) #shaftSheet #shaftManual .shaft-manual-actions { margin-top: calc(4 * var(--u)); gap: calc(3 * var(--u)); }
+  /* 按键一览：和图鉴同宽，两栏；字、键帽、间距都按 --u 放大 */
+  .ui5-game:not(.touch-play) #shaftSheet:has(#shaftKeys:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }
+  .ui5-game:not(.touch-play) #keysBook { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(3 * var(--u)); }
+  .ui5-game:not(.touch-play) .keys-lead { margin-bottom: calc(3 * var(--u)); }
+  .ui5-game:not(.touch-play) .keys-group { padding: calc(2 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u)); border-width: var(--u); border-left-width: calc(2 * var(--u)); }
+  .ui5-game:not(.touch-play) #shaftSheet .keys-group h3 { margin: 0 0 calc(2 * var(--u)); }
+  .ui5-game:not(.touch-play) .keys-group h3 small { padding: 0 calc(2 * var(--u)); }
+  .ui5-game:not(.touch-play) .keys-group dl { gap: var(--u) calc(4 * var(--u)); }
+  .ui5-game:not(.touch-play) .keys-chips { gap: var(--u); }
+  .ui5-game:not(.touch-play) .keys-cap { padding: 0 calc(1.5 * var(--u)); box-shadow: 0 var(--u) 0 #0d0b14, inset 0 calc(-1 * var(--u)) 0 #4a5266, inset 0 0 0 var(--u) #0d0b14; }
+  .ui5-game:not(.touch-play) .keys-table { gap: calc(2 * var(--u)) calc(6 * var(--u)); margin: var(--u) 0 calc(3 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftDeck:not([hidden])) { width: min(calc(390 * var(--u)), 100vw - 20px); }
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftGear:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }
   .ui5-game:not(.touch-play) #shaftSheet :is(#deckBag, #gearBag) { gap: calc(4 * var(--u)); }
