@@ -2063,10 +2063,44 @@ const SoundEngine = (() => {
         sweep(900, 60, 0.6, { wave: waves.p125, gain: 0.12, startAt: t });
         noiseBurst(0.03, { filterFreq: 2400, type: 'bandpass', q: 3, gain: 0.2, hold: 1, short: true, startAt: t + 0.62 });
         tone(mtof(keyAt(40) + 6), 0.6, { wave: waves.tri, gain: 0.3, attack: 0.1, decay: 0.4, startAt: t + 0.62 });
+      } else if (id === 'rat_dens') { // 掘洞鼠后 digs: scratchy dirt bursts + a squeak
+        for (let i = 0; i < 5; i++) noiseBurst(0.06, { filterFreq: 900 + i * 180, type: 'bandpass', q: 2, gain: 0.14, hold: 2, startAt: t + i * 0.07 });
+        thud(t + 0.38, 110, 0.3, 0.18);
+        sweep(1500, 2300, 0.08, { wave: waves.p25, gain: 0.1, startAt: t + 0.42 });
+      } else if (id === 'slag_armor') { // 渣甲巨像 regrows a slab: sizzle + grinding plate
+        noiseBurst(0.5, { filterFreq: 3200, type: 'highpass', gain: 0.14, hold: 2, attack: 0.05, startAt: t });
+        sweep(90, 150, 0.4, { wave: waves.p50, gain: 0.18, startAt: t + 0.1, brightness: 900 });
+        clank(t + 0.48, 420, 0.1, 0.24);
+      } else if (id === 'toll') { // 鸣雷古钟 winds up: rising hum + crackle
+        sweep(70, 210, 1.4, { wave: waves.tri, gain: 0.3, startAt: t });
+        wobble(mtof(keyAt(64)), t + 0.2, 1.2, { rate: 7, depth: 0.04, gain: 0.08 });
+        for (let i = 0; i < 4; i++) noiseBurst(0.03, { filterFreq: 4200, type: 'highpass', gain: 0.12, hold: 1, short: true, startAt: t + 0.3 + i * 0.25 });
       } else {
         tone(55, 0.5, { wave: waves.tri, gain: 0.4, startAt: t });
         noiseBurst(0.5, { filterFreq: 300, gain: 0.2, startAt: t });
       }
+    },
+    denCollapse(t) { // 鼠窝塌了: dirt fall + thump + squeal
+      noiseBurst(0.4, { filterFreq: 600, gain: 0.24, hold: 4, attack: 0.02, startAt: t });
+      thud(t + 0.05, 80, 0.4, 0.3);
+      sweep(2400, 1200, 0.12, { wave: waves.p25, gain: 0.1, startAt: t + 0.12 });
+    },
+    armorCrack(t) { clank(t, 760, 0.08, 0.2); noiseBurst(0.05, { filterFreq: 2600, type: 'highpass', gain: 0.14, hold: 1, short: true, startAt: t }); },
+    armorBreak(t) { // a slab falls off: crack + heavy clatter
+      clank(t, 540, 0.14, 0.32);
+      thud(t + 0.06, 70, 0.4, 0.3);
+      clank(t + 0.16, 380, 0.1, 0.2);
+    },
+    bossToll(t) { // the great bell: deep bong with inharmonic partials
+      const r = keyAt(33);
+      [[0, 0.5], [12, 0.24], [19, 0.14], [26.5, 0.1]].forEach(([iv, g]) =>
+        tone(mtof(r + iv), 1.6, { wave: waves.tri, gain: g, attack: 0.005, decay: 1.4, startAt: t }));
+      noiseBurst(0.12, { filterFreq: 900, gain: 0.25, hold: 1, startAt: t });
+    },
+    tollCancel(t) { // a chime answers and the big bell chokes
+      const b = keyAt(79);
+      [0, 7, 12].forEach((iv, i) => tone(mtof(b + iv), 0.25, { wave: waves.tri, gain: 0.14, decay: 0.4, startAt: t + i * 0.04 }));
+      sweep(180, 60, 0.4, { wave: waves.tri, gain: 0.25, startAt: t + 0.1 });
     },
     bossAttack(t, kind) { (ATTACK_SFX[kind] ?? ATTACK_SFX.slam)(t); },
     bossAdds(t) { WORLD_SFX.telegraph(t); tomHit(t + 0.9, sfxGain, 70, 0.35); },

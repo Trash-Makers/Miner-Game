@@ -382,6 +382,8 @@
     funnel: { name: '漏斗', weight: [1, 2, 2], rooms: ['hunt', 'elite'], extras: [1, 2], desc: '两道斜岩把底下的怪挤进中间一个口子' },
   };
   const BOSS_ARENAS = ['iron_wreck', 'furnace', 'empty_lamp'];
+  // 每章两位 Boss：Boss 房的种子二选一（同一局所有人、存档读回来都一样），路线图上就写着是哪一位
+  const BOSS_POOL = [['iron_wreck', 'rat_queen'], ['furnace', 'slag_golem'], ['empty_lamp', 'storm_bell']];
 
   // ================================================================ 机关
   // hookable：钩子能钩/拉；oreHit：甩出的矿砸中有反应；solid：挡怪物走路；blocksHook：挡钩子直线
@@ -416,8 +418,9 @@
     portal: { name: '虫洞', r: 20, chapters: [2], desc: '甩出的矿从一头进去，另一头原方向飞出；钩子也能穿过去，钩到更深的矿' },
     valve: { name: '泄压阀', r: 16, hookable: true, oreHit: true, cooldown: 12, boss: 'furnace', desc: '钩一下：熔岩退一格，Boss 晕 2.5 秒，晕着时多吃 50% 伤害' },
     lamp: { name: '吊灯', r: 14, hookable: true, oreHit: true, boss: 'empty_lamp', lightR: 200, desc: '熄灯时钩亮它，照亮 200 像素，照到的空灯魂会被定住' },
+    ratden: { name: '鼠窝', art: 'nest', r: 18, hookable: true, oreHit: true, boss: 'rat_queen', desc: '鼠后挖的窝，一直往外钻矿鼠。钩一下或砸一下就塌：掉一块金矿，鼠后晕 1.5 秒' },
   };
-  const INTERACTABLE = new Set(['lever', 'chain', 'barrel', 'boulder', 'cart', 'convoy', 'bell', 'chest', 'valve', 'lamp']);
+  const INTERACTABLE = new Set(['lever', 'chain', 'barrel', 'boulder', 'cart', 'convoy', 'bell', 'chest', 'valve', 'lamp', 'ratden']);
 
   // 护送房：运金车走完全程算过关，到站时车上剩多少金就分多少（替代过关金币）。
   // 全程按比例算：没人管 creepSec 秒走完；钩一下推 hookPush，矿砸中推 orePush（都是全程的几分之几），推的那段 surgeSpeed 像素/秒冲过去。
@@ -498,6 +501,67 @@
       ],
       // 单人时增援每种怪最多这么多只：空灯魂专挑一个人咬，两只一起来单人躲不开（tools/boss-bag-sim.mjs：
       // 单人胜率 13% → 见提交说明）。多人照旧，伤害本来就分给几个人
+      soloAdds: { wraith: 1 },
+    },
+    // ---- 每章第二位 Boss（BOSS_POOL 里和第一位二选一）----
+    rat_queen: {
+      name: '掘洞鼠后', chapter: 0, r: 40, pos: [0.5, 514], anchored: true,
+      intro: '金堆上坐着一只戴王冠的大老鼠，四周的土里全是她挖的洞。',
+      hint: '她会在场上挖鼠窝，窝里不停钻出矿鼠。钩一下或砸一下就能捅塌鼠窝：掉一块金矿，鼠后还会晕一下。二阶段每个没塌的鼠窝都替她挡 15% 伤害。',
+      phases: [
+        { from: 1,
+          attacks: { toss: { every: 6, first: 3, type: 'lob', windup: 1.4, dmg: 1.3, radius: 38 },
+            teeth: { every: 5.5, first: 5, type: 'volley', windup: 1.0, dmg: 0.8, bolts: 3, spread: 0.22 } },
+          signature: { id: 'rat_dens', every: 15, first: 5, dens: 2, spawnEvery: 6 },
+          adds: { every: 28, first: 16, squads: ['diggers'] } },
+        { from: 0.5, text: '鼠后缩回金堆——每个没塌的鼠窝都在替她挡伤害！',
+          attacks: { toss: { every: 5, first: 2, type: 'lob', windup: 1.3, dmg: 1.3, radius: 38 },
+            teeth: { every: 4.6, first: 3, type: 'volley', windup: 0.9, dmg: 0.8, bolts: 3, spread: 0.22 } },
+          signature: { id: 'rat_dens', every: 12, first: 2, dens: 2, spawnEvery: 4.5 },
+          adds: { every: 24, first: 8, squads: ['diggers', 'ram'] },
+          denGuard: 0.15 },
+      ],
+      // spots：场上预留几个窝位；max：按人数最多同时几个窝；perDen：每个窝最多同时几只鼠在外面
+      dens: { spots: 5, max: { 1: 3, 2: 4, 3: 4, 4: 4 }, perDen: 2, kind: 'rat', stun: 1.5, loot: 'medium_common', minMult: 0.4 },
+    },
+    slag_golem: {
+      name: '渣甲巨像', chapter: 1, r: 46, pos: [0.5, 532], anchored: true,
+      intro: '一堆冷掉的熔渣自己站了起来，身上的甲壳还在冒烟。',
+      hint: '每块渣甲替它挡 15% 伤害。普通矿砸两下才敲掉一块甲，大矿、炸药一下就掉。敲下来的渣甲块钩回来甩回去，伤害 ×1.8、一下敲掉一块。每掉一块甲它都会踉跄一下。渣甲会慢慢长回来。',
+      phases: [
+        { from: 1,
+          attacks: { slam: { every: 8, first: 3, type: 'column', windup: 1.8, dmg: 1.0, width: 76 },
+            embers: { every: 9, first: 6, type: 'volley', windup: 1.0, dmg: 0.6, bolts: 3, spread: 0.22, shot: 'fireline' } },
+          signature: { id: 'slag_armor', every: 16, first: 16, grow: 1, max: 2 },
+          adds: { every: 26, first: 14, squads: ['slag_flow'] } },
+        { from: 0.5, text: '巨像胸口的炉心烧红了——熔渣往下滴，渣甲也长得更快！',
+          attacks: { slam: { every: 6.5, first: 2, type: 'column', windup: 1.6, dmg: 1.1, width: 76 },
+            drip: { every: 7, first: 3, type: 'lob', windup: 1.3, dmg: 1.0, radius: 36, all: true } },
+          signature: { id: 'slag_armor', every: 12, first: 5, grow: 1, max: 3 },
+          adds: { every: 22, first: 8, squads: ['slag_flow', 'fire_line'] } },
+      ],
+      // start：开场几块甲；perSlab：每块挡多少伤害；chunkMult：渣甲块砸它的伤害倍率；breakStun：掉一块甲踉跄几秒；
+      // soloLess：单人时开场和上限都少几块；slots：甲挂在身上的位置（画图用）
+      armor: { start: 2, perSlab: 0.15, chunkMult: 1.8, breakStun: 1.6, soloLess: 1, heavy: ['large'], slots: [[-46, -30], [46, -30], [-52, 14], [52, 14]] },
+    },
+    storm_bell: {
+      name: '鸣雷古钟', chapter: 2, r: 42, pos: [0.5, 410], anchored: true,
+      intro: '深渊顶上吊着一口裂开的古钟。它每响一声，所有的钩子都在发抖。',
+      hint: '钟舌一亮，大钟就要响：伸出去的钩子全被震回来，钩着的东西掉在原地，每人还挨一下电。钟响之前敲场边的警钟就能抵掉这一声，大钟还会晕 2 秒、多吃 50% 伤害。',
+      phases: [
+        { from: 1,
+          attacks: { chain: { every: 5.5, first: 3, type: 'zap', windup: 1.2, dmg: 0.8, chain: { range: 240, pct: 0.6 } } },
+          signature: { id: 'toll', every: 15, first: 8, windup: 2.4, dmg: 0.6 },
+          adds: { every: 24, first: 12, squads: ['storm'] } },
+        { from: 0.5, text: '吊链断了一根，古钟开始左右乱荡！',
+          attacks: { chain: { every: 4.6, first: 2, type: 'zap', windup: 1.1, dmg: 0.8, chain: { range: 240, pct: 0.6 } },
+            sparks: { every: 6, first: 4, type: 'volley', windup: 1.0, dmg: 0.7, bolts: 4, spread: 0.18 } },
+          signature: { id: 'toll', every: 12, first: 4, windup: 2.0, dmg: 0.6 },
+          swing: 120,
+          adds: { every: 20, first: 8, squads: ['storm', 'haunt'] } },
+      ],
+      // 场边的警钟：Boss 房里冷却短一些；钟响前敲响就抵掉这一声
+      chimes: { count: 3, cooldown: 8, stun: 2, vulnerable: 1.5 },
       soloAdds: { wraith: 1 },
     },
   };
@@ -824,7 +888,10 @@
   function roomPreview(seed, chapter, room) {
     const ch = clampCh(chapter);
     const rng = makeRng(hashSeed(seed, 'kind', ch, room));
-    if (room === 'boss') return { seed, label: seedLabel(seed), archetype: BOSS_ARENAS[ch], archetypeName: BOSSES[BOSS_ARENAS[ch]].name, modifier: null, modifierName: null };
+    if (room === 'boss') {
+      const id = rng.pick(BOSS_POOL[ch]);
+      return { seed, label: seedLabel(seed), archetype: id, archetypeName: BOSSES[id].name, modifier: null, modifierName: null };
+    }
     const archetype = rng.weighted(Object.entries(ARCHETYPES).filter(([, a]) => a.rooms.includes(room)).map(([id, a]) => [id, a.weight[ch]]));
     const chance = (room === 'elite' ? MODIFIER_CHANCE.elite : MODIFIER_CHANCE.normal)[ch];
     let modifier = null;
@@ -1191,7 +1258,7 @@
 
   function buildBossArena(rng, ctx, seed, preview) {
     const room = newRoomShell(ctx, seed, preview);
-    const id = BOSS_ARENAS[ctx.ch], def = BOSSES[id];
+    const id = BOSSES[preview?.archetype] ? preview.archetype : BOSS_ARENAS[ctx.ch], def = BOSSES[id];
     const { W } = ctx.arena;
     room.boss = { id, x: r1(W * def.pos[0]), y: def.pos[1], spots: {} };
     room.zones.push({ id: 'boss', x1: room.boss.x - def.r - 30, y1: room.boss.y - def.r - 30, x2: room.boss.x + def.r + 30, y2: room.boss.y + def.r + 30 });
@@ -1215,6 +1282,30 @@
       }
       room.boss.spots.doors = [{ x: room.boss.x - 48, y: room.boss.y - 20, r: 18 }, { x: room.boss.x + 48, y: room.boss.y - 20, r: 18 }];
       room.lava = { band: def.phases[0].signature.band, maxBands: def.phases[0].signature.maxBands, baseY: ctx.arena.H };
+    } else if (id === 'rat_queen') {
+      // 鼠窝位：从左到右摊开，都要钩得到；开局不放窝，鼠后自己挖
+      const dens = [], n = def.dens.spots;
+      for (let i = 0, tries = 0; i < n && tries < 120; tries++) {
+        const x = 120 + (i + 0.5) * (W - 240) / n + rng.range(-36, 36), y = rng.range(250, 420);
+        if (Math.abs(x - room.boss.x) < def.r + 60 && y > 380) continue;
+        if (!spotFree(room, ctx, x, y, 20) || !hookReachable(room, ctx, x, y).length) continue;
+        dens.push({ x: r1(x), y: r1(y) });
+        i++;
+      }
+      room.boss.spots.dens = dens;
+    } else if (id === 'slag_golem') {
+      room.boss.spots.armor = def.armor.slots.map(([dx, dy]) => ({ x: room.boss.x + dx, y: room.boss.y + dy }));
+      for (let i = 0; i < rng.int(1, 2); i++) placeMech(rng, room, ctx, 'bumper');
+    } else if (id === 'storm_bell') {
+      // 场边的警钟：左中右各一口，钩得到
+      const c = def.chimes;
+      for (let i = 0, tries = 0; i < c.count && tries < 90; tries++) {
+        const x = W / 2 + (i - (c.count - 1) / 2) * rng.range(210, 300), y = rng.range(230, 330);
+        if (!spotFree(room, ctx, x, y, 18) || !hookReachable(room, ctx, x, y).length) continue;
+        room.mechanisms.push({ id: 'chime' + i, kind: 'bell', chime: true, x: r1(x), y: r1(y), r: 16, state: { readyAt: 0 } });
+        i++;
+      }
+      for (let i = 0; i < rng.int(1, 2); i++) placeMech(rng, room, ctx, 'puddle');
     } else {
       for (let i = 0, tries = 0; i < 4 && tries < 80; tries++) {
         const x = 110 + (i + 0.5) * (W - 220) / 4 + rng.range(-40, 40), y = rng.range(244, 364);
@@ -1423,7 +1514,9 @@
   function generateRoom(opts) {
     const seed = opts.seed >>> 0;
     const ctx = makeCtx({ ...opts, room: opts.room ?? 'hunt' });
-    const preview = roomPreview(seed, ctx.ch, ctx.room);
+    let preview = roomPreview(seed, ctx.ch, ctx.room);
+    // opts.boss：指定这间 Boss 房是哪一位（模拟和自检用；正常游戏按种子选）
+    if (ctx.room === 'boss' && BOSSES[opts.boss]) preview = { ...preview, archetype: opts.boss, archetypeName: BOSSES[opts.boss].name };
     const rng = makeRng(hashSeed(seed, 'layout', ctx.n, ctx.pits.map(p => Math.round(p.x)).join(',')));
     let room = null, attempts = 0;
     for (; attempts < 40 && !room; attempts++) {
@@ -1483,8 +1576,19 @@
         }
         case 'bell': {
           if (room.time < m.state.readyAt) return [{ type: 'bellDull', mech: id }];
+          if (m.chime) { // 鸣雷古钟场边的警钟：冷却短，和大钟共鸣
+            const c = BOSSES.storm_bell.chimes;
+            m.state.readyAt = room.time + c.cooldown;
+            return [{ type: 'bellRing', mech: id, x: m.x, y: m.y, r: MECHANISMS.bell.stunR, stun: MECHANISMS.bell.stun, resonate: true, bossStun: c.stun, vulnerable: c.vulnerable }];
+          }
           m.state.readyAt = room.time + MECHANISMS.bell.cooldown;
           return [{ type: 'bellRing', mech: id, x: m.x, y: m.y, r: MECHANISMS.bell.stunR, stun: MECHANISMS.bell.stun, wakeNextWave: true }];
+        }
+        case 'ratden': {
+          if (m.state.gone) return [];
+          m.state.gone = true;
+          const d = BOSSES.rat_queen.dens;
+          return [{ type: 'denCollapse', mech: id, x: m.x, y: m.y, stun: d.stun, loot: { type: d.loot, x: m.x, y: m.y } }];
         }
         case 'boulder': {
           if (m.state.dropped) return [];
@@ -1659,10 +1763,14 @@
     const phase0 = def.phases[0];
     const timers = {};
     for (const [k, a] of Object.entries(phase0.attacks)) timers[k] = a.first;
-    return {
+    const b = {
       id, phase: 0, t: 0, stunUntil: 0, vulnerableUntil: 0, timers, sigT: phase0.signature.first, addsT: phase0.adds.first,
       sigCount: 0, addCount: 0, seed: hashSeed(opts.seed ?? 1, 'boss', id), doorOpen: 0, doorT: 0,
     };
+    if (def.armor) { b.armorLess = opts.players === 1 ? def.armor.soloLess ?? 0 : 0; b.armor = Math.max(0, def.armor.start - b.armorLess); b.crack = 0; }
+    if (def.dens) b.denCount = 0;
+    if (id === 'storm_bell') b.toll = null;
+    return b;
   }
 
   function bossPick(b, n, k) { // 确定性地从 n 个里挑 k 个
@@ -1671,15 +1779,38 @@
   }
 
   const Boss = {
-    stun(b, sec, vulnerable = 0) { b.stunUntil = Math.max(b.stunUntil, b.t + sec); if (vulnerable) b.vulnerableUntil = b.stunUntil; },
+    stun(b, sec, vulnerable = 0) {
+      b.stunUntil = Math.max(b.stunUntil, b.t + sec);
+      if (vulnerable) b.vulnerableUntil = b.stunUntil;
+      if (b.toll) b.toll.at = Math.max(b.toll.at, b.stunUntil + 0.8); // 晕着敲不响，醒了再响
+    },
     damageMult(b, info = {}) {
       const def = BOSSES[b.id], ph = def.phases[b.phase];
       let mult = 1;
       if (b.t < b.vulnerableUntil) mult *= BOSSES.furnace.valves.vulnerable;
       if (ph.weak?.bouncedMult && info.bounced) mult *= ph.weak.bouncedMult;
       if (ph.doors && info.door != null && info.door === b.doorOpen) mult *= ph.doors.mult;
+      if (ph.denGuard && b.denCount) mult *= Math.max(def.dens.minMult, 1 - ph.denGuard * b.denCount);
+      if (def.armor) {
+        if (b.armor) mult *= Math.max(0.2, 1 - def.armor.perSlab * b.armor);
+        if (info.armor) mult *= def.armor.chunkMult;
+      }
       return mult;
     },
+    // 渣甲巨像挨了一下实打实的砸（矿、钩、炸）：普通的先裂后掉，重的直接掉。返回 null 或 armorCrack / armorBreak
+    armorHit(b, info = {}) {
+      const def = BOSSES[b.id];
+      if (!def?.armor || !b.armor) return null;
+      if (!info.size && !info.blast && !info.armor) return null; // 灼烧之类的持续伤害敲不动甲
+      const heavy = info.blast || info.armor || def.armor.heavy.includes(info.size);
+      if (!heavy && !b.crack) { b.crack = 1; return { type: 'armorCrack', left: b.armor }; }
+      b.armor--; b.crack = 0;
+      Boss.stun(b, def.armor.breakStun);
+      return { type: 'armorBreak', left: b.armor, slot: b.armor, stun: def.armor.breakStun };
+    },
+    // 鸣雷古钟：钟响前敲响警钟，抵掉这一声
+    cancelToll(b) { if (!b.toll) return false; b.toll = null; return true; },
+    setDens(b, n) { if (b.denCount != null) b.denCount = n; },
     tick(b, dt, info = {}) {
       const def = BOSSES[b.id];
       const ev = [];
@@ -1699,6 +1830,7 @@
         if (b.doorT >= ph.doors.every) { b.doorT = 0; b.doorOpen = 1 - b.doorOpen; ev.push({ type: 'bossDoor', open: b.doorOpen }); }
       }
       if (b.t < b.stunUntil) return ev;
+      if (b.toll && b.t >= b.toll.at) { ev.push({ type: 'bossToll', dmg: b.toll.dmg, phase: b.phase }); b.toll = null; }
       for (const [k, a] of Object.entries(ph.attacks)) {
         b.timers[k] -= dt;
         if (b.timers[k] <= 0) { b.timers[k] = a.every; const { type: kind, every, first, ...rest } = a; ev.push({ ...rest, type: 'bossAttack', id: k, kind, phase: b.phase }); }
@@ -1709,6 +1841,9 @@
         b.sigT = s.every;
         const { every, first, ...rest } = s; const e = { ...rest, type: 'bossSignature', index: b.sigCount, phase: b.phase };
         if (s.id === 'seal_plates') e.spots = bossPick(b, 6, s.plates);
+        if (s.id === 'rat_dens') e.spots = bossPick(b, def.dens.spots, def.dens.spots); // 窝位的挖掘顺序，游戏按上限挑前几个空位
+        if (s.id === 'slag_armor') { const before = b.armor; b.armor = Math.min(s.max - (b.armorLess ?? 0), b.armor + s.grow); e.grown = b.armor - before; e.armor = b.armor; if (e.grown) b.crack = 0; }
+        if (s.id === 'toll') { b.toll = { at: b.t + s.windup, dmg: s.dmg }; e.windup = s.windup; }
         b.sigCount++;
         ev.push(e);
       }

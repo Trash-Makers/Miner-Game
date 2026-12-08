@@ -1671,7 +1671,7 @@ function updateTopbarUI() {
   document.getElementById('rescueTip').hidden = currentPlayerCount === 1;
   document.getElementById('roster').classList.toggle('solo', currentPlayerCount === 1);
   document.getElementById('presetInfo').textContent =
-    `精英头目 ${currentPlayerCount} 只 · Boss ${Math.round(World.bossHp(World.BOSS_ARENAS[chapter.stage], currentPlayerCount) * deepMod('bossHp'))} HP` +
+    `精英头目 ${currentPlayerCount} 只 · Boss ${Math.round(World.bossHp(stageBossId(chapter.stage), currentPlayerCount) * deepMod('bossHp'))} HP` +
     (chapter.deepLevel ? ` · 井深 ${chapter.deepLevel}` : '') + (chapter.daily ? ' · 今日矿脉' : '');
 }
 
@@ -1739,7 +1739,7 @@ function nodeName(node, bossTitle = true) {
   if (node.training != null && training) return training.name;
   if (node.type === 'event') return MineEvents.get(node.eventId)?.name ?? ROOM_NAMES.event;
   if (node.growthMode) return GROWTH_MODES[node.growthMode];
-  return node.type === 'boss' && bossTitle ? STAGES[chapter.stage].boss : ROOM_NAMES[node.type];
+  return node.type === 'boss' && bossTitle ? stageBossName(chapter.stage, node) : ROOM_NAMES[node.type];
 }
 
 function enterNode(node) {
@@ -1806,6 +1806,7 @@ function completeNode(notice) {
     if (chapter.current.eventId) entry.eventId = chapter.current.eventId;
   }
   if (type === 'growth') entry.growthMode = encounter.growthMode;
+  if (type === 'boss' && encounter.world?.boss) entry.boss = encounter.world.boss.id;
   chapter.history.push(entry);
   chapter.notice = notice +
     (report && encounter.bagFinds?.length ? ` 问号袋：${encounter.bagFinds.join('、')}。` : '') +
@@ -2607,7 +2608,7 @@ function runSaveSummary(save = readRunSave()) {
   const path = (save.chapter.history ?? []).filter(entry => entry.stage === stage && !String(entry.id).startsWith('training-')).length;
   const date = new Date(save.at);
   const two = n => String(n).padStart(2, '0');
-  const roomName = node => !node ? '' : node.type === 'boss' ? STAGES[stage]?.boss ?? ROOM_NAMES.boss
+  const roomName = node => !node ? '' : node.type === 'boss' ? World.BOSSES[bossFromNode(node) ?? World.BOSS_ARENAS[stage]]?.name ?? ROOM_NAMES.boss
     : node.growthMode ? GROWTH_MODES[node.growthMode] : ROOM_NAMES[node.type] ?? '';
   const door = save.enter && save.chapter.route.find(node => node.id === save.enter);
   const spot = save.chapter.phase === 'report' ? `「${roomName(save.chapter.current)}」领奖励` : door ? `「${roomName(door)}」门口` : '';
@@ -2759,7 +2760,15 @@ function mergeCodex(store, found, at = Date.now()) {
   return lit;
 }
 
-const bossOfStage = stage => Object.keys(World.BOSSES).find(id => World.BOSSES[id].chapter === stage) ?? null;
+// 每章两位 Boss，Boss 房的种子二选一，路线图上 Boss 房的预览说了算（老存档里记的是原来那位）。
+// 历史记录里 entry.boss 记着打的是谁；没记的（老存档）当作这一章原来那位。
+const bossFromNode = node => node?.type === 'boss' && World.BOSSES[node.preview?.archetype] ? node.preview.archetype : null;
+function stageBossId(stage, node = null) {
+  return bossFromNode(node) ?? (stage === chapter?.stage ? bossFromNode(chapter.route?.find?.(n => n.type === 'boss')) : null) ??
+    World.BOSS_ARENAS[stage] ?? null;
+}
+const stageBossName = (stage, node = null) => World.BOSSES[stageBossId(stage, node)]?.name ?? STAGES[stage]?.boss ?? ROOM_NAMES.boss;
+const bossOfEntry = entry => World.BOSSES[entry.boss] ? entry.boss : World.BOSS_ARENAS[entry.stage] ?? null;
 
 // 这台电脑上的矿工：本地（单人、同屏）是所有人，联机只算自己那个座位
 function codexMiners() {
@@ -2788,7 +2797,7 @@ function codexFound() {
       if (V4.GEAR[base]) gear.add(base);
     }
   }
-  const beaten = chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean);
+  const beaten = chapter.history.filter(entry => entry.type === 'boss').map(bossOfEntry).filter(Boolean);
   const sight = chapter.phase === 'combat' ? codexSightings() : { monsters: [], bosses: [] };
   return { monsters: sight.monsters, bosses: [...sight.bosses, ...beaten], beaten, gear: [...gear] };
 }
@@ -2818,6 +2827,7 @@ function runRouteReport() {
     if (entry.mystery) step.m = 1;
     if (entry.depth != null) step.d = entry.depth;
     if (entry.lean) step.l = entry.lean;
+    if (entry.boss) step.b = entry.boss;
     steps.push(step);
   }
   const node = chapter.current;
@@ -2827,6 +2837,7 @@ function runRouteReport() {
     if (node.eventId) step.e = node.eventId;
     if (node.mystery) step.m = 1;
     if (node.depth != null) step.d = node.depth;
+    if (node.type === 'boss') step.b = stageBossId(chapter.stage, node);
     steps.push(step);
   }
   return steps;
@@ -2840,11 +2851,11 @@ function buildRunReport(at = Date.now()) {
   return {
     at, result: won ? 'won' : 'lost', reason: won ? '通关' : chapter.notice || '',
     stage: chapter.stage + 1, depth: node?.depth != null ? node.depth + 1 : null,
-    where: node && node.training == null ? nodeName(node) : '', boss: node?.type === 'boss' ? bossOfStage(chapter.stage) : null,
+    where: node && node.training == null ? nodeName(node) : '', boss: node?.type === 'boss' ? stageBossId(chapter.stage, node) : null,
     rooms: floors, kills: chapter.runKills ?? 0, gold: getTeamGold(), players: currentPlayerCount, online: Boolean(online),
     deepLevel: chapter.deepLevel ?? 0, secs: chapter.startedAt ? Math.max(0, Math.round((at - chapter.startedAt) / 1000)) : null,
     daily: chapter.daily ?? null,
-    bosses: chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean),
+    bosses: chapter.history.filter(entry => entry.type === 'boss').map(bossOfEntry).filter(Boolean),
     route: runRouteReport(),
     miners: codexMiners().map(p => ({
       character: p.character, color: p.color, gear: V5.equipBases(p.rack).filter(id => V4.GEAR[id]),
@@ -5094,7 +5105,7 @@ function update(dt) {
     checkGrowthResult();
   } else if (encounter.world && worldGoalCleared()) {
     victory = true;
-    completeNode(encounter.type === 'boss' ? `${STAGES[chapter.stage].boss}已击败。` : '精英小队已清剿。');
+    completeNode(encounter.type === 'boss' ? `${World.BOSSES[encounter.world.boss.id]?.name ?? stageBossName(chapter.stage)}已击败。` : '精英小队已清剿。');
   }
 }
 
@@ -5971,7 +5982,7 @@ function monsterPixelArt(m) {
 }
 // 会飞的怪上下浮动 1 个美术像素（2 个矿场像素）；减少动态时不动。
 function monsterBob(m) {
-  if (reducedMotion.matches || World.MONSTERS[m.worldKind]?.move !== 'fly' && m.worldBoss !== 'empty_lamp') return 0;
+  if (reducedMotion.matches || World.MONSTERS[m.worldKind]?.move !== 'fly' && m.worldBoss !== 'empty_lamp' && m.worldBoss !== 'storm_bell') return 0;
   return Math.round(Math.sin(combatTime * 6 + (Number(m.id) || 0))) * 2;
 }
 // 美术都是朝右画的；往左走时镜像。首领和不动的怪不翻。
@@ -6251,7 +6262,7 @@ function updateHUD() {
   const trainee = currentTrainee();
   const name = encounter.training ? (currentPlayerCount > 1 && !online ? `分道作业 · 第 ${chapter.current.training + 1} 段`
     : (trainee ? `${trainee.id} · ` : '') + nodeName(chapter.current))
-    : encounter.type === 'boss' ? STAGES[chapter.stage].boss : encounter.growthMode ? GROWTH_MODES[encounter.growthMode] : ROOM_NAMES[encounter.type];
+    : encounter.type === 'boss' ? World.BOSSES[encounter.world?.boss?.id]?.name ?? stageBossName(chapter.stage) : encounter.growthMode ? GROWTH_MODES[encounter.growthMode] : ROOM_NAMES[encounter.type];
   const world = encounter.world;
   const room = [name,
     world && !['boss', 'reliquary'].includes(encounter.type) ? world.archetypeName : ''].filter(Boolean).join(' · ');
@@ -6765,7 +6776,8 @@ function codexMonsterTab(store) {
 }
 
 function codexBossTab(store) {
-  return `<ul class="codex-bosses">${Object.keys(World.BOSSES).map(id => {
+  const ids = Object.keys(World.BOSSES).sort((a, b) => World.BOSSES[a].chapter - World.BOSSES[b].chapter);
+  return `<ul class="codex-bosses">${ids.map(id => {
     const def = World.BOSSES[id];
     const seen = store.bosses[id];
     const beaten = store.beaten[id];
@@ -6773,7 +6785,7 @@ function codexBossTab(store) {
     return `<li class="codex-boss ${seen ? 'is-lit' : 'is-dim'}${beaten ? ' is-beaten' : ''}">
       <span class="codex-art codex-art-big"><canvas data-codex-sprite="${id}"></canvas></span>
       <div><h3>${seen ? def.name : '???'}</h3><p class="codex-meta">第 ${def.chapter + 1} 章 · ${STAGES[def.chapter].name}守卫 · <b>${status}</b></p>
-        ${seen ? `<p>${def.intro || ''}</p><p class="codex-tip">${MinerUIv5.highlight(def.hint || '')}</p>` : '<p>打到这一章的最深处才会见到它。</p>'}</div></li>`;
+        ${seen ? `<p>${def.intro || ''}</p><p class="codex-tip">${MinerUIv5.highlight(def.hint || '')}</p>` : '<p>这一章最深处的 Boss 每局二选一，打到那里才知道是不是它。</p>'}</div></li>`;
   }).join('')}</ul>`;
 }
 
@@ -6822,7 +6834,7 @@ function codexStepName(step) {
   if (step.t === 'training') return '教程';
   if (step.t === 'event') return MineEvents.get(step.e)?.name ?? ROOM_NAMES.event;
   if (step.t === 'growth' && GROWTH_MODES[step.g]) return GROWTH_MODES[step.g];
-  if (step.t === 'boss') return STAGES[step.s]?.boss ?? ROOM_NAMES.boss;
+  if (step.t === 'boss') return World.BOSSES[step.b ?? World.BOSS_ARENAS[step.s]]?.name ?? STAGES[step.s]?.boss ?? ROOM_NAMES.boss;
   return ROOM_NAMES[step.t] ?? step.t;
 }
 

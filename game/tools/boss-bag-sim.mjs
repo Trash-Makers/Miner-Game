@@ -4,7 +4,9 @@
 // bare hook, fills its ore bag first, then throws down to one ore (kept as a blocker), and
 // otherwise hooks the nearest ore it has a clear line to.
 // Prints, per chapter boss and player count: win rate, median kill time, oil lost, blocks, and how often the
-// bot used each boss mechanism (泄压阀 valve hooks, 吊灯 lamps lit, 吸油线 tether cuts).
+// bot used each boss mechanism (泄压阀 valve hooks, 吊灯 lamps lit, 吸油线 tether cuts; 鼠窝 dens collapsed,
+// 渣甲 slabs knocked off, 古钟 tolls cancelled / landed).
+// BOSS=first runs only each chapter's original boss, BOSS=second only the new one, default both.
 import { readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
@@ -62,13 +64,26 @@ const game = new Script([
       return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     }
     const CHARS = DEFAULT_CHARACTERS;
-    let mechHits = { valve: 0, lampLit: 0, cut: 0 };
+    const NEW_MECH = () => ({ valve: 0, lampLit: 0, cut: 0, denCollapse: 0, armorBreak: 0, resonate: 0, toll: 0 });
+    let mechHits = NEW_MECH();
     const applyWorldEventsBase = applyWorldEvents;
     applyWorldEvents = function (events, ...rest) {
-      for (const e of events ?? []) if (e.type in mechHits) mechHits[e.type]++;
+      for (const e of events ?? []) {
+        if (e.type in mechHits) mechHits[e.type]++;
+        if (e.type === 'bellRing' && e.resonate && encounter.world?.boss?.toll) mechHits.resonate++;
+      }
       return applyWorldEventsBase(events, ...rest);
     };
-    function runBoss(stage, count, seed) {
+    const bossArmorBase = worldBossArmor;
+    worldBossArmor = function (m, e, p) { if (e.type === 'armorBreak') mechHits.armorBreak++; return bossArmorBase(m, e, p); };
+    const bossTollBase = worldBossToll;
+    worldBossToll = function (m, e) { mechHits.toll++; return bossTollBase(m, e); };
+    // 指定这间 Boss 房是哪一位（正常游戏按种子二选一）
+    let forceBoss = null;
+    const generateRoomBase = World.generateRoom;
+    World.generateRoom = opts => generateRoomBase(opts.room === 'boss' && forceBoss ? { ...opts, boss: forceBoss } : opts);
+    function runBoss(stage, count, seed, bossId) {
+      forceBoss = bossId;
       initGame(count, false, seed);
       const players = getOccupiedPlayers();
       players.forEach((p, i) => {
@@ -96,7 +111,7 @@ const game = new Script([
       const bossHp = boss.maxHp;
       let t = 0;
       const LIMIT = 240;
-      mechHits = { valve: 0, lampLit: 0, cut: 0 };
+      mechHits = NEW_MECH();
       let tetherWas = null;
       while (t < LIMIT) {
         const tether = encounter.world?.boss?.tetherSlot;
@@ -175,7 +190,9 @@ const game = new Script([
       const pit = slots[p.slot];
       return room.mechanisms.find(m => ((m.kind === 'valve' && room.time >= m.state.readyAt) ||
         (m.kind === 'lamp' && room.dark && room.time >= m.state.litUntil &&
-          !room.mechanisms.some(o => o.kind === 'lamp' && o.state.litUntil > room.time))) &&
+          !room.mechanisms.some(o => o.kind === 'lamp' && o.state.litUntil > room.time)) ||
+        (m.kind === 'ratden' && !m.state.gone) ||
+        (m.kind === 'bell' && m.chime && room.boss.toll && room.time >= m.state.readyAt)) &&
         inHookArc(p, m.x, m.y) && hasClearHookPath(pit, m.x, m.y));
     }
     function think(p, rnd) {
@@ -205,31 +222,38 @@ const game = new Script([
         }
       }
       if (whiffLocked(p)) return;
+      // 渣甲块优先：甩回去伤害高、一下敲掉一块甲
       const ore = reachable
-        .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+        .sort((a, b) => (b.type.worldArmor ? 1 : 0) - (a.type.worldArmor ? 1 : 0) ||
+          Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
       if (ore) aimCast(p, ore.x, ore.y, rnd);
     }
     const rows = [];
-    for (const stage of [0, 1, 2]) for (const count of [1, 2]) {
-      const runs = [];
-      for (let seed = 1; seed <= SEEDS; seed++) runs.push(runBoss(stage, count, seed * 101 + stage));
-      rows.push({ stage, count, runs });
+    const POOL = [['iron_wreck', 'rat_queen'], ['furnace', 'slag_golem'], ['empty_lamp', 'storm_bell']];
+    for (const stage of [0, 1, 2]) for (const [k, bossId] of POOL[stage].entries()) {
+      if ((WHICH === 'first' && k) || (WHICH === 'second' && !k)) continue;
+      for (const count of [1, 2]) {
+        const runs = [];
+        for (let seed = 1; seed <= SEEDS; seed++) runs.push(runBoss(stage, count, seed * 101 + stage, bossId));
+        rows.push({ stage, count, runs, bossId });
+      }
     }
     rows;
   `,
 ].join('\n'), { filename: 'boss-bag-sim.js' });
 
-const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, SEEDS: seeds, REACT, BREAK, AIM, POLICY, MECH, USE, process_decks: process.env.DECKS !== 'starter' }));
+const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, WHICH: process.env.BOSS ?? 'all', SEEDS: seeds, REACT, BREAK, AIM, POLICY, MECH, USE, process_decks: process.env.DECKS !== 'starter' }));
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 console.log(`ore bag ${bag}, slag cap ${slagCap}, ${seeds} seeds per row, policy ${POLICY}, decks ${process.env.DECKS === 'starter' ? 'starter' : 'chapter-end'}, react ${REACT}s, break ${BREAK}, aim ±${AIM / 2}, ` +
   (MECH ? `mechanisms on (use ${USE})` : 'mechanisms off'));
-console.log('boss  players  win   kill-time(med)  boss-hp-left(med)  oil-lost(avg)  downed  blocks  throws  valve/lamp/cut');
-for (const { stage, count, runs } of rows) {
+console.log('boss  players  win   kill-time(med)  boss-hp-left(med)  oil-lost(avg)  downed  blocks  throws  valve/lamp/cut  den/slab/rung/toll');
+for (const { stage, count, runs, bossId } of rows) {
   const wins = runs.filter(r => r.win);
   const avg = key => runs.reduce((s, r) => s + r[key], 0) / runs.length;
   console.log(`ch${stage + 1}   ${count}P       ${String(Math.round(wins.length / runs.length * 100)).padStart(3)}%  ` +
     `${wins.length ? median(wins.map(r => r.time)).toFixed(0).padStart(5) + ' s' : '    —  '}         ` +
     `${(median(runs.map(r => r.bossLeft)) * 100).toFixed(0).padStart(3)}%              ${avg('oilLost').toFixed(0).padStart(4)}         ` +
     `${avg('downed').toFixed(2)}    ${avg('blocks').toFixed(1).padStart(4)}   ${avg('flings').toFixed(0).padStart(4)}    ` +
-    ['valve', 'lampLit', 'cut'].map(k => avg(k).toFixed(1)).join(' / '));
+    ['valve', 'lampLit', 'cut'].map(k => avg(k).toFixed(1)).join(' / ') + '   ' +
+    ['denCollapse', 'armorBreak', 'resonate', 'toll'].map(k => avg(k).toFixed(1)).join(' / ') + '  ' + bossId);
 }

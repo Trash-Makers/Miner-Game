@@ -84,6 +84,8 @@ const game = new Script([
       chapter.stage = 1;
       chapter.route = generateRoute(chapter.runSeed, 1);
       chapter.current = chapter.route.find(n => n.type === 'boss');
+      // 第 2 章有两位 Boss，这里指定倒灌炉心
+      chapter.current.preview = { ...chapter.current.preview, archetype: 'furnace', archetypeName: World.BOSSES.furnace.name };
       chapter.phase = 'combat';
       startEncounter('boss');
       assert.equal(encounter.world.boss.id, 'furnace');

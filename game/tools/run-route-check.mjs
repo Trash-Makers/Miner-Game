@@ -119,7 +119,10 @@ const game = new Script([
       const html = codexRunDetail(report);
       assert.equal((html.match(/class="codex-route-stage"/g) ?? []).length, 3);
       assert.equal((html.match(/<em>通关<\/em>/g) ?? []).length, 1);
-      assert.ok(html.includes(STAGES[2].boss));
+      // 第 3 章的 Boss 是路线图上写的那位（每章两位里按种子挑一位）
+      const lastBoss = chapter.route.find(n => n.type === 'boss').preview.archetype;
+      assert.ok(html.includes(World.BOSSES[lastBoss].name), lastBoss);
+      assert.deepEqual(report.route.filter(step => step.t === 'boss').map(step => step.b).at(-1), lastBoss);
       assert.deepEqual(report.miners[0].trail.filter(([, room]) => room === 'boss').map(([stage]) => stage), [0, 1, 2]);
     });
 

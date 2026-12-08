@@ -27,9 +27,15 @@ const game = new Script([
     };
     const monsterOf = kind => ({ worldKind: kind, id: 999, alive: true, x: 0, y: 0 });
 
-    test('每个 Boss 对应一章', () => {
-      assert.deepEqual([0, 1, 2].map(bossOfStage), Object.keys(World.BOSSES));
-      assert.equal(bossOfStage(5), null);
+    test('每章两位 Boss，路线图上写的是谁就是谁', () => {
+      for (const [ch, pair] of [['iron_wreck', 'rat_queen'], ['furnace', 'slag_golem'], ['empty_lamp', 'storm_bell']].entries()) {
+        for (const id of pair) assert.equal(World.BOSSES[id].chapter, ch, id);
+        assert.equal(stageBossId(ch, { type: 'boss', preview: { archetype: pair[1] } }), pair[1]);
+      }
+      assert.equal(Object.keys(World.BOSSES).length, 6);
+      assert.equal(stageBossId(5), null);
+      assert.equal(bossOfEntry({ type: 'boss', stage: 1 }), 'furnace', '老存档没记 boss：当作原来那位');
+      assert.equal(bossOfEntry({ type: 'boss', stage: 1, boss: 'slag_golem' }), 'slag_golem');
     });
 
     test('被谁打倒：怪、Boss、吸油线、下井耗油', () => {
@@ -85,9 +91,9 @@ const game = new Script([
 
     test('打倒的 Boss 从本局记录里来', () => {
       fight(25);
-      chapter.history.push({ id: 'boss-a', type: 'boss', stage: 0 }, { id: 'boss-b', type: 'boss', stage: 1 });
+      chapter.history.push({ id: 'boss-a', type: 'boss', stage: 0 }, { id: 'boss-b', type: 'boss', stage: 1, boss: 'slag_golem' });
       const found = codexFound();
-      assert.deepEqual(found.beaten, ['iron_wreck', 'furnace']);
+      assert.deepEqual(found.beaten, ['iron_wreck', 'slag_golem']);
       for (const id of found.beaten) assert.ok(found.bosses.includes(id), '打倒过的一定算见过');
     });
 

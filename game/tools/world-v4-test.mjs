@@ -288,7 +288,7 @@ function runDirector(plan, opts = {}) {
 }
 
 // ---------- Boss
-for (const id of W.BOSS_ARENAS) {
+for (const id of Object.keys(W.BOSSES)) {
   const b = W.newBoss(id, { seed: 7 });
   const ev = [];
   let t = 0;
@@ -301,7 +301,7 @@ for (const id of W.BOSS_ARENAS) {
   const b2 = W.newBoss(id, { seed: 7 }); W.Boss.stun(b2, 10, true);
   const ev2 = []; for (let i = 0; i < 90; i++) ev2.push(...W.Boss.tick(b2, 0.1, { hpRatio: 1 }));
   ok(!ev2.some(e => e.type === 'bossAttack'), `${id} stun pauses attacks`);
-  ok(W.Boss.damageMult(b2) === 1.5, 'stunned boss vulnerable');
+  ok(Math.abs(W.Boss.damageMult(b2) - 1.5 * W.Boss.damageMult({ ...b2, vulnerableUntil: 0 })) < 1e-9, 'stunned boss vulnerable');
   ok(W.bossHp(id, 4) > W.bossHp(id, 1), 'boss hp scales');
 }
 {
@@ -314,18 +314,23 @@ for (const id of W.BOSS_ARENAS) {
   const doors = []; for (let i = 0; i < 200; i++) doors.push(...W.Boss.tick(f, 0.1, { hpRatio: 0.3 }).filter(e => e.type === 'bossDoor'));
   ok(doors.length >= 3, 'furnace doors alternate in phase 2');
   ok(W.Boss.damageMult(f, { door: f.doorOpen }) === 1.8 && W.Boss.damageMult(f, { door: 1 - f.doorOpen }) === 1, 'open furnace door ×1.8');
-  const room = W.generateRoom({ seed: 9, chapter: 1, room: 'boss', players: 2 });
+  const room = W.generateRoom({ seed: 9, chapter: 1, room: 'boss', players: 2, boss: 'furnace' });
   ok(room.mechanisms.filter(m => m.kind === 'valve').length === 2, 'furnace arena has 2 valves');
   room.lavaBands = 2;
   const v = W.Mech.hit(room, 'valveL', 'hook')[0];
   ok(v?.type === 'valve' && v.lowered && room.lavaBands === 1 && W.Mech.hit(room, 'valveL', 'hook').length === 0, 'valve lowers lava with cooldown');
-  const lampRoom = W.generateRoom({ seed: 9, chapter: 2, room: 'boss', players: 3 });
+  const lampRoom = W.generateRoom({ seed: 9, chapter: 2, room: 'boss', players: 3, boss: 'empty_lamp' });
   ok(lampRoom.mechanisms.filter(m => m.kind === 'lamp').length >= 3, 'empty lamp arena has lamps');
   const lamp = lampRoom.mechanisms.find(m => m.kind === 'lamp');
   ok(W.Mech.hit(lampRoom, lamp.id, 'hook').length === 0, 'lamp needs darkness');
   W.setDark(lampRoom, 8);
   ok(W.Mech.hit(lampRoom, lamp.id, 'hook')[0]?.type === 'lampLit', 'lamp lights in darkness');
-  ok(W.generateRoom({ seed: 9, chapter: 0, room: 'boss', players: 1 }).boss.spots.plates.length === 6, 'iron wreck plate spots');
+  ok(W.generateRoom({ seed: 9, chapter: 0, room: 'boss', players: 1, boss: 'iron_wreck' }).boss.spots.plates.length === 6, 'iron wreck plate spots');
+  // 每章两位：Boss 房按种子二选一，两位都会出现
+  for (const [ch, pair] of [['iron_wreck', 'rat_queen'], ['furnace', 'slag_golem'], ['empty_lamp', 'storm_bell']].entries()) {
+    const seen = new Set(); for (let seed = 1; seed <= 40; seed++) seen.add(W.generateRoom({ seed, chapter: ch, room: 'boss', players: 2 }).boss.id);
+    ok(pair.every(id => seen.has(id)) && seen.size === 2, `chapter ${ch + 1} boss pool ${[...seen]}`);
+  }
 }
 
 console.log(`rooms checked: ${rooms}, fallbacks: ${fallbacks}`);

@@ -399,4 +399,280 @@ def empty_lamp():
     return finish(c.pix, shadow=False, center=(23, 24))
 
 
-BOSSES = {'iron_wreck': iron_wreck, 'furnace': furnace, 'empty_lamp': empty_lamp}
+# ====================================================================== 掘洞鼠后（第 1 章第二位）
+FUR = ['#231c26', '#3d3240', '#5c4c58', '#806c74', '#a8949a', '#cdbcbc']
+PINK = ['#6e2f3a', '#a8505a', '#d8808a', '#f4b0b4']
+DIRT = ['#1e1612', '#3a2a1e', '#5a4028', '#7c5a36', '#9c7a4c']
+
+
+def rat_queen():
+    c = Canvas()
+    GOLD = R['gold']
+    CR = R['crimson']
+    # 尾巴（身后，从右边绕上来）
+    tail = set()
+    for i in range(46):
+        t = i / 45
+        x = 38 + t * 14 - math.sin(t * 3.0) * 3
+        y = 40 - t * 22 + math.sin(t * 5.5) * 2
+        w = 2.2 - t * 1.4
+        tail |= m_ellipse(x, y, w, w)
+    c.part(bevel(tail, PINK[2], PINK[1], PINK[0]))
+    c.dots([(int(38 + i * 0.3 * 14 / 4), int(39 - i * 5)) for i in range(1, 4)], PINK[0])
+    # 披风（身后）
+    cape = m_poly([(12, 18), (40, 18), (46, 40), (41, 37), (38, 42), (33, 38), (28, 43), (22, 38), (16, 42), (12, 37), (6, 40)])
+    cc = {}
+    for (x, y) in cape:
+        i = 3 if y < 26 else 2 if y < 35 else 1
+        if (x + 1, y) not in cape or (x, y + 1) not in cape:
+            i = max(0, i - 1)
+        cc[(x, y)] = CR[i]
+    c.part(cc)
+    c.dots([(x, 19) for x in range(13, 40)], GOLD[2])
+    c.dots([(x, 19) for x in range(13, 40, 4)], GOLD[4])
+    # 土堆 + 金块（她坐在上面）
+    mound = m_ellipse(26, 43, 25, 6.5)
+    c.part(sphere(mound, 22, 40, 25, 8, DIRT, bands=(-0.3, 0.05, 0.4, 0.75)))
+    for (gx, gy) in ((8, 42), (13, 45), (40, 44), (45, 42), (31, 46), (19, 46)):
+        c.part(sphere(m_ellipse(gx, gy, 2.2, 1.8), gx - 0.5, gy - 0.5, 2.2, 1.8, [GOLD[1], GOLD[2], GOLD[3], GOLD[4]]), sep=LINE)
+    c.dots([(24, 41), (28, 42), (36, 41), (16, 41)], DIRT[0])
+    # 身体
+    body = m_ellipse(26, 29, 16, 13)
+    c.part(sphere(body, 26, 29, 16, 13, FUR, bands=(-0.25, 0.1, 0.42, 0.72, 0.92)))
+    for (fx, fy) in ((13, 26), (15, 33), (37, 25), (38, 32), (18, 21), (34, 20)):
+        c.dots([(fx, fy), (fx + 1, fy + 1)], FUR[1])
+    belly = m_ellipse(26, 32, 9.5, 8)
+    c.part(sphere(belly, 25, 30, 9.5, 8, ['#8c7c70', '#b8a690', '#dccab0', '#f2e6cc'], bands=(-0.1, 0.35, 0.75)), sep=FUR[1])
+    # 前爪捧着一块大金
+    nug = m_ellipse(26, 32, 5.5, 4.5)
+    c.part(sphere(nug, 25, 31, 5.5, 4.5, [GOLD[0], GOLD[1], GOLD[2], GOLD[3], GOLD[4]], bands=(-0.3, 0.15, 0.55, 0.85)))
+    c.dots([(24, 30)], '#ffffff')
+    for side in (-1, 1):
+        px = 26 + side * 7
+        paw = m_ellipse(px, 32, 3.2, 3)
+        c.part(sphere(paw, px - 0.5, 31.5, 3.2, 3, FUR[2:], bands=(0.0, 0.4, 0.8)))
+        for k in range(3):
+            c.dots([(px - 1 + k - (1 if side < 0 else 0) + side, 35)], PINK[3])
+    # 后脚
+    for side in (-1, 1):
+        fx = 26 + side * 12
+        foot = m_ellipse(fx, 40, 5, 2.6)
+        c.part(sphere(foot, fx, 39.5, 5, 2.6, FUR[1:5], bands=(0.0, 0.4, 0.8)))
+        c.dots([(fx - 3 + k * 2, 42) for k in range(4)], PINK[3])
+    # 耳朵
+    for side in (-1, 1):
+        ex = 26 + side * 10
+        ear = m_ellipse(ex, 7, 5.2, 5.6)
+        c.part(sphere(ear, ex - 0.5, 6.5, 5.2, 5.6, FUR[1:], bands=(-0.1, 0.35, 0.7, 0.9)))
+        inner = m_ellipse(ex + side * 0.3, 7.5, 3, 3.6)
+        c.part(sphere(inner, ex, 7, 3, 3.6, PINK, bands=(-0.1, 0.35, 0.75)), sep=None)
+    # 头
+    head = m_ellipse(26, 14, 11, 8.5)
+    c.part(sphere(head, 25, 13, 11, 8.5, FUR, bands=(-0.3, 0.05, 0.4, 0.7, 0.9)))
+    snout = m_ellipse(26, 19, 6.5, 4.2)
+    c.part(sphere(snout, 25.5, 18, 6.5, 4.2, FUR[2:], bands=(0.0, 0.4, 0.8)))
+    c.part(sphere(m_ellipse(26, 21, 2.2, 1.6), 25.5, 20.5, 2.2, 1.6, PINK[1:], bands=(0.0, 0.6)), sep=LINE)
+    # 门牙
+    c.part(flat({(25, 23), (26, 23), (25, 24), (26, 24), (25, 25), (26, 25)}, '#f2ead6'))
+    c.dots([(26, 24), (26, 25)], '#bcae94')
+    c.dots([(25, 23), (26, 23), (25, 24), (26, 24), (25, 25), (26, 25)][:1], '#ffffff')
+    # 胡须
+    for side in (-1, 1):
+        for k, dy in enumerate((-1, 1)):
+            c.dots([(26 + side * (5 + j), 20 + dy + (j // 3) * dy) for j in range(1, 7)], FUR[5] if k == 0 else FUR[4])
+    # 眼睛（凶，内角压低）
+    for side in (-1, 1):
+        ex = 26 + side * 5
+        c.part(flat(m_ellipse(ex, 13, 2.6, 2), '#1a1420'))
+        c.dots([(ex - 1, 13), (ex, 13)] if side < 0 else [(ex, 13), (ex + 1, 13)], EYE)
+        c.dots([(ex - 1, 14), (ex, 14)] if side < 0 else [(ex, 14), (ex + 1, 14)], EYE2)
+        c.dots([(ex + side * -2, 11), (ex + side * -1, 11), (ex, 10), (ex + side, 10)], FUR[0])
+    # 王冠：一圈弯钉 + 中间一颗红宝石
+    crown = m_rect(19, 4, 15, 3) | {(19, 3), (19, 2), (22, 3), (22, 2), (22, 1), (26, 3), (26, 2), (26, 1), (26, 0), (30, 3), (30, 2), (30, 1), (33, 3), (33, 2)}
+    c.part(bevel(crown, GOLD[4], GOLD[3], GOLD[1]))
+    c.dots([(26, 5)], '#e04a3c')
+    c.dots([(22, 5), (30, 5)], '#62d6d2')
+    c.dots([(19, 2), (26, 0), (33, 2)], GOLD[4])
+    return finish(c.pix, shadow=True, center=(26, 27))
+
+
+# ====================================================================== 渣甲巨像（第 2 章第二位）
+def slag_golem():
+    c = Canvas()
+    RK = ROCK
+    SL = ['#16121c', '#26202c', '#3a3040', '#524452', '#6e5c66']   # 冷掉的熔渣
+    # 腿
+    for lx in (16, 34):
+        leg = m_rrect(lx - 5, 40, 11, 10, 2)
+        c.part(bevel(leg, RK[3], RK[2], RK[1], deep=RK[1]))
+        c.dots([(lx - 3, 44), (lx - 2, 45), (lx + 2, 43)], LAVA[3])
+        c.part(bevel(m_rrect(lx - 6, 48, 13, 4, 1), SL[3], SL[2], SL[1]))
+    # 身后的岩背脊
+    for (sx, sy, h) in ((14, 9, 7), (20, 5, 9), (27, 3, 11), (34, 5, 9), (40, 9, 7)):
+        spike = m_poly([(sx - 3, sy + h), (sx, sy), (sx + 3, sy + h)])
+        c.part(bevel(spike, SL[4], SL[3], SL[1]))
+        c.dots([(sx, sy + 2), (sx, sy + 3)], LAVA[3])
+    # 躯干
+    torso = m_poly([(9, 14), (45, 14), (42, 42), (12, 42)])
+    tc = sphere_idx(torso, 25, 24, 22, 20, bands=(-0.1, 0.3, 0.7))
+    c.part({p: [RK[1], RK[2], RK[3], RK[4], RK[5]][min(i, 4)] for p, i in tc.items()})
+    # 熔岩裂缝
+    cracks = [[(13, 18), (15, 21), (14, 24), (17, 28)], [(40, 17), (38, 21), (40, 25), (37, 30)],
+              [(16, 36), (19, 34), (22, 38)], [(33, 37), (36, 34), (39, 38)], [(25, 15), (24, 18)]]
+    for line in cracks:
+        for (a, b) in zip(line, line[1:]):
+            n = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+            for k in range(n + 1):
+                x = round(a[0] + (b[0] - a[0]) * k / n)
+                y = round(a[1] + (b[1] - a[1]) * k / n)
+                c.dots([(x, y)], LAVA[4])
+                c.dots([(x + 1, y)], LAVA[2])
+    # 胸口炉心
+    ring = m_ellipse(27, 26, 7.5, 7)
+    c.part(bevel(ring, SL[4], SL[3], SL[1]))
+    core = m_ellipse(27, 26, 5.5, 5)
+    c.part(sphere(core, 26, 25, 5.5, 5, [LAVA[2], LAVA[3], LAVA[4], LAVA[5]], bands=(-0.3, 0.3, 0.75), rim=False), sep=None)
+    c.dots([(25, 24)], '#ffffff')
+    # 头（缩在两肩之间）
+    head = m_rrect(20, 6, 14, 11, 3)
+    c.part(bevel(head, RK[4], RK[3], RK[1], deep=RK[2]))
+    c.part(flat(m_rect(22, 10, 10, 3), '#1a1420'))
+    c.dots([(23, 11), (24, 11), (29, 11), (30, 11)], EYE)
+    c.dots([(23, 12), (24, 12), (29, 12), (30, 12)], EYE2)
+    c.dots([(22, 9), (23, 9), (24, 10), (30, 10), (31, 9), (32, 9)], RK[1])
+    c.dots([(26, 14), (27, 14), (28, 14), (26, 15), (28, 15)], LAVA[3])
+    # 肩上的大石块
+    for side in (-1, 1):
+        sx = 27 + side * 18
+        sh = m_ellipse(sx, 16, 9, 7.5)
+        c.part(sphere(sh, sx - 1, 15, 9, 7.5, [SL[1], SL[2], SL[3], SL[4], RK[5]], bands=(-0.2, 0.2, 0.6, 0.88)))
+        c.dots([(sx - 3, 18), (sx - 2, 19), (sx + 2, 15), (sx + 3, 16)], LAVA[3])
+        c.dots([(sx - 4, 12), (sx - 3, 12)], RK[5])
+    # 拳头（垂在两边）
+    for side in (-1, 1):
+        ax = 27 + side * 21
+        arm = m_rrect(ax - 4, 20, 8, 14, 2)
+        c.part(bevel(arm, RK[3], RK[2], RK[1]))
+        fist = m_ellipse(ax, 38, 7.5, 6.5)
+        c.part(sphere(fist, ax - 1, 37, 7.5, 6.5, [RK[1], RK[2], RK[3], RK[4], RK[5]], bands=(-0.2, 0.2, 0.6, 0.88)))
+        for k in range(3):
+            c.dots([(ax - 4 + k * 3, 35), (ax - 4 + k * 3, 36)], LAVA[4])
+        c.dots([(ax - 4 + k * 3, 34) for k in range(3)], LAVA[5])
+    # 熔渣滴
+    for (dx, n) in ((20, 3), (31, 2), (36, 4)):
+        c.dots([(dx, 42 + i) for i in range(n)], LAVA[4])
+        c.dots([(dx, 42)], LAVA[5])
+    return finish(c.pix, shadow=True, center=(27, 27))
+
+
+# ====================================================================== 鸣雷古钟（第 3 章第二位）
+BRONZE = ['#2a1a10', '#4e3218', '#7a5222', '#a8782e', '#d4a648', '#f6dc8a']
+
+
+def storm_bell():
+    c = Canvas()
+    V = R['volt']
+    # 断掉的吊链
+    for (x, y) in ((22, 0), (22, 3), (30, 1), (30, 4)):
+        link = m_rrect(x, y, 3, 4, 1)
+        c.part(bevel(link, IRON[4], IRON[3], IRON[1]))
+        c.dots([(x + 1, y + 1), (x + 1, y + 2)], '#1a1420')
+    # 横梁
+    c.part(bevel(m_rrect(14, 7, 24, 4, 1), IRON[4], IRON[3], IRON[1], hl=IRON[5]))
+    c.dots([(16, 8), (36, 8)], IRON[5])
+    # 钟冠
+    crown = m_rrect(20, 10, 12, 5, 2)
+    c.part(bevel(crown, BRONZE[4], BRONZE[3], BRONZE[1]))
+    # 钟身：上窄下宽
+    pts = []
+    for i in range(0, 41):
+        t = i / 40
+        y = 14 + t * 30
+        half = 9 + 4 * t + 9 * t ** 3
+        pts.append((26 - half, y))
+    pts += [(52 - x, y) for (x, y) in reversed(pts)]
+    bell = m_poly(pts)
+    bc = sphere_idx(bell, 22, 26, 20, 24, bands=(-0.15, 0.2, 0.55, 0.85))
+    c.part({p: BRONZE[min(i, 5)] for p, i in bc.items()})
+    # 钟口（深色）+ 口沿
+    mouth = m_ellipse(26, 44, 21, 3.4)
+    c.part(flat(mouth, '#120c14'))
+    lip = {p for p in bell if 40 <= p[1] <= 42}
+    c.part(bevel(lip, BRONZE[5], BRONZE[4], BRONZE[1]))
+    # 两道刻纹，嵌着电符
+    for by in (19, 34):
+        band = {p for p in bell if by <= p[1] <= by + 1}
+        c.part(bevel(band, BRONZE[2], BRONZE[1], BRONZE[0]), sep=None)
+    for k, rx in enumerate(range(13, 40, 6)):
+        c.dots([(rx, 35), (rx + 1, 34) if k % 2 else (rx + 1, 35)], V[1])
+    c.dots([(18, 20), (22, 19), (30, 19), (34, 20)], V[2])
+    # 脸：一对怒眼 + 一道裂缝
+    for side in (-1, 1):
+        ex = 26 + side * 6
+        hi, lo = (23, 25) if side < 0 else (25, 23)
+        brow = m_poly([(ex - 4.5, hi), (ex + 4.5, lo), (ex + 4.5, lo + 1.6), (ex - 4.5, hi + 1.6)])
+        c.part(flat(m_ellipse(ex, 27.5, 3.6, 2.2), '#1a1420'))
+        c.dots([(ex - 2, 27), (ex - 1, 27), (ex, 27), (ex + 1, 27)], EYE)
+        c.dots([(ex - 1, 28), (ex, 28)], EYE2)
+        c.part(bevel(brow, BRONZE[2], BRONZE[1], BRONZE[0]))
+    crack = [(31, 14), (30, 16), (32, 18), (31, 21), (33, 24)]
+    for (a, b) in zip(crack, crack[1:]):
+        n = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+        for k in range(n + 1):
+            x = round(a[0] + (b[0] - a[0]) * k / n)
+            y = round(a[1] + (b[1] - a[1]) * k / n)
+            c.dots([(x, y)], '#120c14')
+            c.dots([(x + 1, y)], V[1])
+    # 钟舌（发光的电球）
+    c.dots([(26, y) for y in range(42, 47)], IRON[2])
+    tongue = m_ellipse(26, 48.5, 4, 3.6)
+    c.part(sphere(tongue, 25, 47.5, 4, 3.6, [V[0], V[1], V[2], V[3]], bands=(-0.2, 0.35, 0.75), rim=False))
+    c.dots([(25, 47)], '#ffffff')
+    # 身边的电弧
+    ZAG = [(0, 0), (1, 1), (2, 2), (1, 3), (2, 4), (3, 5), (2, 6)]
+    for (x0, y0, dirx) in ((6, 21, -1), (46, 27, 1), (9, 35, -1), (43, 13, 1)):
+        pts = [(x0 + dirx * dx, y0 + dy) for dx, dy in ZAG]
+        c.part(flat(set(pts), V[2]), sep=None)
+        c.dots(pts[::3], V[3])
+    # 高光
+    c.dots([(15, 22), (14, 26), (14, 30), (21, 12)], BRONZE[5])
+    return finish(c.pix, shadow=False, center=(26, 28))
+
+
+# ---------------------------------------------------------------- Boss 战的小机关（和 world_art 的 DEVICES 一起打包）
+def nest_device():
+    c = Canvas()
+    mound = m_ellipse(11, 10, 10.5, 6)
+    c.part(sphere(mound, 9, 8, 10.5, 7, DIRT, bands=(-0.3, 0.05, 0.4, 0.75)))
+    # 稻草 / 碎骨
+    c.dots([(3, 7), (4, 6), (5, 6), (16, 6), (17, 5), (18, 6), (7, 4), (14, 4)], '#c9a85c')
+    c.dots([(4, 7), (17, 6), (8, 4)], '#8a6a34')
+    c.dots([(2, 11), (3, 11), (19, 12), (20, 11)], '#efe7d0')
+    hole = m_ellipse(11, 10, 4.6, 3)
+    c.part(flat(hole, '#120c10'))
+    c.dots([(9, 10), (13, 10)], EYE)
+    c.dots([(9, 11), (13, 11)], EYE2)
+    return c.pix.outline(OUTLINE)
+
+
+def armor_device():
+    c = Canvas()
+    SL = ['#16121c', '#26202c', '#3a3040', '#524452', '#6e5c66', '#8a7884']
+    slab = m_poly([(2, 3), (8, 0), (15, 2), (17, 9), (12, 14), (4, 13), (0, 8)])
+    sc = sphere_idx(slab, 7, 5, 9, 8, bands=(-0.1, 0.3, 0.7))
+    c.part({p: SL[min(i + 1, 5)] for p, i in sc.items()})
+    for (x, y) in ((5, 4), (6, 5), (7, 6), (7, 7), (8, 8), (11, 5), (12, 6), (10, 10), (11, 11)):
+        c.dots([(x, y)], LAVA[4])
+    c.dots([(7, 6), (11, 5)], LAVA[5])
+    c.dots([(3, 4), (8, 1)], SL[5])
+    return c.pix.outline(OUTLINE)
+
+
+BOSS_DEVICES = {
+    'nest': {'idle': nest_device},
+    'armor': {'idle': armor_device},
+}
+
+
+BOSSES = {'iron_wreck': iron_wreck, 'furnace': furnace, 'empty_lamp': empty_lamp,
+          'rat_queen': rat_queen, 'slag_golem': slag_golem, 'storm_bell': storm_bell}

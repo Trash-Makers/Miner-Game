@@ -2,11 +2,11 @@
 const WORLD_DEVICE_COLORS = {
   lever: '#f5cb80', chain: '#ef9872', bumper: '#86e1c4', kicker: '#80bfb5', plate: '#e2a870',
   barrel: '#e86d53', boulder: '#bc9e83', cart: '#c49b74', bell: '#ffd471', chest: '#e2bb57',
-  geyser: '#ffc277', portal: '#b196ff', valve: '#f4b46a', lamp: '#f6d580', convoy: '#ffd36b',
+  geyser: '#ffc277', portal: '#b196ff', valve: '#f4b46a', lamp: '#f6d580', convoy: '#ffd36b', ratden: '#d2a76e',
 };
 const WORLD_DEVICE_MARKS = {
   lever: '柄', chain: '链', bumper: '弹', barrel: '药', boulder: '石', cart: '车',
-  bell: '钟', chest: '箱', geyser: '泉', portal: '洞', valve: '阀', lamp: '灯', convoy: '金',
+  bell: '钟', chest: '箱', geyser: '泉', portal: '洞', valve: '阀', lamp: '灯', convoy: '金', ratden: '窝',
 };
 
 // 像素美术 v2 图集（index.html 里的 battleArt）；单独加载本文件做检查时没有它，就走旧画法。
@@ -228,7 +228,7 @@ function drawWorldDevice(room, m) {
   const color = WORLD_DEVICE_COLORS[m.kind];
   if (!color || m.state.gone || m.state.dropped || m.state.tipped || m.state.opened) return;
   if (m.kind === 'convoy') return drawEscortConvoy(room, m);
-  const art = worldArt()?.manifest.devices?.[m.kind];
+  const art = worldArt()?.manifest.devices?.[World.MECHANISMS[m.kind]?.art ?? m.kind];
   if (m.kind === 'plate' || m.kind === 'kicker') {
     if (worldArt()?.manifest.pixelV2) return drawWorldPlank(m, color);
     const ends = worldBoardEnds(m);
@@ -290,6 +290,15 @@ function drawWorldMechanisms(room) {
     const open = room.boss.spots.doors[room.boss.doorOpen];
     worldCircle(open.x, open.y, open.r, 'rgba(255,123,70,.38)', '#ffc077', 3);
   }
+  // 鸣雷古钟要响了：能敲的警钟一闪一闪
+  if (room.boss?.id === 'storm_bell' && room.boss.toll) {
+    const blink = reducedMotion.matches || Math.floor(room.time * 6) % 2;
+    for (const m of room.mechanisms) {
+      if (!m.chime || room.time < m.state.readyAt) continue;
+      worldCircle(m.x, m.y, m.r + (blink ? 9 : 5), null, '#ffe79a', 3);
+      worldLabel(m.x, m.y - m.r - 22, '敲！', '#ffe79a');
+    }
+  }
   if (room.caveWarn) worldCircle(room.caveWarn.x, room.caveWarn.y, World.MODIFIERS.cavein.cavein.r, null, '#eac18e');
   ctx.restore();
 }
@@ -336,6 +345,16 @@ function drawWorldMonsterMark(m) {
   if (m.stolenOre) drawPixelOre(m.stolenOre.type, m.x + m.r, m.y - m.r, 9);
   if (m.worldBoss) {
     const boss = encounter.world.boss;
+    if (boss.armor != null) drawWorldBossArmor(m, boss);
+    if (boss.toll) drawWorldToll(m, boss);
+    if (boss.denCount && World.BOSSES[boss.id].phases[boss.phase].denGuard) {
+      // 二阶段：每个没塌的鼠窝都连一根线到鼠后，替她挡伤害
+      for (const d of encounter.world.mechanisms) {
+        if (d.kind === 'ratden' && !d.state.gone) worldLine(d.x, d.y, m.x, m.y, 'rgba(226,186,120,.55)', 2, [4, 6]);
+      }
+      const cut = Math.round((1 - Math.max(World.BOSSES[boss.id].dens.minMult, 1 - World.BOSSES[boss.id].phases[boss.phase].denGuard * boss.denCount)) * 100);
+      worldLabel(m.x, m.y + m.r + 20, `鼠窝护体 −${cut}%`, '#e2ba78');
+    }
     if (boss.id === 'furnace' && boss.phase === 1) {
       const open = boss.spots.doors[boss.doorOpen];
       worldMark(open.x, open.y + 4, '弱', '#ffe5af');
@@ -346,6 +365,38 @@ function drawWorldMonsterMark(m) {
   const other = monsters.find(o => o.id === m.arcLinkId && o.alive);
   if (other) worldLine(m.x, m.y, other.x, other.y, '#7fd3ff', 2, [5, 5]);
   ctx.restore();
+}
+
+// 渣甲巨像身上的甲：还剩几块画几块，裂了的那块（最外面一块）闪一下
+function drawWorldBossArmor(m, boss) {
+  const def = World.BOSSES[boss.id].armor, art = worldArt()?.manifest.devices?.armor?.idle;
+  for (let i = 0; i < boss.armor; i++) {
+    const [dx, dy] = def.slots[i];
+    const x = m.x + dx, y = m.y + dy, cracked = boss.crack && i === boss.armor - 1;
+    ctx.save();
+    if (cracked && !reducedMotion.matches && Math.floor(combatTime * 8) % 2) ctx.globalAlpha = 0.55;
+    if (art) worldArt().pixel(ctx, art, x, y);
+    else {
+      ctx.fillStyle = '#6f7780';
+      ctx.fillRect(x - 17, y - 14, 34, 28);
+      ctx.strokeStyle = '#c9d1d9';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 17, y - 14, 34, 28);
+    }
+    if (cracked) worldLine(x - 10, y - 9, x + 3, y + 1, '#ffd38a', 2);
+    if (cracked) worldLine(x + 3, y + 1, x - 2, y + 10, '#ffd38a', 2);
+    ctx.restore();
+  }
+  if (boss.armor) worldLabel(m.x, m.y + m.r + 20, `渣甲 ${boss.armor} · 挡 ${Math.round(boss.armor * def.perSlab * 100)}%`, '#c9d1d9');
+}
+
+// 鸣雷古钟蓄力：一圈越收越紧的光环 + 倒计时
+function drawWorldToll(m, boss) {
+  const left = Math.max(0, boss.toll.at - boss.t);
+  const sig = World.BOSSES[boss.id].phases[boss.phase].signature;
+  const k = Math.min(1, left / (sig.windup ?? 2.4));
+  worldCircle(m.x, m.y, m.r + 12 + k * 90, 'rgba(180,247,255,.08)', '#b4f7ff', 3);
+  worldLabel(m.x, m.y - m.r - 36, `钟响 ${left.toFixed(1)}`, '#b4f7ff');
 }
 
 function drawWorldProjectile(proj) {

@@ -38,7 +38,7 @@ def build_world():
     for rid, sizes in OR.all_ores().items():
         for size, sp in sizes.items():
             items[('oreArt', rid, size)] = entry_of(sp.pix, sp.w, sp.h)
-    for kind, states in WA.DEVICES.items():
+    for kind, states in {**WA.DEVICES, **BS.BOSS_DEVICES}.items():
         ref = None
         for st, fn in states.items():
             fig = fn()

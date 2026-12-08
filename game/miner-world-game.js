@@ -45,6 +45,8 @@ function setupWorldRoom(type, growthMode) {
   const room = World.generateRoom({
     seed, chapter: chapter.stage, players: currentPlayerCount,
     room: type === 'growth' ? growthMode : type,
+    // Boss 房：路线图上写的是哪一位就打哪一位（老存档里的路线还是原来那位）
+    boss: type === 'boss' ? chapter.current.preview?.archetype : undefined,
   });
   encounter.world = room;
   // 第几层：章初渐强按这个算（World.rampFor）；教程房没有层数
@@ -70,7 +72,7 @@ function setupWorldRoom(type, growthMode) {
   const hpMult = deepMod('bossHp');
   const hp = hpMult === 1 ? World.bossHp(id, currentPlayerCount) : Math.round(World.bossHp(id, currentPlayerCount) * hpMult);
   const r = World.BOSSES[id].r;
-  room.boss = { ...room.boss, ...World.newBoss(id, { seed }) };
+  room.boss = { ...room.boss, ...World.newBoss(id, { seed, players: currentPlayerCount }) };
   monsters.push({
     x, y, r, hp, maxHp: hp, worldBoss: id, id: ++worldMonsterId, alive: true,
     kind: 'melee', rank: 'boss', state: 'approach', windup: 0, hitFlash: 0, interruptImmuneUntil: 0,
@@ -349,7 +351,9 @@ function hitWorldHook(p, h, hit) {
     worldText(h.x, h.y, '钩子被咬住！', '#f6a66b');
   } else {
     applyWorldEvents(events, p);
-    if (!events.length || response.type === 'bellDull') returnEmptyHook(p, h);
+    // 钩塌鼠窝：掉出来的金矿直接挂在钩上
+    if (response?.type === 'denCollapse' && response.dropped?.alive) catchHookOre(p, h, response.dropped);
+    else if (!events.length || response.type === 'bellDull') returnEmptyHook(p, h);
     else {
       h.state = 'return';
       h.interrupted = true;
@@ -514,9 +518,31 @@ function applyWorldEvents(events, owner) {
         break;
       case 'bellRing': {
         for (const m of worldArea(e.x, e.y, e.r)) worldStun(m, e.stun, p);
+        // 鸣雷古钟场边的警钟：大钟要响的时候敲，抵掉这一声，大钟晕住、多吃伤害
+        if (e.resonate && room.boss && World.Boss.cancelToll(room.boss)) {
+          World.Boss.stun(room.boss, e.bossStun, e.vulnerable);
+          const boss = monsters.find(m => m.alive && m.worldBoss);
+          if (boss) {
+            worldStun(boss, e.bossStun, p);
+            addEffect({ kind: 'line', x1: e.x, y1: e.y, x2: boss.x, y2: boss.y, color: '#ffe79a' });
+            worldText(boss.x, boss.y - boss.r - 18, '共鸣！钟声被抵掉', '#ffe79a');
+          }
+          worldSound('tollCancel');
+          addEffect({ kind: 'ring', x: e.x, y: e.y, r: e.r, color: '#ffe79a' });
+          break;
+        }
         const next = e.wakeNextWave && World.Director.callNextWave(worldDirector);
         worldText(e.x, e.y, next ? '下波提前 · 每只 +1 金' : '警钟');
         addEffect({ kind: 'ring', x: e.x, y: e.y, r: e.r, color: '#f2ca71' });
+        break;
+      }
+      case 'denCollapse': {
+        World.Boss.stun(room.boss, e.stun);
+        const boss = monsters.find(m => m.alive && m.worldBoss);
+        if (boss) worldStun(boss, e.stun, p);
+        e.dropped = dropWorldOre(e.loot.type, e.loot.x, e.loot.y);
+        worldText(e.x, e.y - 24, '鼠窝塌了 · 鼠后晕了', '#ffd58a');
+        addEffect({ kind: 'spark', x: e.x, y: e.y, r: 22, count: 9, color: '#b08a5e' });
         break;
       }
       case 'mimic':
@@ -1447,6 +1473,100 @@ function worldBossSignature(room, event) {
   } else if (event.id === 'lights_out') {
     World.setDark(room, event.duration);
     room.lightRadius = event.radius;
+  } else if (event.id === 'rat_dens') {
+    worldDigDens(room, event);
+  } else if (event.id === 'slag_armor') {
+    const boss = monsters.find(m => m.alive && m.worldBoss);
+    if (boss && event.grown) {
+      worldText(boss.x, boss.y - boss.r - 18, `渣甲长回来了 · ${event.armor} 块`, '#c9d1d9');
+      addEffect({ kind: 'ring', x: boss.x, y: boss.y, r: boss.r + 14, color: '#9aa4ae' });
+    }
+  } else if (event.id === 'toll') {
+    const boss = monsters.find(m => m.alive && m.worldBoss);
+    if (boss) worldText(boss.x, boss.y - boss.r - 18, '大钟要响了！快敲警钟', '#ffe79a');
+  }
+}
+
+// 掘洞鼠后：按挖掘顺序在空窝位上挖新窝，场上的窝不超过人数上限
+function worldDigDens(room, event) {
+  const def = World.BOSSES.rat_queen.dens, spots = room.boss.spots.dens ?? [];
+  const live = room.mechanisms.filter(m => m.kind === 'ratden' && !m.state.gone);
+  let n = Math.min(event.dens, (def.max[room.players] ?? 4) - live.length);
+  for (const i of event.spots) {
+    if (n <= 0) break;
+    const spot = spots[i];
+    if (!spot || live.some(m => m.spot === i)) continue;
+    if (ores.some(o => o.alive && Math.hypot(o.x - spot.x, o.y - spot.y) < o.r + World.MECHANISMS.ratden.r + 6)) continue;
+    const den = { id: 'den-' + event.index + '-' + i, kind: 'ratden', spot: i, x: spot.x, y: spot.y, r: World.MECHANISMS.ratden.r,
+      state: { gone: false, nextAt: room.time + 1.2 } };
+    room.mechanisms.push(den);
+    live.push(den);
+    n--;
+    addEffect({ kind: 'spark', x: spot.x, y: spot.y, r: 20, count: 8, color: '#a07a50' });
+    worldText(spot.x, spot.y - 26, '新鼠窝', '#d9b27a');
+  }
+}
+
+// 鼠窝每隔一会儿钻出一只矿鼠（每个窝在外面的鼠有上限）
+function worldDenSpawns(room, b) {
+  const def = World.BOSSES.rat_queen.dens;
+  const every = World.BOSSES.rat_queen.phases[b.phase].signature.spawnEvery;
+  let live = 0;
+  for (const den of room.mechanisms) {
+    if (den.kind !== 'ratden' || den.state.gone) continue;
+    live++;
+    if (room.time < den.state.nextAt) continue;
+    den.state.nextAt = room.time + every;
+    if (monsters.filter(m => m.alive && m.denId === den.id).length >= def.perDen) continue;
+    const rat = spawnWorldMonster({ kind: def.kind, x: den.x, y: den.y + 4, lane: den.spot % room.players, wave: -1 });
+    rat.denId = den.id;
+  }
+  World.Boss.setDens(b, live);
+}
+
+// 渣甲巨像：被砸裂、被敲掉一块甲。掉下来的渣甲块钩回来甩回去伤害更高
+function worldBossArmor(m, e, p) {
+  if (e.type === 'armorCrack') {
+    worldText(m.x, m.y - m.r - 20, '渣甲裂了', '#c9d1d9');
+    addEffect({ kind: 'spark', x: m.x, y: m.y - 10, r: 14, count: 5, color: '#9aa4ae' });
+    worldSound('armorCrack', p);
+    return;
+  }
+  const room = encounter.world;
+  const slot = room.boss.spots.armor?.[e.slot] ?? { x: m.x, y: m.y };
+  const side = Math.sign(slot.x - m.x) || 1;
+  worldText(m.x, m.y - m.r - 20, e.left ? `敲掉一块渣甲 · 还剩 ${e.left}` : '渣甲全掉了！', '#ffe08a');
+  addEffect({ kind: 'spark', x: slot.x, y: slot.y, r: 22, count: 10, color: '#c9d1d9' });
+  worldSound('armorBreak', p);
+  worldStun(m, e.stun, p);
+  dropWorldOre(null, slot.x + side * 34, m.y - m.r - 40, worldArmorChunk());
+}
+
+function worldArmorChunk() {
+  return { ...SLAG, worldArmor: true, name: '渣甲块', color: '#9aa4ae' };
+}
+
+// 鸣雷古钟敲响：伸出去的钩子全震回来，钩着的东西掉在原地；每人挨一下电
+function worldBossToll(m, e) {
+  const scale = World.ROOM_SCALE.boss.dmg(chapter.stage);
+  const damage = Math.min(World.HIT_CAP, Math.round(e.dmg * World.DMG_UNIT[chapter.stage][currentPlayerCount] * scale * deepMod('bossDmg')));
+  worldSound('bossToll');
+  addEffect({ kind: 'ring', x: m.x, y: m.y, r: 420, color: '#b4f7ff', life: 0.6, maxLife: 0.6 });
+  worldText(m.x, m.y - m.r - 22, '当——！', '#b4f7ff');
+  if (!reducedMotion.matches) { shakeTime = 0.3; shakeStrength = 5; }
+  for (const p of getAliveOccupiedPlayers()) {
+    const h = p.hook;
+    if (h && h.state !== 'return') {
+      const ore = h.carrying?.data;
+      if (ore) {
+        h.carrying = null;
+        dropWorldOre(null, ore.x, ore.y, ore.type, ore.bonus);
+      }
+      h.state = 'return';
+      h.interrupted = true;
+    }
+    addEffect({ kind: 'line', x1: m.x, y1: m.y, x2: p.x, y2: p.y, color: '#b4f7ff' });
+    worldPlayerHit(p, damage, m, 'zap');
   }
 }
 
@@ -1476,6 +1596,8 @@ function updateWorldBoss(m, dt, step, pulses, players) {
       worldBossSignature(room, e);
     } else if (e.type === 'bossDoor') {
       worldSound('bossDoor:' + e.open);
+    } else if (e.type === 'bossToll') {
+      worldBossToll(m, e);
     } else if (e.type === 'bossAttack') {
       if (e.kind === 'tether') startWorldBossAttack(b, m, null, e, players);
       else {
@@ -1484,6 +1606,7 @@ function updateWorldBoss(m, dt, step, pulses, players) {
       }
     }
   }
+  if (def.dens) worldDenSpawns(room, b);
   const tether = slots[b.tetherSlot]?.player;
   if (tether?.downed) delete b.tetherSlot;
   // 吸油线的 drain 和灯蛾一样按 DMG_UNIT 折算（之前直接当「每秒 0.12 灯油」，几乎不掉，剪不剪都一样）
@@ -1500,6 +1623,8 @@ function updateWorldBoss(m, dt, step, pulses, players) {
   if (!def.anchored) {
     m.x = b.x + Math.sin(b.t / 4) * def.drift;
   }
+  const swing = def.phases[b.phase].swing;
+  if (swing) m.x = b.x + Math.sin(b.t * 0.7) * swing; // 鸣雷古钟二阶段：吊链断了一根，左右乱荡
   const target = worldPickTarget(m, 'nearest', players.filter(p => inHookArc(p, m.x, m.y)));
   m.targetSlot = target?.slot;
   if (target && b.attackQueue?.length) startWorldBossAttack(b, m, target, b.attackQueue.shift(), players);

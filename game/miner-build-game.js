@@ -780,6 +780,8 @@ function damageMonster(m, amount, p, volley = null, impact = {}) {
     }
   } else if (m.worldBoss) {
     amount *= World.Boss.damageMult(encounter.world.boss, impact);
+    const armor = World.Boss.armorHit(encounter.world.boss, impact);
+    if (armor) worldBossArmor(m, armor, p);
   }
   let damage = Math.round(amount);
   if (m.rank === 'boss') {
@@ -1075,7 +1077,7 @@ function updateThrownMines(step) {
       }
       t.hits.push(m.id);
       hurtWithMine(p, m, t.type, t.prof, t.scale * (1 + (t.bumpBonus ?? 0)), t.volley,
-        { bounced: t.bounced || t.bounceIdx > 0, bounceIdx: t.bounceIdx, door: hit.body.worldDoor, burn: Math.max(t.worldBurn ?? 0, t.type.worldBurn ?? 0) });
+        { bounced: t.bounced || t.bounceIdx > 0, bounceIdx: t.bounceIdx, door: hit.body.worldDoor, burn: Math.max(t.worldBurn ?? 0, t.type.worldBurn ?? 0), armor: Boolean(t.type.worldArmor) });
       if (t.type.worldBlast) {
         worldBlast(t.x, t.y, t.type.worldBlast.radius, t.type.worldBlast.units * t.scale, p, t.volley);
         continue;
