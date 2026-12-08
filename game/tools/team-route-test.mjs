@@ -224,7 +224,7 @@ ok(avg >= 1.3 && avg <= 2.3, '平均每章 1.3~2.3 个「?」', avg.toFixed(2));
 }
 
 // ------------------------------------------------------------ 事件表检查
-const OPS = new Set(['gold', 'oil', 'maxOil', 'debt', 'gear', 'upgrade', 'curse', 'cleanse', 'sacrifice', 'supply', 'timeBonus', 'extraTnt', 'freeOil', 'summon']);
+const OPS = new Set(['gold', 'oil', 'maxOil', 'debt', 'gear', 'upgrade', 'curse', 'cleanse', 'sacrifice', 'supply', 'timeBonus', 'extraTnt', 'freeOil', 'summon', 'trim', 'dupe', 'goldOre', 'peek', 'bossWeak', 'shopOff']);
 const SUPPLIES = new Set(['cs_1', 'cs_2', 'cs_3', 'cs_4', 'cs_5']);
 const CURSES = new Set(['x_leak', 'x_rust']);
 const SUMMONS = new Set(['skeleton', 'wisp', 'digger', 'crab']);
@@ -237,7 +237,7 @@ function checkOps(ops, where) {
     if (o.op === 'summon') ok(SUMMONS.has(o.kind), `${where} 魂仆存在`, o.kind);
     if (o.op === 'gear') ok(KINDS.has(o.kind), `${where} 装备档次`, o.kind);
     if (o.op === 'sacrifice' && o.kind) ok(KINDS.has(o.kind), `${where} 献祭档次`, o.kind);
-    if (['gold', 'oil', 'maxOil', 'debt', 'upgrade', 'timeBonus', 'extraTnt'].includes(o.op)) ok(Number.isFinite(o.n) && o.n !== 0, `${where} 数值`, JSON.stringify(o));
+    if (['gold', 'oil', 'maxOil', 'debt', 'upgrade', 'timeBonus', 'extraTnt', 'goldOre', 'bossWeak', 'shopOff'].includes(o.op)) ok(Number.isFinite(o.n) && o.n !== 0, `${where} 数值`, JSON.stringify(o));
   }
 }
 const ids = new Set();
@@ -263,7 +263,7 @@ for (let stage = 0; stage < 3; stage++) {
 // 最惨的人（倒地、没钱、没装备、没诅咒、灯油上限 40）每个事件也至少有一个能选
 const worst = { slot: 0, name: '惨', oil: 0, maxOil: 40, gold: 0, downed: true, debt: 0, curses: 0, passives: [], upgradable: 0, soul: false };
 const rich = { slot: 1, name: '富', oil: 90, maxOil: 120, gold: 999, downed: false, debt: 0, curses: 1,
-  passives: [{ id: 'g_a', tier: 2, name: '甲' }, { id: 'g_b', tier: 1, name: '乙' }], upgradable: 5, soul: true };
+  passives: [{ id: 'g_a', tier: 2, name: '甲' }, { id: 'g_b', tier: 1, name: '乙' }], upgradable: 5, soul: true, trimmable: 2, dupable: true };
 for (const e of Events.EVENTS) {
   for (let stage = 0; stage < 3; stage++) {
     const optsW = Events.options(e.id, worst, stage);
@@ -281,7 +281,7 @@ for (const e of Events.EVENTS) {
 }
 
 // ------------------------------------------------------------ 结算
-const P = (slot, extra = {}) => ({ slot, name: `P${slot + 1}`, oil: 60, maxOil: 100, gold: 100, downed: false, debt: 0, curses: 0, passives: [{ id: `g${slot}`, tier: 1, name: `件${slot}` }], upgradable: 3, soul: false, ...extra });
+const P = (slot, extra = {}) => ({ slot, name: `P${slot + 1}`, oil: 60, maxOil: 100, gold: 100, downed: false, debt: 0, curses: 0, passives: [{ id: `g${slot}`, tier: 1, name: `件${slot}` }], upgradable: 3, soul: false, trimmable: 1, dupable: true, ...extra });
 ok([1, 2, 3, 4].map(Events.coopNeed).join() === '1,1,2,2', '合力人数：1/1/2/2');
 for (let n = 1; n <= 4; n++) {
   const players = Array.from({ length: n }, (_, i) => P(i));

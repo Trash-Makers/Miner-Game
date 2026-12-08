@@ -1488,6 +1488,8 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed(), { soloS
     nextExtraTnt: 0,
     nextRoomOilFree: false,
     nextSummons: {},
+    nextExtraGold: 0,
+    bossWeak: null,
     seenEvents: [],
     event: null,
     vote: null,
@@ -1639,6 +1641,12 @@ function startEncounter(type, growthMode = 'mine', liftRemaining = 0) {
   if (!training && !reliquary) {
     for (let i = 0; i < chapter.nextExtraTnt; i++) spawnOre({ ...makeOreType(ORE_SIZES[2], ORE_RARITIES[1]), value: 0 }, true, layoutRandom);
     chapter.nextExtraTnt = 0;
+    // 事件给的大金矿（拜金像、一起采蘑菇）：摆在能钩到的地方
+    const pits = getAliveOccupiedPlayers().map(p => slots[p.slot]);
+    for (let i = 0; i < (chapter.nextExtraGold ?? 0) && pits.length; i++) {
+      spawnReachableOre(pits[i % pits.length], makeOreType(ORE_SIZES[2], ORE_RARITIES[0]), undefined, 0, layoutRandom, false, true);
+    }
+    chapter.nextExtraGold = 0;
     for (const p of getAliveOccupiedPlayers()) {
       for (let i = 0; i < (p.mods.extraColorOre ?? 0); i++) {
         const rng = V4.makeRng(World.hashSeed(encounter.world.seed, p.slot, i, 'bonus-ore'));
@@ -1763,8 +1771,10 @@ function enterNode(node) {
     return;
   }
   if (node.type === 'mystery') {
-    const reveal = MineEvents.reveal(node, chapter);
-    node = { ...node, ...reveal, mystery: true };
+    // 事件里「跟着矿灯走」过：早就定下来了，照那个来
+    const reveal = node.peeked ?? MineEvents.reveal(node, chapter);
+    const { peeked, ...plain } = node;
+    node = { ...plain, ...reveal, mystery: true };
     if (node.type === 'growth' || node.type === 'elite') {
       [node] = World.decorateRoute([node], chapter.runSeed, chapter.stage);
     }

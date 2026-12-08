@@ -126,9 +126,13 @@
    *   sacrifice（献出最低阶被动，换 tier≥2 的人拿 elite、否则 normal 三选一）
    *   supply id（团队背包 cs_1~cs_5）· timeBonus n · extraTnt n · freeOil（全队下一间房不扣进房灯油）
    *   summon kind（下一场战斗开局召出魂仆，只有引魂的人有效）
+   *   trim（删一张起手牌）· dupe（复制牌组里最好的一张）· goldOre n（下一场战斗多 n 块大金矿）
+   *   peek（本章路线上的「?」显出原形，全队）· bossWeak n（本章 Boss 开场少 n% 血，全队叠加最多 30%）
+   *   shopOff n（下一家商店这个人的装备便宜 n%）
    * 金币写的是第 1 章的数，第 2 / 3 章 ×1.3 / ×1.6。
    */
   const LEAVE = { id: 'leave', label: '离开', ops: [] };
+  const BOSS_WEAK_MAX = 30; // 「添油」叠起来最多让 Boss 开场少 30% 血
   const EVENTS = [
     {
       id: 'cave_in', name: '塌方的矿道', art: 'rubble',
@@ -319,6 +323,76 @@
         LEAVE,
       ],
     },
+    // ---- 2026-12-08 新加的 6 个（删牌、复制牌、大金矿、看清「?」、削弱 Boss、商店定金）----
+    {
+      id: 'old_forge', name: '废弃的铁匠炉', art: 'forge',
+      text: '炉膛里还剩一点余火，砧子上搁着一把没打完的钩爪。',
+      options: [
+        { id: 'melt', label: '把起手牌回炉', cost: { oil: 6 }, need: { trim: true }, ops: [{ op: 'trim' }],
+          hint: '删掉牌组里一张起手牌（强甩 / 灯罩），牌组更精' },
+        { id: 'copy', label: '照着打一把', cost: { gold: 30 }, need: { dupe: true }, ops: [{ op: 'dupe' }],
+          hint: '复制牌组里最好的一张牌' },
+        LEAVE,
+      ],
+    },
+    {
+      id: 'gold_idol', name: '鼹鼠金像', art: 'idol',
+      text: '一尊鼹鼠金像立在石台上，底座刻着一行小字：拿走我的人，会被鼹鼠记住。',
+      options: [
+        { id: 'take', label: '把金像搬走', ops: [{ op: 'gold', n: 70 }, { op: 'curse', id: 'x_leak' }], hint: '+70 金，牌组塞进「漏油」' },
+        { id: 'pray', label: '拜一拜', ops: [{ op: 'goldOre', n: 2 }], hint: '下一场战斗多两块大金矿' },
+        { id: 'scrape', label: '刮一层金粉', ops: [{ op: 'gold', n: 20 }] },
+      ],
+    },
+    {
+      id: 'lamp_ghost', name: '没人提的矿灯', art: 'ghost', stages: [1, 2],
+      text: '一盏没人提的矿灯飘在巷道里，灯后的影子朝你招手，好像认得前面的路。',
+      options: [
+        { id: 'follow', label: '跟着它走', cost: { oil: 4 }, ops: [{ op: 'peek' }],
+          hint: '本章路线上剩下的「?」都显出原形（全队都看得到）' },
+        { id: 'feed', label: '给它添油', cost: { oil: 12 }, ops: [{ op: 'bossWeak', n: 10 }],
+          hint: '它会去本章 Boss 那里捣乱：Boss 开场少 10% 血（全队叠加，最多 30%）' },
+        LEAVE,
+      ],
+    },
+    {
+      id: 'peddler', name: '地底行商', art: 'peddler',
+      text: '一个背着大包的行商从岔道里钻出来：「下一站我也在。先付定金，到时候便宜卖你。」',
+      options: [
+        { id: 'deposit', label: '付定金', cost: { gold: 25 }, ops: [{ op: 'shopOff', n: 30 }],
+          hint: '下一家商店你的装备打 7 折' },
+        { id: 'trade', label: '拿灯油换药', cost: { oil: 10 }, ops: [{ op: 'supply', id: 'cs_2' }] },
+        LEAVE,
+      ],
+    },
+    {
+      id: 'glow_shrooms', name: '荧光菇林', art: 'shrooms',
+      text: '铁轨边长了一片发光的蘑菇，菌伞一碰就亮，空气里有股甜味。',
+      options: [
+        { id: 'eat', label: '摘一把吃', roll: [
+          [65, [{ op: 'oil', n: 20 }, { op: 'maxOil', n: 3 }], '浑身暖洋洋'],
+          [35, [{ op: 'oil', n: -10 }, { op: 'upgrade', n: 1 }], '头晕眼花，却看懂了一张牌的门道'],
+        ], hint: '多半回 20 灯油、上限 +3；也可能被晕掉 10 灯油，换升级 1 张牌' },
+        { id: 'harvest', label: '一起采一大筐', cost: { oil: 4 }, coop: {
+          success: [{ op: 'gold', n: 35 }, { op: 'goldOre', n: 1 }],
+          fail: [{ op: 'gold', n: 10 }],
+        }, hint: '至少半数人一起采：每人 35 金，下一场每人多一块大金矿' },
+        LEAVE,
+      ],
+    },
+    {
+      id: 'miner_grave', name: '矿工的墓', art: 'grave',
+      text: '碎石里插着一排木牌，最新的那块上写着熄灯那晚的日期。',
+      options: [
+        { id: 'light', label: '替他们点灯', cost: { oil: 8 }, ops: [{ op: 'cleanse' }, { op: 'maxOil', n: 4 }],
+          hint: '去掉 1 张诅咒，灯油上限 +4' },
+        { id: 'dig', label: '翻翻遗物', roll: [
+          [55, [{ op: 'gear', kind: 'normal' }], '找到一件还能用的'],
+          [45, [{ op: 'curse', id: 'x_rust' }, { op: 'gold', n: 20 }], '惊动了什么，只摸到几枚金币'],
+        ], hint: '多半拿到装备三选一，也可能沾上「锈钩」' },
+        { id: 'mourn', label: '默哀片刻', ops: [{ op: 'upgrade', n: 1 }] },
+      ],
+    },
   ];
   const BY_ID = Object.fromEntries(EVENTS.map(e => [e.id, e]));
 
@@ -326,6 +400,7 @@
   /* 玩家情况（游戏给）：
    *   { slot, name, oil, maxOil, gold, downed, debt, curses, passives: [{ id, tier, name }], upgradable, soul }
    *   gold = 这个人自己的金币；curses = 牌组里诅咒张数；upgradable = 能升级的牌数；soul = 能带魂仆（helperCap > 0）
+   *   trimmable = 能删的起手牌张数；dupable = 有没有能复制的牌
    */
   function sacrificeTarget(pc) {
     const list = (pc.passives ?? []).slice();
@@ -342,6 +417,8 @@
     if (n.passive && !sacrificeTarget(pc)) return '没有被动装备';
     if (n.curse && !(pc.curses > 0)) return '牌组里没有诅咒';
     if (n.soul && !pc.soul) return '要引魂流派';
+    if (n.trim && !(pc.trimmable > 0)) return '没有能删的起手牌';
+    if (n.dupe && !pc.dupable) return '没有能复制的牌';
     return '';
   }
 
@@ -401,6 +478,12 @@
       case 'freeOil': return '全队下一间房不扣进房灯油';
       case 'summon': return `下一场开局召出${SUMMON_NAME[o.kind] ?? o.kind}`;
       case 'removeGear': return `交出「${o.name ?? o.id}」`;
+      case 'trim': return '删掉 1 张起手牌';
+      case 'dupe': return '复制 1 张牌';
+      case 'goldOre': return `下一场战斗多 ${o.n} 块大金矿`;
+      case 'peek': return '本章的「?」显出原形';
+      case 'bossWeak': return `本章 Boss 开场 -${o.n}% 血`;
+      case 'shopOff': return `下一家商店装备 ${10 - o.n / 10} 折`;
       default: return '';
     }
   }
@@ -503,6 +586,6 @@
     TUNING, EVENTS, GROWTH_MODES,
     hash, makeRng, gold,
     decorateRoute, reveal, pickEvent,
-    get, options, settle, applyOps, coopNeed, describeOps, sacrificeTarget,
+    get, options, settle, applyOps, coopNeed, describeOps, sacrificeTarget, BOSS_WEAK_MAX,
   };
 });

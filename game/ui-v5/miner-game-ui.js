@@ -207,7 +207,8 @@
       vote.me.canPay = player.oil >= oil + minOil;
     }
     const key = JSON.stringify([chapter.runSeed, chapter.stage, path, crew, isLeader(), Boolean(vote),
-      chapter.nextRoomOilFree, miners().map(p => [p.oil, p.downed, p.mods.roomHeal, p.mods.teamBranchOilReduce])]);
+      chapter.nextRoomOilFree, miners().map(p => [p.oil, p.downed, p.mods.roomHeal, p.mods.teamBranchOilReduce]),
+      chapter.route.filter(node => node.peeked).length]);
     if (panel.ui5Key === key) {
       panel.updateRouteVote?.(vote);
       return;
@@ -227,7 +228,8 @@
         icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', escort: '护送', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室', mystery: '未知' })[id],
       })).concat([{ html: '<i class="ui5-lean-key" aria-hidden="true"></i>', label: '装备偏向' }]),
       getNodeView(node) {
-        const past = revealed.get(node.id);
+        // 进过的「?」照记录显示；事件里看清了的「?」显出原形（还没进）
+        const past = revealed.get(node.id) ?? (node.peeked ? { ...node.peeked, peek: true } : null);
         if (past) node = { ...node, ...past };
         const charges = entryCharges(node);
         const uniform = charges.length > 0 && charges.every(({ oil }) => oil === charges[0].oil);
@@ -422,7 +424,7 @@
       ? [{ id: `remove-${index}`, label: `${index + 1}. ${deckCardName(entry)}`, name: deckCardName(entry) }] : []);
     const buy = id => action(id, id => shopAction(p, id));
     UI.renderShopCounter(panel, {
-      recipientLabel: `${p.id} · 金库 ${gold}${credit ? ` · 可赊 ${credit}` : ''}`, recipients: online ? [] : members(miners(), '的货架'),
+      recipientLabel: `${p.id} · 金库 ${gold}${credit ? ` · 可赊 ${credit}` : ''}${offer.deposit ? ` · 定金 −${offer.deposit}%` : ''}`, recipients: online ? [] : members(miners(), '的货架'),
       recipientSlot: p.slot, items, holdNote, notice: chapter.notice, gearShop: true, gold,
       debt: p.rack.debt, repay: Math.min(p.gold, p.rack.debt),
       remove: offer.removeUsed ? null : { options, price: offer.remove, disabled: gold < offer.remove }, removeUsed: offer.removeUsed,

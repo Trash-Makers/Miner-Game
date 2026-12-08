@@ -1293,7 +1293,10 @@ function openShop() {
     const shop = V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
       luck: p.mods.luck, removed: p.removedCards, mods: p.mods, unlocked: p.unlocks,
     });
-    const gear = shop.gear.map(offer => ({ ...offer, price: marked(offer.price) }));
+    // 事件里给行商付过定金：这一家这个人的装备便宜几成（用掉就没了）
+    const off = p.rack.shopOff ?? 0;
+    p.rack.shopOff = 0;
+    const gear = shop.gear.map(offer => ({ ...offer, price: off ? Math.round(marked(offer.price) * (1 - off / 100)) : marked(offer.price) }));
     // 上一家留的货：摆在最后一格，价格照留的时候（货架上本来就有同一件就按便宜的那个价）
     const hold = p.rack.shopHold;
     if (hold && V4.GEAR[hold.id]) {
@@ -1305,6 +1308,7 @@ function openShop() {
     return {
     ...shop,
     gear,
+    ...(off ? { deposit: off } : {}),
     remove: marked(removeCardPrice(p.removedCards, V4.equipped(p.rack))),
     respec: marked(V5.respecPrice(chapter.stage)),
     respecUsed: false,
@@ -1457,10 +1461,38 @@ function shrineAction(p, id) {
   else renderChapter(false);
 }
 
+// 事件「回炉」：删一张起手牌（先删没升级的强甩，再灯罩……）；牌组里至少留 4 张不是诅咒的牌
+const EVENT_TRIM_KEEP = 4;
+function eventTrimIndex(p) {
+  if (p.deck.filter(card => CARDS[card.id].type !== 'curse').length <= EVENT_TRIM_KEEP) return -1;
+  let best = -1;
+  p.deck.forEach((card, index) => {
+    if (card.gear || CARDS[card.id].arch !== 'basic') return;
+    const rank = (card.up ? 2 : 0) + (card.id === 'strike' ? 0 : 1);
+    if (best === -1) { best = index; return; }
+    const old = p.deck[best];
+    if (rank < (old.up ? 2 : 0) + (old.id === 'strike' ? 0 : 1)) best = index;
+  });
+  return best;
+}
+// 事件「照着打一把」：复制牌组里最好的一张（稀有 > 罕见 > 普通 > 角色起手牌，升过级的优先）
+const EVENT_DUPE_RANK = { rare: 4, uncommon: 3, common: 2, starter: 1 };
+function eventDupeIndex(p) {
+  let best = -1, bestRank = 0;
+  p.deck.forEach((card, index) => {
+    const data = CARDS[card.id];
+    if (card.gear || data.type === 'curse' || data.arch === 'basic') return;
+    const rank = (EVENT_DUPE_RANK[data.rarity] ?? 0) * 2 + (card.up ? 1 : 0);
+    if (rank > bestRank) { best = index; bestRank = rank; }
+  });
+  return best;
+}
+
 function eventPlayerContext(p) {
   return {
     slot: p.slot, name: p.id, oil: p.oil, maxOil: p.maxOil, gold: p.gold, downed: p.downed,
     debt: p.rack.debt, soul: helperCap(p) > 0,
+    trimmable: Number(eventTrimIndex(p) !== -1), dupable: eventDupeIndex(p) !== -1,
     curses: p.deck.filter(card => CARDS[card.id].type === 'curse').length,
     upgradable: p.deck.filter(card => !card.up && CARDS[card.id].up).length,
     passives: V5.equipBases(p.rack).map(id => V4.GEAR[id]).filter(gear => gear?.kind === 'P')
@@ -1548,7 +1580,37 @@ const eventAdapter = {
   extraTnt(p, { n }) { chapter.nextExtraTnt += n; },
   freeOil() { chapter.nextRoomOilFree = true; },
   summon(p, { kind }) { (chapter.nextSummons[p.slot] ??= []).push(kind); },
+  trim(p) {
+    const index = eventTrimIndex(p);
+    if (index === -1) return;
+    const [card] = p.deck.splice(index, 1);
+    chapter.notice += ` ${p.id} 删去「${deckCardName(card)}」。`;
+  },
+  dupe(p) {
+    const index = eventDupeIndex(p);
+    if (index === -1) return;
+    const card = p.deck[index];
+    p.deck.push({ id: card.id, up: Boolean(card.up) });
+    chapter.notice += ` ${p.id} 多了一张「${deckCardName(card)}」。`;
+  },
+  goldOre(p, { n }) { chapter.nextExtraGold = (chapter.nextExtraGold ?? 0) + n; },
+  peek() { peekMysteries(); },
+  bossWeak(p, { n }) {
+    const weak = chapter.bossWeak?.stage === chapter.stage ? chapter.bossWeak.pct : 0;
+    chapter.bossWeak = { stage: chapter.stage, pct: Math.min(MineEvents.BOSS_WEAK_MAX, weak + n) };
+  },
+  shopOff(p, { n }) { p.rack.shopOff = Math.max(p.rack.shopOff ?? 0, n); },
 };
+
+// 「跟着它走」：本章路线上还没进过的「?」现在就定下来是什么（按顺序算，进门时照这个来），地图上显出原形
+function peekMysteries() {
+  const seen = [...chapter.seenEvents];
+  const done = new Set(chapter.history.filter(entry => entry.stage === chapter.stage).map(entry => entry.id));
+  for (const node of chapter.route.filter(n => n.type === 'mystery' && !done.has(n.id)).sort((a, b) => a.depth - b.depth)) {
+    node.peeked ??= MineEvents.reveal(node, { ...chapter, seenEvents: seen });
+    if (node.peeked.eventId) seen.push(node.peeked.eventId);
+  }
+}
 
 function settleEventIfReady() {
   const event = chapter.event;

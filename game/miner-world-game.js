@@ -73,11 +73,16 @@ function setupWorldRoom(type, growthMode) {
   const hp = hpMult === 1 ? World.bossHp(id, currentPlayerCount) : Math.round(World.bossHp(id, currentPlayerCount) * hpMult);
   const r = World.BOSSES[id].r;
   room.boss = { ...room.boss, ...World.newBoss(id, { seed, players: currentPlayerCount }) };
+  // 事件里给矿灯添过油：本章 Boss 开场少几成血（打完就用掉）
+  const weak = chapter.bossWeak?.stage === chapter.stage ? chapter.bossWeak.pct : 0;
+  if (weak) chapter.bossWeak = null;
   monsters.push({
-    x, y, r, hp, maxHp: hp, worldBoss: id, id: ++worldMonsterId, alive: true,
+    x, y, r, hp: weak ? Math.max(1, Math.round(hp * (1 - weak / 100))) : hp, maxHp: hp, worldBoss: id, id: ++worldMonsterId, alive: true,
+    ...(weak ? { eventWeak: weak } : {}),
     kind: 'melee', rank: 'boss', state: 'approach', windup: 0, hitFlash: 0, interruptImmuneUntil: 0,
   });
   spawned++;
+  if (weak) addEffect({ kind: 'text', x, y: y - r - 50, text: `矿灯捣过乱 · 开场少 ${weak}% 血`, color: '#ffe9a8', life: 2.6, maxLife: 2.6 });
 }
 
 // ---------- 护送房：运金车和劫车的怪 ----------
