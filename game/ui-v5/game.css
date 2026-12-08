@@ -1342,6 +1342,11 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 @media not ((hover: hover) and (pointer: fine) and (min-width: 900px) and (min-height: 500px)) {
   .ui5-game .ui5-memorial { top: 8px; height: 184px; }
   .ui5-game .ui5-memorial .ui5-overlay-crew { margin: 2px 0; }
+  /* 多了装备行、纪录和下一项解锁：四人时再收一收行距才放得下 */
+  .ui5-game .ui5-memorial .sub { margin-bottom: 0; }
+  .ui5-game .ui5-memorial .grid { margin: 2px 0; }
+  .ui5-game .ui5-memorial .ui5-overlay-crew.gear { margin: 1px 0; }
+  .ui5-game .ui5-memorial .ui5-unlock { margin-top: 0; }
 }
 
 /* 局外解锁提示：固定在屏幕上方正中，盖在结算和纪念板上面；点一下或 9 秒后收起 */

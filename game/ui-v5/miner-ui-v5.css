@@ -246,7 +246,8 @@
 .ui5-over-bg.on { opacity: 1; }
 .ui5-over-bg.ui5-victory { filter: brightness(.5) saturate(.8); }
 /* 名册：和商店、营地同一块木框深色面板（木边 7px，内容区 280×146） */
-.ui5-memorial { position: absolute; left: 66px; top: 22px; width: 294px; height: 166px; padding: 2px 7px; color: #e8e4d4; opacity: 0;
+/* 加宽到 352、加高到 178（底边 190，仍在按钮行 196 之上）：放得下三列数字和每人 7 个部位，多人时两人一行 */
+.ui5-memorial { position: absolute; left: 37px; top: 12px; width: 352px; height: 178px; padding: 2px 7px; color: #e8e4d4; opacity: 0;
   display: flex; flex-direction: column; justify-content: safe center; filter: drop-shadow(2px 2px 0 #050408); }
 .ui5-memorial > * { flex: none; }
 .ui5-memorial .ui5-epitaph { text-align: center; margin-top: 3px; color: #b0a6bc; }
@@ -260,7 +261,23 @@
 .ui5-overlay-crew { display: flex; gap: 6px; justify-content: center; margin: 5px 0; }
 .ui5-overlay-crew .face { width: 22px; height: 22px; overflow: hidden; filter: grayscale(1) brightness(.7); box-shadow: 0 0 0 1px #0d0b14; }
 .ui5-overlay-crew .face > div { width: 48px; height: 48px; margin: -10px 0 0 -14px; background-size: cover; }
+.ui5-memorial .grid.three { grid-template-columns: repeat(3, 1fr); gap: 1px 8px; }
+.ui5-overlay-crew.gear { flex-wrap: wrap; gap: 2px 8px; margin: 3px 0; }
+.ui5-overlay-crew.gear:not(.solo) { margin: 2px 0; }
+.ui5-overlay-crew .man { display: flex; align-items: center; gap: 3px; }
+.ui5-overlay-crew .col { display: flex; flex-direction: column; gap: 1px; }
+.ui5-overlay-crew .who { display: flex; justify-content: space-between; gap: 8px; }
+.ui5-overlay-crew .dim { color: #b0a6bc; }
+.ui5-overlay-crew .row { display: flex; gap: 1px; }
+.ui5-overlay-crew .slot { position: relative; display: block; width: 18px; height: 18px; background: #0d0b14; box-shadow: inset 0 -2px 0 var(--kw, transparent); }
+.ui5-overlay-crew .slot.empty .gi { opacity: .3; }
+.ui5-overlay-crew .slot.golden { box-shadow: inset 0 -2px 0 var(--kw, transparent), 0 0 0 1px #ffd36a; }
+.ui5-overlay-crew.gear:not(.solo) .face { width: 18px; height: 18px; }
+.ui5-overlay-crew.gear:not(.solo) .face > div { width: 40px; height: 40px; margin: -8px 0 0 -11px; }
+.ui5-record { text-align: center; color: #c8c4d4; margin: 1px 0; }
+.ui5-record.star { color: #ffd36a; }
 .ui5-unlock { margin-top: 2px; }
+.ui5-next-unlock { color: #b0a6bc; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui5-unlock .track { height: 6px; background: #1a1626; box-shadow: 0 0 0 1px #0d0b14; margin-top: 1px; }
 .ui5-unlock .fill { height: 6px; width: 0; background: #c8433a; box-shadow: inset 0 1px 0 #f06e5a; transition: width .8s steps(16); }
 .ui5-lost-actions { position: absolute; left: 0; right: 0; top: 196px; display: flex; gap: 12px; justify-content: center; opacity: 0; }

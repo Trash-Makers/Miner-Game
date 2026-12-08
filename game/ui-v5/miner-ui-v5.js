@@ -978,11 +978,12 @@
       <div class="ui5-plank ui5-memorial">
         <div id="overlayText" class="T">${data.victory ? '出 井' : '灯 灭'}</div>
         <div class="sub">${data.chapterLine || ''}</div>
-        <div id="overlaySub" style="text-align:center">${data.victory ? '' : `${data.deathLine || ''}　<span class="red">${data.deathReason || ''}</span>`}</div>
+        <div id="overlaySub" style="text-align:center">${data.victory ? data.epitaph || '' : `${data.deathLine || ''}　<span class="red">${data.deathReason || ''}</span>`}</div>
         <div class="grid"></div>
         <div id="overlayCrew" class="ui5-overlay-crew"></div>
+        <div class="ui5-record"></div>
         <div class="ui5-unlock s"></div>
-        <div class="s ui5-epitaph">${data.epitaph || ''}</div>
+        ${data.crew?.some(c => c.gear) ? '' : `<div class="s ui5-epitaph">${data.epitaph || ''}</div>`}
       </div>
       <div class="ui5-lost-actions"></div>`;
     stage.querySelector('.ui5-lamp-out').classList.toggle('ui5-victory', !!data.victory);
@@ -992,7 +993,7 @@
         const coin = el('img');
         coin.src = `${KIT}/ico-coin.png`;
         coin.alt = '';
-        coin.style.left = x + 'px';
+        coin.style.left = (x > 150 ? x + 58 : x) + 'px'; // 名册加宽了 58，右边那组跟着右移
         coin.style.top = y + 'px';
         coins.append(coin);
       }
@@ -1001,10 +1002,31 @@
     stage.querySelector('.ui5-memorial').classList.toggle('ui5-victory', !!data.victory);
     stage.querySelector('.ui5-over-bg').classList.toggle('ui5-victory', !!data.victory);
     const grid = stage.querySelector('.grid');
-    grid.innerHTML = (data.stats || []).map(s => `<div><span>${s.label}</span><span class="amber">${s.value}</span></div>`).join('');
-    stage.querySelector('.ui5-overlay-crew').innerHTML = (data.crew || []).map(c => `<div class="face"><div style="${avatarStyle(c.id)}"></div></div>`).join('');
+    const attr = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    grid.innerHTML = (data.stats || []).map(s => `<div${s.title ? ` title="${attr(s.title)}"` : ''}><span>${s.label}</span><span class="amber">${s.value}</span></div>`).join('');
+    grid.classList.toggle('three', (data.stats || []).length > 4);
+    // 名册：头像 + 带下去的 7 个部位。一个人时多一行名字和牌组；多人两列排开，名字放在悬停提示里
+    const crew = data.crew || [];
+    const crewBox = stage.querySelector('.ui5-overlay-crew');
+    crewBox.classList.toggle('solo', crew.length === 1);
+    crewBox.classList.toggle('gear', crew.some(c => c.gear));
+    crewBox.innerHTML = crew.map(c => {
+      const face = `<div class="face${c.downed ? ' downed' : ''}"><div style="${avatarStyle(c.id)}"></div></div>`;
+      if (!c.gear) return face;
+      const icons = c.gear.map(g => `<span class="slot${g.empty ? ' empty' : ''}${g.golden ? ' golden' : ''}" title="${attr(g.title)}"${g.color ? ` style="--kw:${g.color}"` : ''}>${g.icon}</span>`).join('');
+      const meta = `牌组 ${c.deck ?? 0} · 天赋 ${c.talents ?? 0}`;
+      if (crew.length === 1) return `<div class="man">${face}<div class="col"><div class="who s"><span>${attr(c.name)}</span><span class="dim">${meta}</span></div><div class="row">${icons}</div></div></div>`;
+      return `<div class="man" title="${attr(`${c.name} · ${meta}`)}">${face}<div class="row">${icons}</div></div>`;
+    }).join('');
+    const record = stage.querySelector('.ui5-record');
+    record.hidden = !data.record;
+    if (data.record) {
+      record.className = `ui5-record s${data.record.star ? ' star' : ''}`;
+      record.textContent = `${data.record.star ? '★ ' : ''}${data.record.text}`;
+    }
     const unlock = stage.querySelector('.ui5-unlock');
-    unlock.innerHTML = `<div style="display:flex;justify-content:space-between"><span>${data.unlockLabel || ''}</span><span class="amber ui5-unlock-pct">0%</span></div><div class="track"><div class="fill ui5-unlock-fill"></div></div>`;
+    unlock.innerHTML = `<div style="display:flex;justify-content:space-between"><span>${data.unlockLabel || ''}</span><span class="amber ui5-unlock-pct">0%</span></div><div class="track"><div class="fill ui5-unlock-fill"></div></div>`
+      + (data.unlockHint ? `<div class="ui5-next-unlock">${attr(data.unlockHint)}</div>` : '');
     const actions = stage.querySelector('.ui5-lost-actions');
     actions.innerHTML = `<button id="overlayRestart" type="button" class="ui5-btn ui5-restart-btn">${data.restartLabel || (data.victory ? '再下一次井' : '再下一次井')} <span class="ui5-key s">Enter</span></button>
       <button type="button" class="ui5-btn ui5-back-btn">回井口 <span class="ui5-key s">Esc</span></button>`;

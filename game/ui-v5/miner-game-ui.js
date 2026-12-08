@@ -583,14 +583,26 @@
     const current = chapter.current;
     const progress = chapter.history.filter(entry => !entry.id.startsWith('training-')).length;
     const max = RouteV5.ROWS * STAGES.length;
+    const extra = globalThis.runOverlayExtras?.() ?? {};
+    // 每个矿工带出来（或带下去）的 7 个部位：空着的画部位影子，金色的描金边
+    const gearRow = p => V5.SLOTS.map(slot => {
+      const id = p.rack?.equip?.[slot];
+      const slotName = V5.SLOT_NAME[slot] ?? '';
+      if (!id) return { icon: gearIcon(`slot:${slot.replace(/\d$/, '')}`), empty: true, title: `${slotName}：空着` };
+      const v = V5.describeVariant(p.rack, id);
+      return { icon: gearIcon(V5.baseOf(id)), golden: v?.golden, color: v?.colorHex, title: `${slotName}：${v?.name ?? ''}${v?.golden ? '（金色）' : ''}` };
+    });
     UI.renderOverlay(panel, {
-      victory: won, chapterLine: `第 ${chapter.stage + 1} 章 · ${STAGES[chapter.stage].name} · 井深 ${depth(chapter.stage, current?.depth ?? 0)} m`,
+      victory: won, chapterLine: [`第 ${chapter.stage + 1} 章 · ${STAGES[chapter.stage].name} · 井深 ${depth(chapter.stage, current?.depth ?? 0)} m`, ...(extra.tags ?? [])].join(' · '),
       deathLine: current ? `倒在「${[nodeName(current), current.preview?.archetypeName].filter(Boolean).join(' · ')}」` : '',
       deathReason: title.split(' · ')[0], epitaph: won ? sub : '封井名册上又添了一行字。',
       stats: [{ label: '走过的岔口', value: progress }, { label: '金库剩余', value: getTeamGold() },
+        { label: '用时', value: extra.clock ?? '—' },
         { label: '打出的牌', value: miners().reduce((count, p) => count + (p.cardsPlayed ?? 0), 0) },
-        { label: '击败的守卫', value: (chapter.runKills ?? 0) }],
-      crew: miners().map(p => ({ id: p.character })),
+        { label: '击败的守卫', value: (chapter.runKills ?? 0) },
+        { label: '新点亮图鉴', value: extra.litTotal ?? 0, title: extra.litTitle }],
+      crew: miners().map(p => ({ id: p.character, name: p.id, deck: p.deck.length, talents: p.rack?.talent?.earned ?? 0, gear: gearRow(p), downed: Boolean(p.downed) })),
+      record: extra.record ?? null, unlockHint: extra.unlockHint ?? '',
       unlockPct: Math.round(100 * progress / max), unlockLabel: '全程进度',
       restartDisabled: !isLeader(), showCountButtons: !online,
     }, { onRestart: (count = currentPlayerCount) => action('restart', () => initGame(count)), onBack: returnToTitle });

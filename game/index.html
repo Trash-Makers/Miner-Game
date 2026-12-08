@@ -2188,6 +2188,7 @@ function startRun() {
   if (chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
   chapter.startedAt = Date.now();
+  chapter.codexSince = chapter.startedAt; // 结算页「这局新点亮」从这一刻算起；跟着存档走，继续以后也不变
   if (!online && !tutorialSandbox) clearRunSave(); // 开新局就不留上一局
   if (!online && !headless) chapter.deepLevel = chapter.daily ? 0 : localDeepLevel();
   const team = getOccupiedPlayers();
@@ -2587,6 +2588,7 @@ function showDeepToast(level) {
 const CODEX_KEY = 'deepclaw.codex.v1';
 const CODEX_RUNS = 20; // 战报留最近 20 局；总局数、通关数、最深记录另外累计
 let codexReported = false; // 这一局（停在结算画面时）的战报写过了没有
+let lastRunRecord = null;  // 这一局和以前比：破了什么纪录（结算页那一行）
 let codexSightAt = 0;
 
 function emptyCodex() {
@@ -2704,17 +2706,82 @@ function addRunReport(store, report) {
   return store;
 }
 
+// ---------- 结算页：用时、这局新点亮的图鉴、破没破纪录、下一项解锁 ----------
+function runClock(secs) {
+  if (secs == null || !Number.isFinite(secs)) return '—';
+  const two = n => String(n).padStart(2, '0');
+  const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, sec = secs % 60;
+  return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
+}
+
+// 和写这份战报之前的总计比；before 是旧的 totals
+function runRecordLine(report, before) {
+  const runs = before.runs ?? 0;
+  if (report.result === 'won') {
+    if (!(before.won > 0)) return { star: true, text: '第一次通关' };
+    if ((report.deepLevel ?? 0) > (before.deepWon ?? 0)) return { star: true, text: `新纪录 · 第一次通关井深 ${report.deepLevel}` };
+    if (report.secs && report.secs < (before.fastest ?? Infinity)) {
+      return { star: true, text: `新纪录 · 最快通关 ${runClock(report.secs)}${Number.isFinite(before.fastest) ? `（原来 ${runClock(before.fastest)}）` : ''}` };
+    }
+    return { star: false, text: `第 ${before.won + 1} 次通关${Number.isFinite(before.fastest) ? ` · 最快 ${runClock(before.fastest)}` : ''}` };
+  }
+  if (!runs) return { star: false, text: '第一份战报，图鉴「战报」页能翻看' };
+  if (report.stage > (before.best ?? 0)) return { star: true, text: `新纪录 · 第一次打到第 ${report.stage} 章` };
+  const best = before.best > STAGES.length ? `通关 ${before.won} 次` : `最深第 ${before.best} 章`;
+  return { star: false, text: `第 ${runs + 1} 局 · 以前${best}` };
+}
+
+// 图鉴里时间戳不早于这局开局的就是这局新点亮的
+function codexLitThisRun(store = readCodex()) {
+  const since = chapter.codexSince ?? chapter.startedAt;
+  const lit = { monsters: 0, bosses: 0, gear: 0 };
+  if (!since) return lit;
+  for (const key of Object.keys(lit)) lit[key] = Object.values(store[key] ?? {}).filter(at => at >= since).length;
+  return lit;
+}
+
+function nextUnlockHint() {
+  const had = localUnlocks();
+  const key = Object.keys(UNLOCK_BOSS_STAGE).find(id => !had.includes(id));
+  if (key) {
+    const group = V5.UNLOCKS[key];
+    return `下一项解锁：${group.when} → ${group.name} ${group.gear.length} 件`;
+  }
+  const deep = readDeepStore();
+  if (deep.unlocked < DEEP_MAX) return `下一项解锁：通关井深 ${deep.unlocked} → 井深 ${deep.unlocked + 1}（${DEEP_RULES[deep.unlocked].text}）`;
+  return `全部解锁了：装备 ${Object.keys(V5.UNLOCKS).length} 组、井深 ${DEEP_MAX} 档都已开放`;
+}
+
+// 给结算页用的一包东西（只在浏览器里调用）
+function runOverlayExtras() {
+  const lit = codexLitThisRun();
+  const report = readCodex().runs.at(-1);
+  const secs = codexReported && report?.secs != null ? report.secs
+    : chapter.startedAt ? Math.max(0, Math.round((Date.now() - chapter.startedAt) / 1000)) : null;
+  return {
+    secs, clock: runClock(secs),
+    lit, litTotal: lit.monsters + lit.bosses + lit.gear,
+    litTitle: `怪物 ${lit.monsters} · Boss ${lit.bosses} · 装备 ${lit.gear}`,
+    record: lastRunRecord,
+    unlockHint: nextUnlockHint(),
+    tags: [chapter.deepLevel ? `井深 ${chapter.deepLevel}` : '', chapter.daily ? `今日矿脉 ${chapter.daily.slice(5)}` : ''].filter(Boolean),
+  };
+}
+
 function recordCodex() {
   if (headless) return;
   const phase = chapter.phase;
   const over = phase === 'lost' || phase === 'won';
-  if (!over) codexReported = false;
+  if (!over) { codexReported = false; lastRunRecord = null; }
   const store = readCodex();
   let changed = mergeCodex(store, codexFound()) > 0;
   if (over && !codexReported && chapter.history.length) {
     codexReported = true;
     if (saveAllowed()) clearRunSave();
-    addRunReport(store, buildRunReport());
+    const before = { ...store.totals };
+    const report = buildRunReport();
+    addRunReport(store, report);
+    lastRunRecord = runRecordLine(report, before);
     changed = true;
   }
   if (changed) writeCodex(store);
