@@ -1888,6 +1888,34 @@ function captureCombatReport(players, rewards) {
   };
 }
 
+// 战后小结：每人出力占比（伤害 + 入库矿值），多人时再评「本段之最」（伤害王 / 矿王 / 救人王 / 挡弹王）——只有一个人最高才算，0 不算。
+// 领奖页（本段战绩小纸条）和收工清点（谁出的力）都用这一份。
+const TALLY_AWARDS = [
+  ['damage', '伤害王'],
+  ['oreGold', '矿王'],
+  ['revives', '救人王'],
+  ['blocks', '挡弹王'],
+];
+function combatTally(report) {
+  const miners = report?.miners ?? [];
+  const contribution = miners.map(m => Math.max(0, m.contribution ?? m.damage + m.oreGold));
+  const total = contribution.reduce((sum, value) => sum + value, 0);
+  const best = total ? contribution.indexOf(Math.max(...contribution)) : -1;
+  return miners.map((m, i) => ({
+    slot: m.slot,
+    share: total ? Math.round(100 * contribution[i] / total) : 0,
+    best: i === best,
+    awards: miners.length < 2 ? [] : TALLY_AWARDS.filter(([key]) => {
+      const value = Math.round(m[key] ?? 0);
+      return value > 0 && miners.every((other, j) => j === i || Math.round(other[key] ?? 0) < value);
+    }).map(([, text]) => text),
+  }));
+}
+function tallyLine(m, multi) {
+  return [`伤害 ${Math.round(m.damage)}`, `击败 ${m.kills}`, `矿 ${m.oreGold}`, multi && m.revives ? `救起 ${m.revives}` : '', m.blocks ? `挡弹 ${m.blocks}` : '']
+    .filter(Boolean).join(' · ');
+}
+
 function applyConsumable(id, recipient) {
   switch (id) {
     case 'cs_1':

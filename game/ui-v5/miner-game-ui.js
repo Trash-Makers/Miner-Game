@@ -281,14 +281,20 @@
     // 重摇：普通三选一才有（守卫遗物、教程选牌没有）；价格按这名矿工本章用过几次算
     const reroll = items && reward.canSkip && reward.roll && !isTraining()
       ? { price: rerollPrice(p), gold: Math.floor(p.gold) } : null;
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current.id, p.slot, reward, reroll, players.map(player => player.slot)]);
+    // 本段战绩：多人时领奖前先看到自己这段打了多少、出力几成、拿了哪项「本段之最」
+    const report = chapter.combatReport;
+    const index = report && report.miners.length > 1 && !isTraining() ? report.miners.findIndex(m => m.slot === p.slot) : -1;
+    const tally = index >= 0 ? combatTally(report)[index] : null;
+    const tallyHtml = tally ? `<div><span class="tl"><b>本段战绩</b> · </span>出力 ${tally.share}%</div><div>${tallyLine(report.miners[index], true)}</div>`
+      + (tally.awards.length ? `<div>${tally.awards.map(a => `<span class="ui5-award">${a}</span>`).join('')}</div>` : '') : '';
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current.id, p.slot, reward, reroll, players.map(player => player.slot), tallyHtml]);
     if (panel.ui5Key === key) return;
     panel.ui5Key = key;
     const choose = id => online ? online.send({ type: 'reward', id }) : claimReward(p, id);
     UI.renderCardChoices(panel, {
       displayItems: items, choices: items ? reward.items.map(id => itemView(id, p)) : reward.cards.map(id => cardView(id)),
       players: players.map(p => ({ slot: p.slot, avatarId: p.character, label: `${p.id} ${p.role}`, deckCount: p.deck.length })),
-      recipientSlot: p.slot,
+      recipientSlot: p.slot, tallyHtml,
       teamHint: `换人 <span class="ui5-key s">Tab</span> · ${p.deck.length} 张`,
       receipt: receiptText(),
       titleText: items ? (reward.canSkip ? '收获 · 挑一件装备' : `${STAGES[chapter.stage].boss}的遗物`) : '收获 · 挑一张放进牌组',
@@ -315,15 +321,17 @@
   }
 
   function reportDetails(report) {
-    return report.miners.map(miner => {
+    const tally = combatTally(report);
+    return report.miners.map((miner, i) => {
       const extra = [
         miner.refund && `返还 ${money(miner.refund)} 金`,
         miner.buildGold && `流派 ${money(miner.buildGold)} 金`,
         miner.bagGold && `问号袋 ${money(miner.bagGold)} 金`,
         report.miners.length > 1 && `救起 ${miner.revives} 人次`,
       ].filter(Boolean);
-      return `<div><b>${miner.name}</b>　入库 ${miner.oreGold} 金　奖励 ${money(miner.reward)} 金<br>
-        收矿 ${miner.ores}（高级 ${miner.advanced}）　伤害 ${miner.damage}　击败 ${miner.kills}　挡弹 ${miner.blocks}<br>
+      const awards = tally[i].awards.length ? `　<span class="ui5-award s">${tally[i].awards.join(' · ')}</span>` : '';
+      return `<div><b>${miner.name}</b>　出力 ${tally[i].share}%${awards}<br>入库 ${miner.oreGold} 金　奖励 ${money(miner.reward)} 金<br>
+        收矿 ${miner.ores}（高级 ${miner.advanced}）　伤害 ${Math.round(miner.damage)}　击败 ${miner.kills}　挡弹 ${miner.blocks}<br>
         灯油 ${Math.ceil(miner.startingOil)} → ${Math.ceil(miner.endOil)}${miner.downed ? '（倒地）' : ''}${extra.length ? ' · ' + extra.join(' · ') : ''}</div>`;
     }).join('');
   }
@@ -362,12 +370,14 @@
       : report.mode === 'timed'
         ? { label: '淘金达标时', to: report.qualifiedGold ?? report.oreGold + (report.refund ?? 0), fmt: n => `${n} / ${report.valueQuota} 金` }
         : { label: '击败敌人', to: report.kills, fmt: n => `${n} / ${report.enemies} 只` };
-    const contribution = report.miners.map(m => Math.max(0, m.contribution ?? m.damage + m.oreGold));
-    const totalContribution = contribution.reduce((sum, value) => sum + value, 0);
-    const best = totalContribution ? contribution.indexOf(Math.max(...contribution)) : -1;
+    const tally = combatTally(report);
+    const multi = report.miners.length > 1;
+    // 三人以内每人多一行「伤害 · 收矿 · 救起 · 挡弹」；四个人放不下，只留名字、击败、矿和本段之最
+    const roomy = report.miners.length <= 3;
     const crew = report.miners.map((m, i) => ({
       id: slots[m.slot].player.character, label: `${slots[m.slot].player.id}\u3000击败 ${m.kills}\u3000矿 ${m.oreGold}`,
-      share: totalContribution ? Math.round(100 * contribution[i] / totalContribution) : 0, best: i === best,
+      share: tally[i].share, best: tally[i].best, awards: tally[i].awards,
+      sub: roomy ? [`伤害 ${Math.round(m.damage)}`, `收矿 ${m.ores}`, multi && `救起 ${m.revives}`, `挡弹 ${m.blocks}`].filter(Boolean).join(' · ') : '',
     }));
     const oil = report.miners.reduce((sum, m) => sum + Math.ceil(m.endOil), 0);
     UI.renderClearBoard(panel, {

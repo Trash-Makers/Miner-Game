@@ -683,6 +683,7 @@
       <div id="rewardTitle" class="ui5-plank ui5-title-plate"><div>${data.titleText}</div></div>
       <div class="ui5-beam" style="top:34px"></div>
       <button id="rewardRecipient" type="button" class="ui5-who"></button>
+      ${data.tallyHtml ? `<div id="rewardTally" class="ui5-paper ui5-tally s" role="note">${data.tallyHtml}</div>` : ''}
       <div id="rewardChoices" class="${items ? 'ui5-ped-row' : 'ui5-card-row'}"></div>
       <div class="ui5-hook"><div class="rope"></div><div class="claw"></div></div>
       <div id="rewardHelp" class="ui5-paper ui5-helpnote s" hidden></div>
@@ -893,7 +894,7 @@
    *   lines: [{ label, to, fmt(v)=>string }]  不含合计行
    *   totalLabel, totalTo, totalFmt
    *   stampText（"清场"/"挖完"/"收工"）
-   *   crew: [{ id, name, label, share, barMaxShare }]（label 如 "甩 14 · 矿 71"）
+   *   crew: [{ id, name, label, share, barMaxShare, awards?: ['伤害最高'…], sub?: '伤害 212 · 收矿 3' }]（label 如 "甩 14 · 矿 71"）
    *   goldTotal, goldFmt
    * @param {object} handlers { onNext(), onDetail() }
    * @returns {{ finishNow: Function }} 可供 Enter 直接跳完所有动画
@@ -946,8 +947,10 @@
     const clines = stage.querySelector('.ui5-crew-lines'); clines.innerHTML = '';
     const maxShare = Math.max(1, ...(data.crew || []).map(c => c.share || 0));
     (data.crew || []).forEach((c, i) => {
-      const l = el('div', 'ui5-cline' + (c.best ? ' best' : ''));
-      l.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><img class="mvp" src="${KIT}/ico-coin.png" alt=""><div class="nm">${c.label}</div><div class="pct">${c.share}%</div><div class="bar"></div>`;
+      const l = el('div', 'ui5-cline' + (c.best ? ' best' : '') + (c.sub ? ' roomy' : ''));
+      // 本段之最挂在名字那一行的右边，放不下时先截名字那段；三人以内底下多一行明细
+      const awards = (c.awards || []).map(a => `<span class="ui5-award s">${a}</span>`).join('');
+      l.innerHTML = `<div class="face"><div style="${avatarStyle(c.id)}"></div></div><img class="mvp" src="${KIT}/ico-coin.png" alt=""><div class="nm"><span class="lb">${c.label}</span>${awards}</div><div class="pct">${c.share}%</div><div class="bar"></div>${c.sub ? `<div class="sub s">${c.sub}</div>` : ''}`;
       clines.appendChild(l);
       timers.push(setTimeout(() => { l.querySelector('.bar').style.setProperty('--fill', ((c.share || 0) / maxShare).toFixed(3)); }, 600 + i * 200));
     });
