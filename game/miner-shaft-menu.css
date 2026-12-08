@@ -302,6 +302,37 @@ html.shaft-pause-open { overflow: hidden; }
   text-shadow: 0 1px #0b0a18;
 }
 
+/* 主菜单左下：有存档时出现的「继续上一局」木牌 */
+.shaft-continue.action-btn {
+  position: absolute;
+  left: calc(104px * var(--px));
+  top: calc(201px * var(--px));
+  width: calc(150px * var(--px));
+  height: calc(28px * var(--px));
+  min-height: 0;
+  padding: calc(2px * var(--px)) calc(5px * var(--px));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: calc(1px * var(--px));
+  border-width: calc(3px * var(--px));
+  box-shadow: none;
+  color: #dacdb7;
+  text-align: left;
+  white-space: nowrap;
+}
+.shaft-continue[hidden] { display: none; }
+.shaft-continue-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(4px * var(--px)); font-size: calc(7.2px * var(--px)); }
+.shaft-continue-head b { font-weight: normal; color: #ffd98a; }
+.shaft-continue-head b::before { content: '▶ '; }
+.shaft-continue-head small { font-size: calc(5.5px * var(--px)); color: #a99bb8; }
+.shaft-continue-line { overflow: hidden; text-overflow: ellipsis; font-size: calc(5.5px * var(--px)); color: #cfc2db; }
+.shaft-continue:is(:hover, :focus-visible) .shaft-continue-head b { color: #fff2d3; }
+@media (max-width: 719px), (orientation: portrait) {
+  .shaft-continue.action-btn { position: relative; left: auto; top: auto; width: calc(100% - 24px); height: auto; margin: 0 auto; }
+}
+
 .shaft-iris {
   position: absolute;
   inset: 0;

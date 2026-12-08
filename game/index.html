@@ -404,6 +404,10 @@
       </nav>
     </div>
     <p class="shaft-hint">↑↓ 选择岔路　Enter 确认</p>
+    <button class="action-btn shaft-continue" id="shaftContinue" type="button" hidden>
+      <span class="shaft-continue-head"><b>继续上一局</b><small></small></span>
+      <span class="shaft-continue-line"></span>
+    </button>
   </div>
 </main>
 
@@ -1677,6 +1681,7 @@ function openRouteMap() {
   applyDeepCurses();
   chapter.phase = 'map';
   startRouteVote();
+  saveRunAtMap();
   renderChapter();
 }
 
@@ -1702,6 +1707,8 @@ function nodeName(node, bossTitle = true) {
 
 function enterNode(node) {
   if (chapter.phase !== 'map' || !availableNodes().includes(node.id)) return;
+  saveRunAtMap(); // 地图上换过装备、点过天赋，先存一下再记进门
+  markRunSaveEnter(node.id);
   chapter.vote = null;
   const charges = entryCharges(node);
   chapter.nextRoomOilFree = false;
@@ -2181,6 +2188,7 @@ function startRun() {
   if (chapter.phase !== 'setup') return;
   playSound('elevatorDescend');
   chapter.startedAt = Date.now();
+  if (!online && !tutorialSandbox) clearRunSave(); // 开新局就不留上一局
   if (!online && !headless) chapter.deepLevel = chapter.daily ? 0 : localDeepLevel();
   const team = getOccupiedPlayers();
   if (!headless) for (const p of team) {
@@ -2347,6 +2355,136 @@ function addDailyReport(store, report) {
   if (!day.best || dailyRank(summary) > dailyRank(day.best)) day.best = summary;
   store.daily[report.daily] = day;
   for (const key of Object.keys(store.daily).sort().slice(0, -DAILY_KEEP)) delete store.daily[key];
+}
+
+// ---------- 存档：本机的一局（单人或同屏）每回到采矿区地图就存一次 ----------
+// 存的是地图上的样子：路线走到哪、每人的牌组装备天赋金币灯油。进房间时记下进的是哪一间，
+// 继续时从地图直接重新进那一间（房间按种子生成，和关掉之前一样），不能换路。
+// 打完（通关或倒下）、开新局都会清掉。联机、服务器和模拟器不存。
+const SAVE_KEY = 'deepclaw.save.v1';
+const SAVE_VERSION = 1;
+
+function saveAllowed() {
+  return !headless && !online && !tutorialSandbox && !tutorialTurn && chapter?.startedAt != null;
+}
+
+function packRunSave(at = Date.now()) {
+  const players = {};
+  for (const p of getOccupiedPlayers()) {
+    const data = { ...p };
+    for (const key of TUTORIAL_SEAT_FIELDS) delete data[key];
+    // 进房间时重置的冷却（-Infinity 之类）不存，JSON 写不了
+    for (const [key, value] of Object.entries(data)) if (typeof value === 'number' && !Number.isFinite(value)) delete data[key];
+    players[p.slot] = data;
+  }
+  const { vote, startedAt, ...rest } = chapter;
+  return {
+    v: SAVE_VERSION, at, count: currentPlayerCount, enter: null,
+    elapsed: startedAt != null ? Math.max(0, at - startedAt) : 0,
+    chapter: { ...rest, vote: null }, players,
+  };
+}
+
+function readRunSave() {
+  if (headless) return null;
+  try {
+    const save = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (save?.v !== SAVE_VERSION || !save.chapter?.route || !DIFFICULTY_PRESETS[save.count]) return null;
+    return save;
+  } catch {
+    return null;
+  }
+}
+
+function writeRunSave(save) {
+  try {
+    if (save) localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    else localStorage.removeItem(SAVE_KEY);
+  } catch {}
+  paintContinueCard();
+}
+
+// 停在地图上，或者打完一间房在领奖励（教程那三段不算）的时候存
+function saveRunAtMap() {
+  const resting = chapter.phase === 'map' || (chapter.phase === 'report' && chapter.current && chapter.current.training == null);
+  if (!resting || !saveAllowed()) return;
+  writeRunSave(packRunSave());
+}
+
+// 进房间：只在存档上记一笔「进的是哪一间」；地图上的状态还是进门之前的
+function markRunSaveEnter(id) {
+  if (!saveAllowed()) return;
+  const save = readRunSave();
+  if (!save || save.chapter.runSeed !== chapter.runSeed) return;
+  save.enter = id;
+  writeRunSave(save);
+}
+
+function clearRunSave() {
+  if (headless || online) return;
+  writeRunSave(null);
+}
+
+// 把存档装回来；返回 false 表示存档读不了
+function restoreRunSave(save) {
+  if (!save) return false;
+  initGame(save.count, false, save.chapter.runSeed);
+  chapter = { ...save.chapter, vote: null, startedAt: Date.now() - (save.elapsed ?? 0) };
+  for (const [slot, data] of Object.entries(save.players)) {
+    const p = slots[slot]?.player;
+    if (!p) continue;
+    const copy = { ...data };
+    for (const key of TUTORIAL_SEAT_FIELDS) delete copy[key];
+    Object.assign(p, copy, { hook: null, deckState: null, rescueTarget: null, pointer: null, summons: [], returnedOres: [], holding: null });
+    clearOreBag(p);
+    refreshStats(p);
+  }
+  stateRevision++;
+  resetArena();
+  encounter = null;
+  if (chapter.phase === 'report') renderChapter(); // 停在领奖励：奖励和战报都在 chapter 里
+  else {
+    openRouteMap();
+    const node = save.enter && chapter.route.find(entry => entry.id === save.enter);
+    if (node && availableNodes().includes(node.id)) enterNode(node);
+  }
+  updateTopbarUI();
+  return true;
+}
+
+function continueRun() {
+  return restoreRunSave(readRunSave());
+}
+
+function paintContinueCard() {
+  const card = typeof document !== 'undefined' && document.getElementById('shaftContinue');
+  if (!card) return;
+  const info = runSaveSummary();
+  card.hidden = !info;
+  if (!info) return;
+  card.querySelector('small').textContent = info.when;
+  card.querySelector('.shaft-continue-line').textContent = [info.who, info.where, info.tags].filter(Boolean).join(' · ');
+  card.title = '从上次停下的地图接着挖；开新局会把这份存档清掉';
+}
+
+// 主菜单「继续上一局」那块木牌上的一行字
+function runSaveSummary(save = readRunSave()) {
+  if (!save) return null;
+  const team = Object.values(save.players).map(p => CHARACTERS[p.character]?.name ?? '').filter(Boolean).join('、');
+  const stage = save.chapter.stage ?? 0;
+  const path = (save.chapter.history ?? []).filter(entry => entry.stage === stage && !String(entry.id).startsWith('training-')).length;
+  const date = new Date(save.at);
+  const two = n => String(n).padStart(2, '0');
+  const roomName = node => !node ? '' : node.type === 'boss' ? STAGES[stage]?.boss ?? ROOM_NAMES.boss
+    : node.growthMode ? GROWTH_MODES[node.growthMode] : ROOM_NAMES[node.type] ?? '';
+  const door = save.enter && save.chapter.route.find(node => node.id === save.enter);
+  const spot = save.chapter.phase === 'report' ? `「${roomName(save.chapter.current)}」领奖励` : door ? `「${roomName(door)}」门口` : '';
+  return {
+    who: (save.count > 1 ? save.count + ' 人同屏 · ' : '') + team,
+    where: `第 ${stage + 1} 章 · ${path ? `走过 ${path} 间` : '刚到采矿区'}${spot ? ' · 停在' + spot : ''}`,
+    tags: [save.chapter.daily ? '今日矿脉 ' + save.chapter.daily.slice(5) : '', save.chapter.deepLevel ? '井深 ' + save.chapter.deepLevel : ''].filter(Boolean).join(' · '),
+    when: `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`,
+  };
 }
 
 // ---------- 井深：第一次通关后在井口选人界面出现的难度档 ----------
@@ -2575,6 +2713,7 @@ function recordCodex() {
   let changed = mergeCodex(store, codexFound()) > 0;
   if (over && !codexReported && chapter.history.length) {
     codexReported = true;
+    if (saveAllowed()) clearRunSave();
     addRunReport(store, buildRunReport());
     changed = true;
   }
@@ -2842,6 +2981,7 @@ function paintChapter(moveFocus) {
   recordUnlocks();
   recordDeepClear();
   recordCodex();
+  saveRunAtMap();
   const fighting = phase === 'combat';
   if (!fighting && gamePaused) togglePause(false);
   const sheet = document.getElementById('shaftSheet');
@@ -3653,6 +3793,7 @@ function closeShaftSheet() {
 }
 
 function returnToTitle() {
+  saveRunAtMap();
   closeShaftSheet();
   if (online) document.getElementById('leaveRoom').click();
   initGame(1, true);
@@ -3995,6 +4136,15 @@ if (!headless) {
     chapterTitle.focus();
   }
   bindShaftBranch(document.getElementById('shaftSolo'), () => chooseLocal(1));
+  document.getElementById('shaftContinue').addEventListener('click', () => {
+    closeShaftSheet();
+    if (continueRun()) chapterTitle.focus();
+    else paintContinueCard();
+  });
+  // 关页面、切走的时候，地图上换过的装备和天赋也存下来
+  window.addEventListener('pagehide', saveRunAtMap);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveRunAtMap(); });
+  paintContinueCard();
   document.getElementById('shaftPractice').addEventListener('click', () => chooseLocal(1));
   document.querySelectorAll('[data-shaft-count]').forEach(button => {
     button.addEventListener('click', () => chooseLocal(Number(button.dataset.shaftCount)));
