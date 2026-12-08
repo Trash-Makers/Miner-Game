@@ -676,6 +676,7 @@
       </button>
       ${handlers && handlers.onDeck ? '<button type="button" class="ui5-helpbtn ui5-deckbtn s" aria-haspopup="dialog">牌组 <span class="ui5-key s">C</span></button>' : ''}
       ${(data.canSkip ?? !items) ? '<button id="skipReward" type="button" class="ui5-tag ui5-skip-btn"></button>' : ''}
+      ${data.reroll ? '<button id="rerollReward" type="button" class="ui5-tag ui5-reroll-btn"></button>' : ''}
       ${data.receipt ? `<div class="ui5-receipt s" role="status">${data.receipt}</div>` : ''}
       <div class="ui5-hintbar s">${keys(data.subText || '[1][2][3] 选牌　[←][→] 切换　[Enter] 确认')}</div>`;
 
@@ -694,6 +695,8 @@
     who.onclick = cycleRecipient;
 
     const row = stage.querySelector('#rewardChoices');
+    // 刚重摇过：新的一组从上面落下来
+    if (data.reroll?.rerolls) row.classList.add('rerolled');
     const choices = data.choices;
     const buttons = choices.map((choice, index) => {
       const button = el('button', items ? 'ui5-ped' : `ui5-card ${RARITY_FRAME[choice.rarity] || 'common'}`);
@@ -808,6 +811,38 @@
       skip.innerHTML = `${items ? '放弃装备' : '扔进渣堆'} ${data.skipGoldText} <span class="ui5-key s">S</span>`;
       skip.onclick = skipCards;
     }
+    const reroll = stage.querySelector('#rerollReward');
+    function rerollChoices() {
+      if (busy || !reroll) return;
+      if (!data.reroll.afford) { sound('uiCancel'); reroll.classList.remove('nope'); void reroll.offsetWidth; reroll.classList.add('nope'); return; }
+      busy = true;
+      row.classList.add('rerolling');
+      sound('uiConfirm');
+      timer = setTimeout(() => {
+        handlers.onReroll();
+        // 成功会整块重画；没换成（联机丢包、池子抽不满）就把按钮还回来
+        timer = setTimeout(() => { busy = false; row.classList.remove('rerolling'); }, 1500);
+      }, reduceMotion() ? 0 : 160);
+    }
+    if (reroll) {
+      reroll.innerHTML = `重摇 <b>${data.reroll.label}</b> <span class="ui5-key s">R</span>`;
+      reroll.title = data.reroll.title;
+      reroll.classList.toggle('poor', !data.reroll.afford);
+      reroll.setAttribute('aria-disabled', String(!data.reroll.afford));
+      reroll.onclick = rerollChoices;
+      // 横屏贴在「放弃」左边：放弃的宽度跟着金额和字号变，量出来再摆；竖屏交给样式表摞上去
+      const place = () => {
+        if (!skip || stage.classList.contains('ui5-tall')) { reroll.style.right = ''; return; }
+        if (!skip.offsetWidth) return;
+        reroll.style.right = `${parseFloat(getComputedStyle(skip).right) + skip.offsetWidth + 4}px`;
+      };
+      place();
+      if (typeof ResizeObserver === 'function') {
+        const watch = new ResizeObserver(() => { if (!reroll.isConnected) watch.disconnect(); else place(); });
+        watch.observe(skip || reroll);
+        watch.observe(stage);
+      }
+    }
     stage.stopUi5 = () => clearTimeout(timer);
     mark(0);
     stage.onkeydownUi5 = e => {
@@ -821,6 +856,7 @@
       else if (e.key === 'Enter' && !e.target.closest('button')) pick(selected);
       else if (e.key.toLowerCase() === 'h') toggleHelp();
       else if (e.key.toLowerCase() === 's' && skip) skipCards();
+      else if (e.key.toLowerCase() === 'r' && reroll) rerollChoices();
       else if (e.key === 'Tab' && !e.shiftKey && players.length > 1 && e.target === stage) cycleRecipient();
       else return false;
       return true;

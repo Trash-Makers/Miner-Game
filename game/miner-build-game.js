@@ -1116,8 +1116,8 @@ function updateThrownMines(step) {
   }
 }
 
-function gearReward(p, kind, n, rng = worldOrRandom(), spread = false, lean = null) {
-  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread, lean });
+function gearReward(p, kind, n, rng = worldOrRandom(), spread = false, lean = null, exclude = []) {
+  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread, lean, exclude });
 }
 // 开局前两次清场三选一：红、蓝、绿各一件（V5.rollGear 的 spread）
 const SPREAD_OFFERS = 2;
@@ -1182,9 +1182,12 @@ function makeClearRewards(type, players) {
     } else if (type === 'growth' || type === 'elite') {
       const offers = p.rack.gearOffers ?? 0;
       // 路线图上标的颜色倾向（chapter.current.lean）：三选一里前两件是这个颜色
-      const items = gearReward(p, type === 'elite' ? 'elite' : 'normal', 3, undefined, offers < SPREAD_OFFERS, chapter.current?.lean);
+      const kind = type === 'elite' ? 'elite' : 'normal';
+      const spread = offers < SPREAD_OFFERS;
+      const lean = chapter.current?.lean ?? null;
+      const items = gearReward(p, kind, 3, undefined, spread, lean);
       p.rack.gearOffers = offers + 1;
-      if (items.length) chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true };
+      if (items.length) chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true, roll: { kind, spread, lean } };
     }
   }
 }
@@ -1194,9 +1197,46 @@ function getPendingReward() {
   return chapter.personalRewards[chapter.rewardRecipient] ?? Object.values(chapter.personalRewards)[0];
 }
 
+// 三选一重摇：每人每章第一次免费，之后 10 / 20 / 30 / 40 金（× 章节倍率），守卫遗物不能摇
+const REROLL_GOLD_STEP = 10;
+function rerollUsed(p) {
+  const used = p.rack?.rewardRerolls;
+  return used?.stage === chapter.stage ? used.n : 0;
+}
+function rerollPrice(p) {
+  return stageGold(REROLL_GOLD_STEP * Math.min(4, rerollUsed(p)));
+}
+function rerollOffer(p) {
+  const offer = chapter.personalRewards[p.slot];
+  if (isTraining() || !offer?.roll || !offer.canSkip || !offer.items.length) return null;
+  const price = rerollPrice(p);
+  return { price, free: price === 0, afford: p.gold >= price };
+}
+
+function rerollReward(p) {
+  const offer = chapter.personalRewards[p.slot];
+  const view = rerollOffer(p);
+  if (!['report', 'won'].includes(chapter.phase) || !view?.afford) return false;
+  const { kind, spread, lean } = offer.roll;
+  // 这三件不会再出现；池子太小抽不满就不换
+  const items = gearReward(p, kind, offer.items.length, undefined, spread, lean, offer.items);
+  if (items.length < offer.items.length) return false;
+  p.gold -= view.price;
+  p.rack.rewardRerolls = { stage: chapter.stage, n: rerollUsed(p) + 1 };
+  offer.items = items;
+  offer.rerolls = (offer.rerolls ?? 0) + 1;
+  chapter.rewardReceipt = { slot: p.slot, kind: 'reroll', gold: view.price };
+  chapter.notice += ` ${p.id} ${view.free ? '免费' : '花 ' + view.price + ' 金'}重摇了一次。`;
+  playSound('gearRoll', p, 'passive');
+  stateRevision++;
+  renderChapter(false);
+  return true;
+}
+
 function claimReward(p, id) {
   const offer = chapter.personalRewards[p.slot];
   if (!['report', 'won'].includes(chapter.phase) || !offer) return;
+  if (id === 'reroll') return rerollReward(p);
   if (id === 'skip' && offer.canSkip) {
     const gold = stageGold(TUNING.cardRewardSkipGold);
     p.gold += gold;
@@ -1229,6 +1269,7 @@ function rewardHelpLines(displayItems, sharedScreen, canSkip) {
       ['关键词', '同关键词 2 / 4 / 6 件触发共鸣，关键天赋也算；两个关键词都到 2 件会触发联动。'],
       ['主动', '拿到就进牌组，下场开始抽取。按 1 / 2 或点格出牌；按 R 选择格子重掷。'],
       ['领取', (canSkip ? `选一件装备，或放弃换 ${stageGold(TUNING.cardRewardSkipGold)} 金。` : '选一件守卫遗物。') + changeSeat],
+      ...(canSkip ? [['重摇', `按 R 换一组新的三件，刚才那三件不会再出。每人每章第一次免费，之后 ${stageGold(REROLL_GOLD_STEP)} / ${stageGold(REROLL_GOLD_STEP * 2)} / ${stageGold(REROLL_GOLD_STEP * 3)} 金……`]] : []),
     ];
   }
   return [
@@ -1449,7 +1490,7 @@ const eventAdapter = {
     if (!items.length) return;
     const offer = chapter.personalRewards[p.slot];
     if (offer) offer.nextItems = [...(offer.nextItems ?? []), ...items];
-    else chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true };
+    else chapter.personalRewards[p.slot] = { cards: [], items, canSkip: true, roll: { kind, spread: false, lean: null } };
   },
   upgrade(p, { n }) {
     const choices = p.deck.flatMap((card, index) => !card.up && CARDS[card.id].up ? [index] : []);

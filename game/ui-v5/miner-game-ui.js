@@ -268,6 +268,7 @@
     const name = slots[receipt.slot].player.id;
     if (receipt.kind === 'card') return `${name} 将「${CARDS[receipt.id].name}」加入牌组 · ${receipt.count} 张`;
     if (receipt.kind === 'item') return `${name} 收下「${gearName(receipt.id)}」`;
+    if (receipt.kind === 'reroll') return `${name} ${receipt.gold ? '花 ' + receipt.gold + ' 金' : '免费'}重摇了一次`;
     return `${name} 放弃奖励 · +${receipt.gold} 金`;
   }
 
@@ -277,7 +278,10 @@
     const p = players.find(p => p.slot === chapter.rewardRecipient) ?? players[0];
     if (!p) return;
     const items = reward.items.length > 0;
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current.id, p.slot, reward, players.map(player => player.slot)]);
+    // 重摇：普通三选一才有（守卫遗物、教程选牌没有）；价格按这名矿工本章用过几次算
+    const reroll = items && reward.canSkip && reward.roll && !isTraining()
+      ? { price: rerollPrice(p), gold: Math.floor(p.gold) } : null;
+    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current.id, p.slot, reward, reroll, players.map(player => player.slot)]);
     if (panel.ui5Key === key) return;
     panel.ui5Key = key;
     const choose = id => online ? online.send({ type: 'reward', id }) : claimReward(p, id);
@@ -292,10 +296,14 @@
         : `[1][2][3] 选择　[←][→] 切换　${online ? '逾时自动领取' : '[S] 放弃'}`,
       canSkip: reward.canSkip,
       skipGoldText: `+${stageGold(TUNING.cardRewardSkipGold)} 金`,
+      reroll: reroll && { label: reroll.price ? `${reroll.price} 金` : '免费', afford: reroll.gold >= reroll.price,
+        title: reroll.price ? `花 ${reroll.price} 金换一组新的三件（手上 ${reroll.gold} 金）` : '每章第一次重摇免费，之后每次多花一点金币',
+        rerolls: reward.rerolls ?? 0 },
       helpLines: rewardHelpLines(items, players.length > 1, reward.canSkip),
     }, {
       onPick: choose,
       onSkip: () => choose('skip'),
+      onReroll: () => choose('reroll'),
       onDeck: () => window.openDeckBag?.(p.slot),
       onRecipientChange(slot) {
         chapter.rewardRecipient = slot;
