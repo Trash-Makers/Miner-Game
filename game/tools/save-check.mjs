@@ -198,6 +198,67 @@ const game = new Script([
       return ' ' + info.who + ' · ' + runSaveSummary({ ...save, enter: door.id }).where;
     });
 
+    test('同屏 4 人：每人的角色、牌组、装备回到各自坑位，键位和颜色按坑位重新给', () => {
+      start(41, 4);
+      const team = getOccupiedPlayers();
+      const picks = Object.keys(CHARACTERS);
+      team.forEach((p, i) => { p.character = picks[i % picks.length]; p.gold += i * 7; });
+      advance(2);
+      const before = getOccupiedPlayers().map(p => JSON.stringify([p.slot, p.character, p.gold, p.deck.map(c => c.id), p.equipment]));
+      const save = roundTrip(packRunSave(AT));
+      assert.equal(save.count, 4);
+      for (const data of Object.values(save.players)) for (const key of ['keys', 'color', 'keysLabel', 'rescueKey']) assert.ok(!(key in data), key + ' 不存');
+      initGame(1, false, 5);
+      assert.equal(restoreRunSave(save), true);
+      assert.equal(currentPlayerCount, 4);
+      const after = getOccupiedPlayers();
+      assert.deepEqual(after.map(p => JSON.stringify([p.slot, p.character, p.gold, p.deck.map(c => c.id), p.equipment])), before);
+      for (const p of after) {
+        assert.deepEqual(p.keys, MINER_CONTROLS[p.slot].keys, p.id + ' 键位');
+        assert.equal(p.color, MINER_CONTROLS[p.slot].color);
+        assert.equal(p.rescueKey, MINER_CONTROLS[p.slot].rescueKey);
+      }
+    });
+
+    test('开新局前的提醒：写出上一局是谁、到哪；人数不一样再加一行', () => {
+      start(42, 3);
+      advance(1);
+      const save = roundTrip(packRunSave(AT));
+      assert.equal(newRunSaveWarning(null, 2), null);
+      const same = newRunSaveWarning(save, 3);
+      assert.ok(same.title.includes('上一局的存档'));
+      assert.ok(same.lines[0].includes('3 人同屏'));
+      assert.ok(same.lines.at(-1).includes('清掉'));
+      assert.ok(!same.lines.some(line => line.includes('人数不一样')));
+      const other = newRunSaveWarning(save, 1);
+      assert.ok(other.lines.some(line => line === '人数不一样：上一局 3 人同屏，这次单人。'), other.lines.join(' / '));
+      assert.ok(newRunSaveWarning({ ...save, count: 1, players: { 0: save.players[0] } }, 2).lines.some(line => line === '人数不一样：上一局单人，这次 2 人同屏。'));
+      assert.ok(localSaveNoteText(save).includes('3 人同屏 · 第 1 章'));
+      assert.equal(localSaveNoteText(null), '');
+      return ' ' + other.lines.join(' / ').replace(/<[^>]+>/g, '');
+    });
+
+    test('继续同屏多人：木牌写每人的坑位、角色、键位（单人不弹）', () => {
+      start(43, 2);
+      advance(1);
+      const save = roundTrip(packRunSave(AT));
+      const html = continueToastHtml(save);
+      assert.equal((html.match(/class="seat"/g) ?? []).length, 2);
+      const [a, b] = getOccupiedPlayers();
+      assert.ok(html.includes('P1 ' + CHARACTERS[a.character].name + ' · WASD'));
+      assert.ok(html.includes('P2 ' + CHARACTERS[b.character].name + ' · 方向键'));
+      assert.ok(html.includes('--who:' + MINER_CONTROLS[0].color) && html.includes('--who:' + MINER_CONTROLS[1].color));
+      assert.ok(!/undefined|NaN/.test(html));
+      start(44, 1);
+      assert.equal(continueToastHtml(roundTrip(packRunSave(AT))), '');
+    });
+
+    test('模拟器里点灯下井不弹框，直接开局', () => {
+      initGame(2, false, 45);
+      requestStartRun(null);
+      assert.notEqual(chapter.phase, 'setup');
+    });
+
     results;
   `,
 ].join('\n'));

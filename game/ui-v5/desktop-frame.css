@@ -488,6 +488,7 @@
   .ui5-game:not(.touch-play) #shaftSheet:not(.ui5-on) .ui5-roomcode-wrap .cell { width: calc(9 * var(--u)); height: calc(12 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet #shaftOnlineControls #onlineLobby,
   .ui5-game:not(.touch-play) #shaftSheet #localModes { gap: calc(3 * var(--u)); align-items: center; }
+  .ui5-game:not(.touch-play) #shaftSheet .shaft-save-note { margin-top: calc(3 * var(--u)); max-width: calc(260 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet #shaftManual .shaft-manual-actions { margin-top: calc(4 * var(--u)); gap: calc(3 * var(--u)); }
   /* 按键一览：和图鉴同宽，两栏；字、键帽、间距都按 --u 放大 */
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftKeys:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }

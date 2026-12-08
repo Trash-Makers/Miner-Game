@@ -501,6 +501,7 @@
       <button class="ui5-btn" id="btn3p" type="button" data-shaft-count="3">3 人</button>
       <button class="ui5-btn" id="btn4p" type="button" data-shaft-count="4">4 人</button>
     </div>
+    <p class="shaft-save-note" id="localSaveNote" hidden></p>
   </section>
   <section id="shaftSettings" class="ui5-on" hidden></section>
   <section id="shaftCrew" hidden><div id="roster"></div></section>
@@ -2204,7 +2205,7 @@ function renderCrewSetup() {
   };
   const waiting = online && !online.isFull();
   const startLabel = waiting ? '等待队友加入' : online && !online.canLead() ? '等待房主出发' : '点灯下井 ↓';
-  addChapterAction(startLabel, startRun, Boolean(waiting), 'start-run', stage.querySelector('.crew5-go'));
+  addChapterAction(startLabel, () => requestStartRun(stage), Boolean(waiting), 'start-run', stage.querySelector('.crew5-go'));
 }
 
 function configureMiner(miner, kind, id) {
@@ -2337,7 +2338,7 @@ function showUnlockToast(keys) {
 }
 
 // 同一刻可能既解锁装备又解锁井深（第一次通关）：木牌还亮着就把新的一段接在后面，不顶掉前面那段
-function pushUnlockToast(sections, foot) {
+function pushUnlockToast(sections, foot, sound = 'setComplete') {
   let box = document.getElementById('unlockToast');
   if (!box) {
     box = document.createElement('aside');
@@ -2351,7 +2352,7 @@ function pushUnlockToast(sections, foot) {
   if (showing) box.querySelector('.unlock-toast-foot').insertAdjacentHTML('beforebegin', sections);
   else box.innerHTML = sections + `<p class="unlock-toast-foot">${foot}</p>`;
   box.hidden = false;
-  if (!showing) playSound('setComplete');
+  if (!showing && sound) playSound(sound);
   clearTimeout(unlockToastTimer);
   unlockToastTimer = setTimeout(() => { box.hidden = true; }, 9000);
 }
@@ -2507,12 +2508,69 @@ function restoreRunSave(save) {
 }
 
 function continueRun() {
-  return restoreRunSave(readRunSave());
+  const save = readRunSave();
+  const ok = restoreRunSave(save);
+  if (ok && !headless) showContinueToast(save);
+  return ok;
+}
+
+// ---- 同屏多人的存档：开新局前先问、换了人数写出来、继续时提醒各自的键位 ----
+const SEAT_KEYS_SHORT = ['WASD', '方向键', 'IJKL', 'TFGH'];
+const teamSizeText = n => n > 1 ? n + ' 人同屏' : '单人';
+
+// 点灯下井前，本机还有上一局的存档：返回确认框的标题和几行字；没有存档就是 null
+function newRunSaveWarning(save, count) {
+  const info = save && runSaveSummary(save);
+  if (!info) return null;
+  const lines = [`<b>${info.who}</b>`, info.where + (info.tags ? ' · ' + info.tags : '')];
+  const size = n => n > 1 ? ` ${n} 人同屏` : '单人';
+  if (save.count !== count) lines.push(`人数不一样：上一局${size(save.count)}，这次${size(count)}。`);
+  lines.push('点灯下井会把这份存档清掉。');
+  return { title: '开新局？本机还有上一局的存档', lines };
+}
+
+function requestStartRun(stage) {
+  const warning = !online && !tutorialSandbox && !headless ? newRunSaveWarning(readRunSave(), currentPlayerCount) : null;
+  if (!warning || !stage?.isConnected || !globalThis.MinerUIv5?.confirm) {
+    startRun();
+    return;
+  }
+  MinerUIv5.confirm(stage, {
+    ...warning, confirmLabel: '开新局', cancelLabel: '取消',
+    extra: { label: '继续上一局', key: 'c', onClick: () => { if (chapter.phase === 'setup' && continueRun()) chapterTitle.focus(); } },
+    onConfirm: () => { if (chapter.phase === 'setup') startRun(); },
+  });
+}
+
+// 继续同屏多人的存档：谁是哪个坑位、用哪组键，木牌上写一遍（单人不弹）
+function continueToastHtml(save) {
+  const seats = Object.entries(save?.players ?? {}).sort(([a], [b]) => a - b);
+  if (seats.length < 2) return '';
+  const info = runSaveSummary(save);
+  return `<section><b class="unlock-toast-head">接着上一局 · ${teamSizeText(save.count)}</b><small>${info.where}</small>
+    <span class="unlock-toast-gear">${seats.map(([slot, p]) =>
+      `<i class="seat" style="--who:${MINER_CONTROLS[slot]?.color ?? '#f3e6c8'}">P${Number(slot) + 1} ${CHARACTERS[p.character]?.name ?? ''} · ${SEAT_KEYS_SHORT[slot] ?? ''}</i>`).join('')}</span></section>`;
+}
+
+function showContinueToast(save) {
+  const html = continueToastHtml(save);
+  if (html) pushUnlockToast(html, '各人还是原来的坑位和键位 · 点一下收起', null);
+}
+
+// 多人面板「本地同屏」下面那行：本机有存档就写出来，选人数开新局之前心里有数
+function localSaveNoteText(save) {
+  const info = save && runSaveSummary(save);
+  return info ? `本机有上一局的存档（${teamSizeText(save.count)} · 第 ${(save.chapter.stage ?? 0) + 1} 章）。接着挖请回主菜单点「继续上一局」；选人数开新局，出发时会先问一声。` : '';
 }
 
 function paintContinueCard() {
   const card = typeof document !== 'undefined' && document.getElementById('shaftContinue');
   if (!card) return;
+  const note = document.getElementById('localSaveNote');
+  if (note) {
+    note.textContent = localSaveNoteText(readRunSave());
+    note.hidden = !note.textContent;
+  }
   const info = runSaveSummary();
   card.hidden = !info;
   if (!info) return;

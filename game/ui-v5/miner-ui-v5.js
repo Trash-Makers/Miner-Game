@@ -1744,5 +1744,6 @@
     renderShrineAltar,
     renderPauseOverlay,
     wireTopbarControls,
+    confirm: openConfirm,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
