@@ -125,6 +125,7 @@
     hunt: { hp: n => (n <= 2 ? 0.72 : 0.8), dmg: () => 0.44 },
     mine: { hp: () => 0.75, dmg: () => 0.25 },
     timed: { hp: () => 0.75, dmg: () => 0.25 },
+    escort: { hp: () => 0.75, dmg: () => 0.3 },
     // 精英房伤害：第 3 章 0.8→0.7（章末精英房原来要掉 60 多灯油，比 Boss 前一间房还狠）
     elite: { hp: () => 1, dmg: ch => [0.74, 0.8, 0.7][ch] ?? 0.8 },
     boss: { hp: () => 1, dmg: ch => (ch === 0 ? 0.82 : 0.9) },
@@ -352,29 +353,31 @@
   const BUDGET = {
     hunt: { pts: [12, 13.5, 13.5], waves: [0.3, 0.35, 0.35] },
     gather: { pts: [4, 4, 4.5], first: 8, every: [16, 14, 12] },
+    // 护送房：一小队一小队地来，一半去堵车偷金（ESCORT.raiderEvery），只从 basic/light 小队里挑
+    escort: { pts: [9, 10, 10.5], first: 3, every: [8, 7.5, 7] },
     elite: { escort: [2, 3, 3] },
     vaultGuard: { pts: [4, 5, 6] },
   };
 
   // ================================================================ 房间词缀
   const MODIFIERS = {
-    rich: { name: '富矿', icon: '💎', chapters: [0, 1, 2], rooms: ['mine', 'timed', 'hunt'], weight: 3, extraLoot: 2, budgetMult: 1.15, desc: '多两块彩矿，怪也多一点' },
-    ratplague: { name: '鼠灾', icon: '🐀', chapters: [0, 1, 2], rooms: ['hunt', 'mine', 'timed'], weight: 2, squadBias: { rat_pack: 4, brood: 2 }, ratGold: 1, budgetMult: 1.1, desc: '矿鼠成群，每只掉 1 金' },
-    dark: { name: '黑灯', icon: '🌑', chapters: [1, 2], rooms: ['hunt', 'mine', 'timed', 'elite'], weight: 2, darkness: { radius: 230 }, clearGoldMult: 1.25, desc: '只看得清灯光附近，过关金币 ×1.25' },
-    echo: { name: '回音', icon: '〰', chapters: [0, 1, 2], rooms: ['hunt', 'mine', 'timed', 'elite'], weight: 2, wallBounce: { times: 1, dmg: 0.1 }, desc: '甩出的矿会被左右和底部的岩壁弹回来一次，伤害 +10%' },
+    rich: { name: '富矿', icon: '💎', chapters: [0, 1, 2], rooms: ['mine', 'timed', 'hunt', 'escort'], weight: 3, extraLoot: 2, budgetMult: 1.15, desc: '多两块彩矿，怪也多一点' },
+    ratplague: { name: '鼠灾', icon: '🐀', chapters: [0, 1, 2], rooms: ['hunt', 'mine', 'timed', 'escort'], weight: 2, squadBias: { rat_pack: 4, brood: 2 }, ratGold: 1, budgetMult: 1.1, desc: '矿鼠成群，每只掉 1 金' },
+    dark: { name: '黑灯', icon: '🌑', chapters: [1, 2], rooms: ['hunt', 'mine', 'timed', 'elite', 'escort'], weight: 2, darkness: { radius: 230 }, clearGoldMult: 1.25, desc: '只看得清灯光附近，过关金币 ×1.25' },
+    echo: { name: '回音', icon: '〰', chapters: [0, 1, 2], rooms: ['hunt', 'mine', 'timed', 'elite', 'escort'], weight: 2, wallBounce: { times: 1, dmg: 0.1 }, desc: '甩出的矿会被左右和底部的岩壁弹回来一次，伤害 +10%' },
     cavein: { name: '塌方', icon: '🪨', chapters: [0, 1, 2], rooms: ['hunt', 'elite', 'mine'], weight: 2, cavein: { every: 18, warn: 1.2, r: 30, units: 1.0 }, desc: '每 18 秒掉一块落石，砸扁底下的怪，变成一块矿渣' },
-    goldfever: { name: '淘金热', icon: '💰', chapters: [0, 1, 2], rooms: ['hunt', 'mine', 'timed'], weight: 1.5, squadBias: { heist: 4 }, thiefGold: 2, desc: '扒手很多，打死掉双倍' },
+    goldfever: { name: '淘金热', icon: '💰', chapters: [0, 1, 2], rooms: ['hunt', 'mine', 'timed', 'escort'], weight: 1.5, squadBias: { heist: 4 }, thiefGold: 2, desc: '扒手很多，打死掉双倍' },
     champions: { name: '冠军之夜', icon: '👑', chapters: [0, 1, 2], rooms: ['hunt', 'elite'], weight: 1.5, championMult: 3, clearGoldMult: 1.3, desc: '冠军怪 ×3，过关金币 ×1.3' },
   };
   const MODIFIER_CHANCE = { normal: [0.25, 0.35, 0.45], elite: [1, 1, 1], boss: [0, 0, 0] };
 
   // ================================================================ 地形骨架
   const ARCHETYPES = {
-    open: { name: '开阔矿坑', weight: [3, 2, 2], rooms: ['mine', 'timed', 'hunt', 'elite'], extras: [2, 3], desc: '几乎没有遮挡，机关多' },
+    open: { name: '开阔矿坑', weight: [3, 2, 2], rooms: ['mine', 'timed', 'hunt', 'elite', 'escort'], extras: [2, 3], desc: '几乎没有遮挡，机关多' },
     pillars: { name: '石柱林', weight: [3, 2, 2], rooms: ['mine', 'timed', 'hunt', 'elite'], extras: [1, 2], desc: '矿道之间立着石柱' },
     ledges: { name: '断层', weight: [2, 3, 3], rooms: ['mine', 'timed', 'hunt', 'elite'], extras: [1, 2], desc: '一道横着的岩层，只留几个缺口；怪只能从缺口爬上来' },
     vault: { name: '金库', weight: [2, 2, 2], rooms: ['mine', 'timed', 'hunt'], extras: [1, 1], desc: '锁着彩矿的石室，钩一下拉杆开门——只能开一次，门后可能还封着一个出怪口' },
-    pinball: { name: '弹球厅', weight: [2, 2, 2], rooms: ['mine', 'timed', 'hunt', 'elite'], extras: [1, 1], desc: '一组弹簧桩和弹板，矿甩进去会乱弹' },
+    pinball: { name: '弹球厅', weight: [2, 2, 2], rooms: ['mine', 'timed', 'hunt', 'elite', 'escort'], extras: [1, 1], desc: '一组弹簧桩和弹板，矿甩进去会乱弹' },
     rails: { name: '矿车道', weight: [2, 2, 1], rooms: ['mine', 'timed', 'hunt', 'elite'], extras: [1, 2], desc: '一条横穿矿坑的铁轨，矿车来回跑' },
     funnel: { name: '漏斗', weight: [1, 2, 2], rooms: ['hunt', 'elite'], extras: [1, 2], desc: '两道斜岩把底下的怪挤进中间一个口子' },
   };
@@ -398,6 +401,8 @@
       desc: '吊在岩檐下的巨石。钩断吊绳，它沿虚线砸下去，压扁路上的怪，落地变成一块能钩的大矿' },
     cart: { name: '矿车', r: 18, hookable: true, oreHit: true, speed: 70, ramUnits: 0.45, boost: { mult: 3, sec: 2.5, ramMult: 2 },
       desc: '沿铁轨来回跑，撞到怪会伤害并撞开。矿砸中它会猛冲一段；钩住它会把车掀翻，倒出三块矿（只能一次）' },
+    convoy: { name: '运金车', r: 26, hookable: true, oreHit: true, escort: true,
+      desc: '护送房的车。自己沿铁轨慢慢往出口走；钩一下推一把，甩矿砸中也推一把，矿还会装进车里。劫车的怪贴上来车就停，还会一口口偷车上的金' },
     bell: { name: '警钟', r: 16, hookable: true, oreHit: true, cooldown: 20, stunR: 220, stun: 0.8,
       desc: '敲响后 220 像素内的怪全部打断并定住 0.8 秒，20 秒冷却。清剿房里会把下一波提前叫出来，但这波每只怪多掉 1 金' },
     chest: { name: '宝箱', r: 17, hookable: true, oreHit: true, once: true, heavyReel: 0.6,
@@ -412,7 +417,19 @@
     valve: { name: '泄压阀', r: 16, hookable: true, oreHit: true, cooldown: 12, boss: 'furnace', desc: '钩一下：熔岩退一格，Boss 晕 2.5 秒，晕着时多吃 50% 伤害' },
     lamp: { name: '吊灯', r: 14, hookable: true, oreHit: true, boss: 'empty_lamp', lightR: 200, desc: '熄灯时钩亮它，照亮 200 像素，照到的空灯魂会被定住' },
   };
-  const INTERACTABLE = new Set(['lever', 'chain', 'barrel', 'boulder', 'cart', 'bell', 'chest', 'valve', 'lamp']);
+  const INTERACTABLE = new Set(['lever', 'chain', 'barrel', 'boulder', 'cart', 'convoy', 'bell', 'chest', 'valve', 'lamp']);
+
+  // 护送房：运金车走完全程算过关，到站时车上剩多少金就分多少（替代过关金币）。
+  // 全程按比例算：没人管 creepSec 秒走完；钩一下推 hookPush，矿砸中推 orePush（都是全程的几分之几），推的那段 surgeSpeed 像素/秒冲过去。
+  // 装车：甩进车里的矿按售价的 loadPct 加到车上（钩回来时已经卖过一次），车上最多装到开局的 cargoCap 倍；矿渣只推不装。
+  // 劫车：刷出来的怪每 raiderEvery 只有 1 只去堵车，贴在车边就把车卡住，每 bite.every 秒偷走开局金的 bite.normal（精英/冠军 bite.elite）。
+  const ESCORT = {
+    creepSec: 56, hookPush: 0.06, orePush: 0.04, surgeSpeed: 130,
+    loadPct: 0.5, cargoCap: 2, raiderEvery: 2, blockGap: 10,
+    bite: { every: 1.1, normal: 0.04, elite: 0.08 },
+    railY: [300, 330], reach: 280, margin: 70,
+    raiderRoles: ['swarm', 'melee', 'charger', 'tank', 'heavy', 'flyer', 'splitter', 'chain'],
+  };
   const EXTRA_POOL = [ // [kind, weight, chapters]
     ['barrel', 3, [0, 1, 2]], ['bell', 2, [0, 1, 2]], ['boulder', 2, [0, 1, 2]], ['chest', 1.5, [0, 1, 2]], ['bumper', 2, [0, 1, 2]],
     ['geyser', 3, [1]], ['lava_pool', 2, [1]], ['puddle', 3, [2]], ['portal', 2, [2]],
@@ -490,7 +507,7 @@
   const clampN = n => Math.max(1, Math.min(4, n | 0));
   const r1 = v => Math.round(v * 10) / 10;
   const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
-  const roomKind = room => (room === 'mine' || room === 'timed') ? 'gather' : room;
+  const roomKind = room => (room === 'mine' || room === 'timed' || room === 'escort') ? 'gather' : room;
 
   function pointSegDist(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
@@ -681,6 +698,21 @@
         spent += threat;
         at += BUDGET.gather.every[ch];
       }
+    } else if (room === 'escort') {
+      plan.mode = 'trickle';
+      const budget = BUDGET.escort.pts[ch] * PLAYER_BUDGET[n] * (mod.budgetMult ?? 1);
+      plan.budget = r1(budget);
+      let spent = 0, at = BUDGET.escort.first, guard = 0;
+      while (spent < budget - 1 && guard++ < 12) {
+        const pool = squadPool(ch, room, opts.modifier, null)
+          .filter(([id]) => SQUADS[id].tags.some(t => t === 'basic' || t === 'light') && (!SQUADS[id].tags.includes('special') || id === 'heist'));
+        const id = rng.weighted(pool);
+        const members = squadMembers(id, rng, { chapter: ch, championMult: champMult });
+        const threat = membersThreat(members);
+        plan.waves.push({ at, squads: [makeSquad(id, members)], threat });
+        spent += threat;
+        at += BUDGET.escort.every[ch];
+      }
     } else if (room === 'elite') {
       const leaders = ELITE_LEADERS.filter(([, chs]) => chs.includes(ch)).map(([k, , w]) => [k, w]);
       const waveCount = n <= 2 ? 1 : 2;
@@ -809,7 +841,7 @@
   function decorateRoute(route, runSeed, chapter) {
     return route.map(node => {
       const room = node.type === 'growth' ? node.growthMode : node.type;
-      if (!['mine', 'timed', 'hunt', 'elite', 'boss'].includes(room) || node.training != null) return { ...node };
+      if (!['mine', 'timed', 'hunt', 'elite', 'boss', 'escort'].includes(room) || node.training != null) return { ...node };
       const roomSeed = roomSeedFor(runSeed, chapter, node.id);
       return { ...node, roomSeed, roomType: room, preview: roomPreview(roomSeed, chapter, room) };
     });
@@ -923,6 +955,7 @@
       if (room.mouths.some(o => dist(o.x, o.y, m.x, m.y) < 240)) continue;
       if (room.rocks.some(k => dist(k.x, k.y, m.x, m.y) < k.r + 46)) continue;
       if (room.zones.some(z => m.x > z.x1 - 40 && m.x < z.x2 + 40 && m.y > z.y1 - 40 && m.y < z.y2 + 40)) continue;
+      if (room.rails.some(rl => rl.escort && Math.abs(m.y - rl.y) < 70 && m.x > rl.x1 - 70 && m.x < rl.x2 + 70)) continue;
       room.mouths.push({ id: 'm' + room.mouths.length, kind: m.kind, x: r1(m.x), y: r1(m.y), facing: r1(m.facing * 100) / 100 });
     }
   }
@@ -1199,6 +1232,7 @@
     const room = newRoomShell(ctx, seed, preview);
     const archetype = minimal ? 'open' : preview.archetype;
     if (minimal) room.fallback = true;
+    if (ctx.room === 'escort') placeConvoy(rng, room, ctx);
     if (!minimal) BUILDERS[archetype](rng, room, ctx);
     const kind = roomKind(ctx.room);
     const [lo, hi] = (MOUTH_COUNT[kind] ?? MOUTH_COUNT.hunt)[ctx.n];
@@ -1216,6 +1250,20 @@
     const extraLoot = MODIFIERS[room.modifier]?.extraLoot ?? 0;
     for (let i = 0; i < extraLoot; i++) placeLoot(rng, room, ctx, rng.chance(0.4) ? 'abyss_medium' : 'crystal_medium');
     return room;
+  }
+
+  // 护送房的铁轨和运金车：轨道两头都在顶台钩得到的范围里，方向随机
+  function placeConvoy(rng, room, ctx) {
+    const xs = ctx.pits.map(p => p.x);
+    const x1 = Math.max(ESCORT.margin, Math.min(...xs) - ESCORT.reach);
+    const x2 = Math.min(ctx.arena.W - ESCORT.margin, Math.max(...xs) + ESCORT.reach);
+    const y = r1(rng.range(...ESCORT.railY));
+    const dir = rng.chance(0.5) ? 1 : -1;
+    room.rails.push({ id: 'escort_rail', x1: r1(x1), x2: r1(x2), y, escort: true });
+    const from = dir > 0 ? x1 : x2, to = dir > 0 ? x2 : x1;
+    room.escort = { rail: 'escort_rail', from: r1(from), to: r1(to), y, dir };
+    room.mechanisms.push({ id: 'convoy', kind: 'convoy', x: r1(from), y, r: MECHANISMS.convoy.r, rail: 'escort_rail', dir,
+      state: { progress: 0, surge: 0, blocked: false, arrived: false } });
   }
 
   // ---------------- 寻路网格（BFS 距离场）
@@ -1357,7 +1405,7 @@
       if (!INTERACTABLE.has(m.kind)) continue;
       const tx = m.kind === 'boulder' ? m.ropeX : m.x, ty = m.kind === 'boulder' ? m.ropeY : m.y;
       const who = hookReachable(room, ctx, tx, ty, { ignore: m.id });
-      if (m.kind !== 'cart' && !who.length) problems.push(`${m.id} unreachable`);
+      if (m.kind !== 'cart' && m.kind !== 'convoy' && !who.length) problems.push(`${m.id} unreachable`);
       for (const p of who) reachMap[p.slot] = (reachMap[p.slot] ?? 0) + 1;
     }
     for (const l of room.loot) {
@@ -1366,7 +1414,7 @@
       if (!who.length) problems.push(`${l.id} unreachable`);
     }
     // 6) 多人公平：机关 ≥2 时，每个人都至少够得到一个
-    const interactables = room.mechanisms.filter(m => INTERACTABLE.has(m.kind) && m.kind !== 'cart').length;
+    const interactables = room.mechanisms.filter(m => INTERACTABLE.has(m.kind) && m.kind !== 'cart' && m.kind !== 'convoy').length;
     if (room.players >= 2 && interactables >= 2) for (const p of room.pits) if (!reachMap[p.slot]) problems.push(`pit${p.slot} reaches no mechanism`);
     return { ok: problems.length === 0, problems };
   }
@@ -1460,6 +1508,14 @@
           }
           return [];
         }
+        case 'convoy': {
+          if (m.state.arrived || (source !== 'hook' && source !== 'ore')) return [];
+          if (m.state.blocked) return [{ type: 'convoyStuck', mech: id, x: m.x, y: m.y }];
+          const track = Math.abs(room.escort.to - room.escort.from);
+          const push = source === 'hook' ? ESCORT.hookPush : ESCORT.orePush;
+          m.state.surge += push * track;
+          return [{ type: 'convoyPush', mech: id, x: m.x, y: m.y, source, push }];
+        }
         case 'valve': {
           if (room.time < m.state.readyAt) return [];
           m.state.readyAt = room.time + BOSSES.furnace.valves.cooldown;
@@ -1513,6 +1569,22 @@
           }
           m.x = r1(m.x);
           m.state.ram = MECHANISMS.cart.ramUnits * (boosted ? MECHANISMS.cart.boost.ramMult : 1);
+        }
+        if (m.kind === 'convoy' && !m.state.arrived && room.escort) {
+          const { from, to } = room.escort;
+          const track = Math.abs(to - from);
+          if (!m.state.blocked) {
+            const surge = Math.min(m.state.surge, ESCORT.surgeSpeed * dt);
+            m.state.surge -= surge;
+            const step = track / ESCORT.creepSec * dt + surge;
+            m.state.progress = Math.min(1, m.state.progress + step / track);
+          }
+          m.x = r1(from + (to - from) * m.state.progress);
+          if (m.state.progress >= 1) {
+            m.state.arrived = true;
+            m.state.surge = 0;
+            ev.push({ type: 'convoyArrived', mech: m.id, x: m.x, y: m.y });
+          }
         }
       }
       const cave = MODIFIERS[room.modifier]?.cavein;
@@ -1658,7 +1730,7 @@
     hashSeed, makeRng, seedLabel, parseSeed, roomSeedFor,
     ARENA, pitsFor, HP_UNIT, DMG_UNIT, RAMP, rampFor, BOSS_HP, ELITE, HIT_CAP, SPEED_UNIT, TELEGRAPH, STAGGER, WAVE_TIMEOUT, NEXT_WAVE_AT, MIN_WAVE_GAP, PLUG, ROOM_SCALE,
     ATTACKS, MONSTERS, SQUAD_KINDS, CHAMPIONS, CHAMPION_CHANCE, CHAMPION_GOLD, SQUADS, ELITE_LEADERS, PLAYER_BUDGET, BUDGET,
-    MODIFIERS, MODIFIER_CHANCE, ARCHETYPES, BOSS_ARENAS, MECHANISMS, INTERACTABLE, BOSSES,
+    MODIFIERS, MODIFIER_CHANCE, ARCHETYPES, BOSS_ARENAS, MECHANISMS, INTERACTABLE, BOSSES, ESCORT,
     monsterStats, threatOf, rollChampion, squadMembers, membersThreat, planWaves, newDirector, Director,
     roomPreview, decorateRoute, generateRoom, validateRoom, buildNav, navDir, navCellDist, mouthSpawnPoint, rayClear,
     Mech, mechDamage, setDark, setDoor, newBoss, Boss, bossHp,

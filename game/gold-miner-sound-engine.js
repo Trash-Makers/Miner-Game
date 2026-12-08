@@ -1683,7 +1683,7 @@ const SoundEngine = (() => {
 
   // ---- World v4 sound set ----
   const worldLast = new Map();
-  const WORLD_GAP = { spawn: 0.09, atk: 0.06, hurt: 0.12, boing: 0.05, telegraph: 0.3, geyserBubble: 0.5, barrelFuse: 0.15, champion: 0.3 };
+  const WORLD_GAP = { convoyBite: 0.25, convoyStuck: 0.2, spawn: 0.09, atk: 0.06, hurt: 0.12, boing: 0.05, telegraph: 0.3, geyserBubble: 0.5, barrelFuse: 0.15, champion: 0.3 };
   const keyAt = lo => fold(keyNow().tonic, lo);
   // Triangle with a decaying pitch LFO: the pinball spring, the mimic's laugh, the moth's sip.
   function wobble(freq, t, dur, { rate = 16, depth = 0.2, gain = 0.25, wave = waves.tri, rise = 1, dest = sfxGain } = {}) {
@@ -1966,6 +1966,24 @@ const SoundEngine = (() => {
       noiseBurst(0.35, { filterFreq: 3000, type: 'bandpass', q: 4, gain: 0.12, hold: 1, attack: 0.02, startAt: t });
       sweep(2300, 3100, 0.3, { wave: waves.p125, gain: 0.06, startAt: t });
       sweep(90, 180, 0.3, { wave: waves.tri, gain: 0.25, startAt: t });
+    },
+    // 护送房的运金车（2026-12-08）
+    convoyPush(t) { // a shove: short rumble and a rail squeal
+      sweep(80, 150, 0.22, { wave: waves.tri, gain: 0.22, startAt: t });
+      noiseBurst(0.18, { filterFreq: 2600, type: 'bandpass', q: 5, gain: 0.07, hold: 1, attack: 0.01, startAt: t + 0.02 });
+    },
+    convoyStuck(t) { // shoved against a raider: dull clank, the cart does not budge
+      clank(t, 520, 0.08, 0.25);
+      thud(t + 0.04, 90, 0.3);
+    },
+    convoyBite(t) { // a raider pockets a few coins
+      const b = keyAt(88);
+      [0, -5].forEach((iv, i) => tone(mtof(b + iv), 0.03, { wave: waves.tri, gain: 0.09, decay: 0.08, startAt: t + i * 0.06 }));
+    },
+    convoyArrived(t) { // the cart reaches the exit: bell plus a coin run
+      bell(mtof(keyAt(72)), t, { gain: 0.2, tail: 1.2 });
+      const b = keyAt(79);
+      [0, 4, 7, 12].forEach((iv, i) => tone(mtof(b + iv), 0.05, { wave: waves.tri, gain: 0.12, decay: 0.14, startAt: t + 0.12 + i * 0.07 }));
     },
     bellRing(t) { bell(mtof(keyAt(67)), t, { gain: 0.22, tail: 1.5 }); },
     bellDull(t) { // still on cooldown

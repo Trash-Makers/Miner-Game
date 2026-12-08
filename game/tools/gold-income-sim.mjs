@@ -36,6 +36,19 @@ const game = new Script([
       const threat = foes.filter(m => m.state === 'windup' && m.targetSlot === p.slot && inHookArc(p, m.x, m.y) &&
         hasClearHookPath(slots[p.slot], m.x, m.y)).sort((a, b) => b.windup / b.windupMax - a.windup / a.windupMax)[0];
       if (threat && !whiffLocked(p) && rnd() < BREAK) return aimCast(p, threat.x, threat.y, rnd);
+      // 护送房：车被堵住时先打劫车怪（手上有矿就扔，没矿就钩）
+      const cart = escortConvoy();
+      const raider = cart?.state.blocked && foes.filter(m => m.raider && raiderOnCart(m, cart))
+        .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      if (raider) {
+        if (p.holding && (p.oreBag?.length ?? 0) > 0 && combatTime >= p.flingReadyAt) {
+          p.aimSource = 'keyboard';
+          p.facing = Math.atan2(raider.y - p.y, raider.x - p.x) + (rnd() - 0.5) * AIM;
+          flingOrThrow(p);
+          return;
+        }
+        if (!whiffLocked(p) && inHookArc(p, raider.x, raider.y) && hasClearHookPath(slots[p.slot], raider.x, raider.y)) return aimCast(p, raider.x, raider.y, rnd);
+      }
       const pit = slots[p.slot];
       const reachable = ores.filter(o => o.alive && !o.pedestal && hasClearHookPath(pit, o.x, o.y));
       const n = p.oreBag?.length ?? 0;
@@ -106,7 +119,7 @@ const game = new Script([
       }
       return mix;
     }
-    const KINDS = [['growth', 'mine'], ['growth', 'hunt'], ['growth', 'timed'], ['elite', null]];
+    const KINDS = [['growth', 'mine'], ['growth', 'hunt'], ['growth', 'timed'], ['growth', 'escort'], ['elite', null]];
     const rows = [];
     for (const stage of [0, 1, 2]) for (const count of [1, 2]) {
       const rooms = {};

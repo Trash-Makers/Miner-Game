@@ -124,7 +124,7 @@ const game = new Script([
     });
 
     test('每种房间的图标都是 ui-v5/kit 里有的那几张', () => {
-      const icons = ['skull', 'card', 'mine', 'hunt', 'timed', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'];
+      const icons = ['skull', 'card', 'mine', 'hunt', 'timed', 'escort', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'];
       const steps = [{ t: 'training' }, ...Object.keys(ROOM_NAMES).map(t => ({ t })), ...Object.keys(GROWTH_MODES).map(g => ({ t: 'growth', g }))];
       for (const step of steps) {
         const name = codexStepIcon(step).match(/ico-(.+)\.png$/)?.[1];

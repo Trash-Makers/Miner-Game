@@ -941,7 +941,17 @@ const PHASE_MUSIC = { setup: 'title', map: 'map', report: 'report', won: 'victor
 // The three-chapter playtest skips the crystal rift from the four-floor story.
 const LEGACY_MUSIC_FLOORS = [1, 3, 4];
 function generateRoute(seed, stage = 0) {
-  return addRouteLeans(World.decorateRoute(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage), seed, stage);
+  return addRouteLeans(World.decorateRoute(addRouteEscort(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage), seed, stage), seed, stage);
+}
+
+// 护送房：每章把第 1~5 层里的一间发育房换成「护送矿车」。只用哈希挑，不动路线自己的随机数，别的房间和以前一样
+const ESCORT_ROWS = [1, 5];
+function addRouteEscort(route, seed, stage) {
+  const eligible = route.filter(n => n.type === 'growth' && n.training == null &&
+    n.depth >= ESCORT_ROWS[0] && n.depth <= ESCORT_ROWS[1]).sort((a, b) => a.depth - b.depth || a.lane - b.lane);
+  if (!eligible.length) return route;
+  const pick = eligible[World.hashSeed(seed >>> 0, 'escort', stage) % eligible.length].id;
+  return route.map(n => n.id === pick ? { ...n, growthMode: 'escort' } : n);
 }
 
 // 发育房、精英房各带一个装备颜色倾向，路线图上标出来，清场三选一照着偏（V5.rollGear 的 lean）。
@@ -1074,6 +1084,7 @@ const GROWTH_MODES = {
   mine: '有限矿脉',
   hunt: '清剿守卫',
   timed: '限时淘金',
+  escort: '护送矿车',
 };
 
 const TIMED_GROWTH_SECONDS = [55, 65, 75];
@@ -1083,6 +1094,8 @@ const EXTRACTION_SECONDS = 8;
 const VEIN_STONE = { ...ORE_RARITIES[0], name: '碎金矿', color: '#a58c68', value: 11 };
 const BATTLE_ORE_SUPPLY = {
   hunt: { saleOresPerPit: 2, extraSaleOres: { 1: 1, 2: 1, 3: 1, 4: 1 }, delay: { 1: 0.45, 2: 0.45, 3: 0.35, 4: 0.28 } },
+  // 护送房和清剿房一样补矿：边打边推车
+  escort: { saleOresPerPit: 2, extraSaleOres: { 1: 1, 2: 1, 3: 1, 4: 1 }, delay: { 1: 0.45, 2: 0.45, 3: 0.35, 4: 0.28 } },
   elite: { saleOresPerPit: 1, extraSaleOres: { 1: 1, 2: 1, 3: 2, 4: 2 }, delay: { 1: 1.2, 2: 1.6, 3: 2, 4: 2.2 } },
   // Boss rooms restock slag faster (tools/boss-bag-sim.mjs: ch1 1P kill 22→17 s, oil lost 38→26).
   boss: { saleOresPerPit: 1, extraSaleOres: { 1: 1, 2: 1, 3: 1, 4: 1 }, delay: { 1: 0.7, 2: 0.9, 3: 1.2, 4: 1.4 } },
@@ -1096,6 +1109,8 @@ function growthRules(mode) {
       return { quota: miners * (chapter.stage === 0 ? 9 : 11), advancedGathered: 0, total: miners };
     case 'hunt':
       return { total: miners * 2 + 1 };
+    case 'escort':
+      return { total: miners };
     case 'timed':
       // The haul target follows the ore price, so a timed room asks for the same number of ores as before.
       return { valueQuota: stageGold(Math.round(100 * miners * ORE_GOLD_SCALE)), total: miners, oreRefillTime: 0, extractAt: null };
@@ -1604,7 +1619,7 @@ function startEncounter(type, growthMode = 'mine', liftRemaining = 0) {
   } else if (encounter.growthMode === 'mine') {
     spawnFiniteVein(layoutRandom);
   } else if (battleOre) {
-    if (growthMode === 'hunt' && isGrowth) encounter.nextSlagAt = 0;
+    if ((growthMode === 'hunt' || growthMode === 'escort') && isGrowth) encounter.nextSlagAt = 0;
     else encounter.slagRefillAt = Array(slots.length).fill(null);
     spawnBattleOres(layoutRandom);
   } else {
@@ -1852,7 +1867,10 @@ function clearGoldShares(type, players) {
     ? TIMED_GROWTH_CLEAR_GOLD_PER_PLAYER * currentPlayerCount
     : CLEAR_GOLD[type]?.[currentPlayerCount];
   const modifier = chapter.phase === 'combat' ? World.MODIFIERS[encounter.world?.modifier] : null;
-  const pool = base ? Math.round(stageGold(base) * (modifier?.clearGoldMult ?? 1)) : 0;
+  // 护送房：到站时车上剩多少金就分多少（开局装的就是按章放大过的过关金币）
+  const escort = type === 'growth' && encounter.growthMode === 'escort' ? encounter.world?.escort : null;
+  const pool = escort ? Math.round(escort.cargo * (modifier?.clearGoldMult ?? 1))
+    : base ? Math.round(stageGold(base) * (modifier?.clearGoldMult ?? 1)) : 0;
   return players.map((p, index) => {
     const share = Math.floor((pool + currentPlayerCount - 1 - index) / currentPlayerCount);
     return share;
@@ -1883,6 +1901,8 @@ function captureCombatReport(players, rewards) {
     enemies: encounter.total,
     qualifiedGold: encounter.qualifiedGold,
     valueQuota: encounter.valueQuota,
+    escortCargo: encounter.world?.escort ? Math.round(encounter.world.escort.cargo) : null,
+    escortStart: encounter.world?.escort ? Math.round(encounter.world.escort.cargo0) : null,
     oreGold: encounterGold(),
     refund: encounter.refundedGold,
     buildGold: encounter.buildGold,
@@ -3324,7 +3344,7 @@ function spawnGrowthFinds(random) {
     spawnFind({ ...MYSTERY_BAG, size }, depth, minimum);
   };
   const luck = Math.max(0, ...pits.map(pit => oreLuck(pit.player)));
-  const diamondChance = { mine: 0.6, hunt: 0.55, timed: 0.5 }[encounter.growthMode] + luck;
+  const diamondChance = { mine: 0.6, hunt: 0.55, timed: 0.5, escort: 0.55 }[encounter.growthMode] + luck;
   // Carry forward the old route's one guaranteed side-room diamond per chapter.
   const firstBranchGrowth = chapter.current?.branch && !chapter.route.some(node =>
     node.branch && node.type === 'growth' && nodeWasCleared(node.id));
@@ -3493,7 +3513,7 @@ function spawnBattleOres(random) {
   const { saleOresPerPit, extraSaleOres } = encounter.battleOre;
   for (const pit of pits) {
     for (let i = 0; i < saleOresPerPit; i++) {
-      const preferred = encounter.growthMode === 'hunt' ?
+      const preferred = encounter.growthMode === 'hunt' || encounter.growthMode === 'escort' ?
         pitPoint(pit, (random() - 0.5) * 1.6, 130 + random() * 100) : undefined;
       spawnReachableOre(pit, rollOre(oreLuck(pit.player), random), preferred, 0, random);
     }
@@ -3521,7 +3541,7 @@ function reachableOres(pit, freeOres, maxDistance = Infinity) {
 }
 
 function replenishBattleOres() {
-  const hunt = encounter.growthMode === 'hunt';
+  const hunt = encounter.growthMode === 'hunt' || encounter.growthMode === 'escort';
   if (hunt && combatTime < encounter.nextSlagAt) return;
   const refillAt = encounter.slagRefillAt;
   const delay = encounter.battleOre.delay[currentPlayerCount];
@@ -5050,7 +5070,7 @@ function update(dt) {
   ores = ores.filter(o => o.alive || carriedSet.has(o));
   if (encounter.battleOre) {
     if (encounter.world) {
-      if (combatTime >= (encounter.supplyCheckAt ?? 0) && !worldGoalCleared()) {
+      if (combatTime >= (encounter.supplyCheckAt ?? 0) && !(encounter.world.escort ? escortArrived() : worldGoalCleared())) {
         encounter.supplyCheckAt = combatTime + 0.12;
         replenishBattleOres();
       }
@@ -5110,6 +5130,9 @@ function checkGrowthResult() {
     }
     case 'hunt':
       if (worldGoalCleared()) result = '守卫小队已清剿。';
+      break;
+    case 'escort':
+      if (escortArrived()) result = `运金车到站，车上还剩 ${Math.round(encounter.world.escort.cargo)} 金。`;
       break;
     case 'timed': {
       const value = timedGrowthGold();
@@ -6257,6 +6280,9 @@ function updateHUD() {
     objective = `采矿 ${encounter.gathered}/${encounter.quota} · 高级 ${encounter.advancedGathered} · 余 ${ores.filter(o => o.alive && countsTowardVein(o)).length}`;
   } else if (timed) {
     objective = `淘金 ${timedGrowthGold()}/${encounter.valueQuota}`;
+  } else if (world?.escort) {
+    const cart = escortConvoy();
+    objective = `运金车 ${Math.floor((cart?.state.progress ?? 0) * 100)}% · 车上 ${Math.round(world.escort.cargo)} 金${cart?.state.blocked ? ' · 被堵住了' : ''}`;
   } else if (encounter.type === 'boss') {
     objective = `阶段 ${1 + (world.boss.phase ?? 0)} · HP ${Math.max(0, Math.ceil(boss?.hp ?? 0))}/${boss?.maxHp ?? World.bossHp(world.boss.id, world.players)}`;
   } else {

@@ -24,7 +24,7 @@ const game = new Script([
 
     test('路线和以前一样，只是发育房、精英房多了 lean', () => {
       for (let seed = 1; seed <= 40; seed++) for (const stage of [0, 1, 2]) {
-        const old = World.decorateRoute(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage);
+        const old = World.decorateRoute(addRouteEscort(MineEvents.decorateRoute(RouteV5.generate(seed, stage), seed, stage), seed, stage), seed, stage);
         const now = generateRoute(seed, stage);
         assert.equal(now.length, old.length);
         now.forEach((node, i) => {

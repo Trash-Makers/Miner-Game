@@ -40,6 +40,7 @@
     mine: '钩回指定数量的矿石。',
     hunt: '沿出怪口清剿守卫。',
     timed: '在倒计时内凑足矿金。',
+    escort: '把运金车护送到出口，车上剩多少金就分多少。',
     elite: '迎战精英和它的守卫。',
     camp: '补灯油或锻造一张牌。',
     shop: '买装备、拆牌或还债。',
@@ -222,8 +223,8 @@
       pal: UI.paletteForStage(chapter.stage), bossRow: RouteV5.ROWS - 1, sel: Math.max(0, available.indexOf(active)), crew,
       voting: Boolean(vote), preservePan, canEnter: Boolean(vote) || isLeader(), depthOfRow: row => depth(chapter.stage, row),
       chapterLabel: `<div class="s">第 ${chapter.stage + 1} 章 · 井深 ${depth(chapter.stage, 0)}~${depth(chapter.stage, RouteV5.ROWS - 1)} m</div><div>${STAGES[chapter.stage].name}</div>`,
-      legend: ['mine', 'timed', 'hunt', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'].map(id => ({
-        icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室', mystery: '未知' })[id],
+      legend: ['mine', 'timed', 'hunt', 'escort', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'].map(id => ({
+        icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', escort: '护送', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室', mystery: '未知' })[id],
       })).concat([{ html: '<i class="ui5-lean-key" aria-hidden="true"></i>', label: '装备偏向' }]),
       getNodeView(node) {
         const past = revealed.get(node.id);
@@ -369,7 +370,9 @@
       ? { label: '收回矿石', to: report.gathered, fmt: n => `${n} / ${report.quota} 块` }
       : report.mode === 'timed'
         ? { label: '淘金达标时', to: report.qualifiedGold ?? report.oreGold + (report.refund ?? 0), fmt: n => `${n} / ${report.valueQuota} 金` }
-        : { label: '击败敌人', to: report.kills, fmt: n => `${n} / ${report.enemies} 只` };
+        : report.mode === 'escort'
+          ? { label: '运金车到站', to: report.escortCargo ?? 0, fmt: n => `${n} / ${report.escortStart ?? n} 金` }
+          : { label: '击败敌人', to: report.kills, fmt: n => `${n} / ${report.enemies} 只` };
     const tally = combatTally(report);
     const multi = report.miners.length > 1;
     // 三人以内每人多一行「伤害 · 收矿 · 救起 · 挡弹」；四个人放不下，只留名字、击败、矿和本段之最
@@ -390,7 +393,7 @@
         { label: '剩余灯油', to: oil, fmt: n => `${n} 油` },
       ],
       totalTo: net, totalFmt: n => `${money(n)} 金`, goldTotal: net, goldFmt: money,
-      stampText: ({ mine: '挖完', timed: '收工' })[report.mode] ?? '清场',
+      stampText: ({ mine: '挖完', timed: '收工', escort: '到站' })[report.mode] ?? '清场',
       crew, receipt: receiptText(), detailsHtml: reportDetails(report), nextLabel: label, nextDisabled: waiting > 0 || !isLeader(),
     }, { onNext: advance });
     focusStage(panel);
@@ -593,6 +596,7 @@
           mine: `拉回 ${rules.quota} 块矿石。金圈标记高级矿，猎脉可以先挑小矿。`,
           hunt: '击退从固定出怪口来袭的守卫。灰渣值 0 金，会持续补充。',
           timed: `${TIMED_GROWTH_SECONDS[chapter.stage] + chapter.nextTimeBonus} 秒内带回 ${rules.valueQuota} 金。矿袋能存 3 块矿（灰渣最多 2 块），扔出时先扔最后拉回的那块，所以先钩彩矿再钩灰渣，就能留着矿金用灰渣打怪。达标后可立即收工。`,
+          escort: '运金车沿铁轨自己慢慢走，钩它或拿矿砸它能推一把。劫车怪会扑上去堵车、偷金，先打掉它们（车被堵住时，钩子和矿会从车上穿过去）。矿扔进车里能装货（按半价，最多装到两倍）。到站时车上剩多少金，就分多少。',
         }[growthMode];
         const id = 'growth-' + growthMode;
         roomSign(panel, nodeName(chapter.current), notice,

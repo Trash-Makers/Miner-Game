@@ -54,6 +54,11 @@ function setupWorldRoom(type, growthMode) {
   room.pendingMimics = [];
   room.waveCount = room.plan.waves.length;
   terrain = room.rocks;
+  if (room.escort) {
+    // 运金车开局装的就是这间房的过关金币（按章放大），到站时剩多少分多少
+    const cargo0 = stageGold(CLEAR_GOLD.growth[currentPlayerCount]);
+    Object.assign(room.escort, { cargo0, cargo: cargo0, cap: cargo0 * World.ESCORT.cargoCap, loaded: 0, stolen: 0, spawns: 0 });
+  }
   rebuildWorldNav();
   worldDirector = World.newDirector(room.plan);
   encounter.total = room.boss ? 1 : room.plan.total;
@@ -71,6 +76,92 @@ function setupWorldRoom(type, growthMode) {
     kind: 'melee', rank: 'boss', state: 'approach', windup: 0, hitFlash: 0, interruptImmuneUntil: 0,
   });
   spawned++;
+}
+
+// ---------- 护送房：运金车和劫车的怪 ----------
+function escortConvoy() {
+  return encounter?.world?.escort ? encounter.world.mechanisms.find(m => m.kind === 'convoy') : null;
+}
+
+function escortArrived() {
+  return Boolean(escortConvoy()?.state.arrived);
+}
+
+// 贴着车、没被定住的劫车怪：车走不动，它每隔一会儿偷一口金
+function raiderOnCart(m, cart) {
+  return m.alive && m.raider && !(m.stunUntil > combatTime) && !(m.rootedUntil > combatTime) &&
+    Math.hypot(m.x - cart.x, m.y - cart.y) <= cart.r + m.r + World.ESCORT.blockGap;
+}
+
+function raiderEligible(kind) {
+  const def = World.MONSTERS[kind];
+  return Boolean(def) && World.ESCORT.raiderRoles.includes(def.role) && !def.thief && !def.spawner && !def.burrow && !def.phase;
+}
+
+// 劫车怪围着车站一圈：第一个站车头（挡路），后面的轮流站车头下方、上方、车尾。角度从车头方向量，正的在车下面
+const RAID_SLOTS = [0, 0.9, -0.9, 1.8, -1.8, Math.PI];
+function raidSpot(m, cart) {
+  const a = RAID_SLOTS[(m.raidSlot ?? 0) % RAID_SLOTS.length];
+  const d = cart.r + m.r + 2;
+  const x = cart.x + Math.cos(a) * d * (cart.dir >= 0 ? 1 : -1);
+  const y = cart.y + Math.sin(a) * d;
+  return { x: Math.max(m.r, Math.min(W - m.r, x)), y };
+}
+
+function advanceWorldRaider(m, def, travel) {
+  const cart = escortConvoy();
+  if (!cart || cart.state.arrived) {
+    m.raider = false;
+    return false;
+  }
+  if (m.state !== 'approach') cancelWorldAttack(m);
+  if (raiderOnCart(m, cart)) {
+    m.raidBiteAt ??= combatTime + World.ESCORT.bite.every;
+    if (combatTime >= m.raidBiteAt) {
+      m.raidBiteAt = combatTime + World.ESCORT.bite.every;
+      stealEscortCargo(m, cart);
+    }
+    return true;
+  }
+  m.raidBiteAt = null;
+  const spot = raidSpot(m, cart);
+  // 车一直在动：目标点按 40 像素取整，寻路网格不用每帧重算
+  const goal = { x: Math.round(spot.x / 40) * 40, y: Math.round(spot.y / 40) * 40 };
+  const near = Math.hypot(m.x - cart.x, m.y - cart.y) < cart.r + m.r + 60;
+  if (def.move === 'fly' || near) walkWorldMonster(m, near ? spot : goal, travel, def.move === 'fly');
+  else moveTowardWorldPoint(m, goal, travel);
+  return true;
+}
+
+function stealEscortCargo(m, cart) {
+  const escort = encounter.world.escort;
+  if (escort.cargo <= 0) return;
+  const big = m.rank === 'elite' || m.champion;
+  const take = Math.min(escort.cargo, escort.cargo0 * (big ? World.ESCORT.bite.elite : World.ESCORT.bite.normal));
+  escort.cargo = Math.max(0, escort.cargo - take);
+  escort.stolen += take;
+  worldText(cart.x + (m.x - cart.x) * 0.4, cart.y - 6, `-${Math.max(1, Math.round(take))} 金`, '#ff9a7a');
+  worldSound('convoyBite');
+  // 偷光了：劫车怪扔下空车掉头打人，车接着走
+  if (escort.cargo <= 0) {
+    for (const r of monsters) if (r.raider) { r.raider = false; r.raidBiteAt = null; }
+    worldText(cart.x, cart.y - 30, '车上的金被偷光了！', '#ff9a7a');
+  }
+}
+
+// 甩出的矿砸进车里：车推一把，矿按售价的一半装上车（矿渣只推不装）
+function loadEscortCargo(t, cart, p) {
+  const escort = encounter.world.escort;
+  const value = Math.round((t.type.value ?? 0) * World.ESCORT.loadPct * (t.variant === 'fragment' ? 0.25 : 1));
+  const room = Math.max(0, escort.cap - escort.cargo);
+  const add = Math.min(room, value);
+  if (add > 0) {
+    escort.cargo += add;
+    escort.loaded += add;
+    if (p) encounter.minerStats[p.slot] && (encounter.minerStats[p.slot].escortLoaded = (encounter.minerStats[p.slot].escortLoaded ?? 0) + add);
+    worldText(cart.x, cart.y - 18, `装车 +${Math.round(add)} 金`, '#ffe08a');
+  } else if (value > 0) worldText(cart.x, cart.y - 18, '车装满了', '#d8c7a4');
+  addEffect({ kind: 'ring', x: cart.x, y: cart.y, r: cart.r + 8, color: '#ffd36b', life: 0.35, maxLife: 0.35 });
 }
 
 function rebuildWorldNav() {
@@ -93,7 +184,7 @@ function worldOreType(id) {
 }
 
 function worldMechanismActive(m) {
-  return !m.state.gone && !m.state.dropped && !m.state.tipped && !m.state.opened && !m.state.used;
+  return !m.state.gone && !m.state.dropped && !m.state.tipped && !m.state.opened && !m.state.used && !m.state.arrived;
 }
 
 // The two end caps and the two parallel edges make up a swept circle against a board.
@@ -143,6 +234,8 @@ function worldContact(x, y, dx, dy, radius, source, shot) {
   }
   for (const m of room.mechanisms) {
     if (!worldMechanismActive(m)) continue;
+    // 车被堵住时钩子和矿都从车上穿过去，好打贴在车边的劫车怪
+    if (m.kind === 'convoy' && m.state.blocked) continue;
     const def = World.MECHANISMS[m.kind];
     if (def?.reflect || (m.kind === 'plate' && source === 'ore')) {
       const contact = m.kind === 'bumper'
@@ -173,6 +266,9 @@ function oreSiteFree(x, y, radius) {
   if (terrain.some(k => k.alive && Math.hypot(x - k.x, y - k.y) < k.r + radius + 8)) return false;
   const room = encounter?.world;
   if (!room) return true;
+  // 护送房的铁轨上不落矿：车开过去会压在矿上
+  if (room.rails.some(rl => rl.escort && Math.abs(y - rl.y) < World.MECHANISMS.convoy.r + radius + 8 &&
+    x > rl.x1 - radius && x < rl.x2 + radius)) return false;
   return room.mechanisms.every(m => {
     if (!worldMechanismActive(m)) return true;
     if (m.kind === 'kicker' || m.kind === 'plate') {
@@ -404,6 +500,18 @@ function applyWorldEvents(events, owner) {
       case 'cartBoost':
         worldText(device.x, device.y, '矿车加速');
         break;
+      case 'convoyPush':
+        if (e.source === 'hook') worldText(device.x, device.y - 26, '推一把', '#ffe6a8');
+        addEffect({ kind: 'spark', x: device.x - device.dir * device.r, y: device.y + 8, r: 10, count: 6, color: '#ffd38a' });
+        break;
+      case 'convoyStuck':
+        worldText(device.x, device.y - 26, '被堵住了，推不动', '#ff9a7a');
+        break;
+      case 'convoyArrived':
+        worldText(device.x, device.y - 30, `到站 · 车上 ${Math.round(room.escort.cargo)} 金`, '#ffe08a');
+        addEffect({ kind: 'ring', x: device.x, y: device.y, r: 70, color: '#ffd36b', life: 0.6, maxLife: 0.6 });
+        for (const m of monsters) if (m.raider) m.raider = false;
+        break;
       case 'bellRing': {
         for (const m of worldArea(e.x, e.y, e.r)) worldStun(m, e.stun, p);
         const next = e.wakeNextWave && World.Director.callNextWave(worldDirector);
@@ -459,6 +567,12 @@ function applyWorldEvents(events, owner) {
 
 function advanceWorld(dt) {
   const room = encounter.world;
+  const convoy = escortConvoy();
+  if (convoy && !convoy.state.arrived) {
+    const blocked = monsters.some(m => raiderOnCart(m, convoy));
+    if (blocked && !convoy.state.blocked) worldText(convoy.x, convoy.y - 26, '车被堵住了！', '#ff9a7a');
+    convoy.state.blocked = blocked;
+  }
   applyWorldEvents(World.Mech.tick(room, dt));
   room.mechanisms = room.mechanisms.filter(m => m.kind !== 'plate' || m.state.until > room.time);
   room.hazards = room.hazards.filter(h => h.until > room.time);
@@ -537,6 +651,14 @@ function spawnWorldMonster(spec) {
     armorVsSmall: def.armor?.vsSmall, championShield: World.CHAMPIONS[champion]?.blockFirst,
     lane, mouthId, wave, bonusGold, parentId, worldIntangible: def.move === 'burrow' || Boolean(def.phase),
   };
+  if (room.escort && raiderEligible(kind) && !escortArrived() && room.escort.cargo > 0) {
+    // 护送房：每 raiderEvery 只里有 1 只去劫车（第一只就是）
+    const n = room.escort.spawns++;
+    if (n % World.ESCORT.raiderEvery === 0) {
+      monster.raider = true;
+      monster.raidSlot = room.escort.raiders = (room.escort.raiders ?? -1) + 1;
+    }
+  }
   if (def.spawner) {
     if (mouth) {
       monster.x = mouth.x + Math.cos(mouth.facing) * def.spawner.offset;
@@ -636,6 +758,12 @@ function applyWorldShotContact(t, hit, p) {
     case 'activate':
       (t.usedMechanisms ??= []).push(m.id);
       activateWorldMechanism(m, 'ore', p, t);
+      if (m.kind === 'convoy') {
+        // 砸进运金车的矿就留在车上了
+        loadEscortCargo(t, m, p);
+        if (t.type.worldBlast) worldBlast(t.x, t.y, t.type.worldBlast.radius, t.type.worldBlast.units * t.scale, p, t.volley);
+        return false;
+      }
       if (t.type.worldBlast) {
         worldBlast(t.x, t.y, t.type.worldBlast.radius, t.type.worldBlast.units * t.scale, p, t.volley);
         return false;
@@ -1108,6 +1236,7 @@ function updateWorldMonster(m, dt, step, activePulses) {
   const slow = m.slowedUntil > combatTime ? 1 - m.slowPct : 1;
   const haste = m.hasteUntil > combatTime ? 1 + m.hastePct : 1;
   const travel = m.speed * step * slow * haste;
+  if (m.raider && advanceWorldRaider(m, def, travel)) return;
   if (def.thief) return advanceWorldThief(m, def, travel);
   if (def.spawner) {
     const s = def.spawner;

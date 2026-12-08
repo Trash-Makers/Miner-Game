@@ -2,11 +2,11 @@
 const WORLD_DEVICE_COLORS = {
   lever: '#f5cb80', chain: '#ef9872', bumper: '#86e1c4', kicker: '#80bfb5', plate: '#e2a870',
   barrel: '#e86d53', boulder: '#bc9e83', cart: '#c49b74', bell: '#ffd471', chest: '#e2bb57',
-  geyser: '#ffc277', portal: '#b196ff', valve: '#f4b46a', lamp: '#f6d580',
+  geyser: '#ffc277', portal: '#b196ff', valve: '#f4b46a', lamp: '#f6d580', convoy: '#ffd36b',
 };
 const WORLD_DEVICE_MARKS = {
   lever: '柄', chain: '链', bumper: '弹', barrel: '药', boulder: '石', cart: '车',
-  bell: '钟', chest: '箱', geyser: '泉', portal: '洞', valve: '阀', lamp: '灯',
+  bell: '钟', chest: '箱', geyser: '泉', portal: '洞', valve: '阀', lamp: '灯', convoy: '金',
 };
 
 // 像素美术 v2 图集（index.html 里的 battleArt）；单独加载本文件做检查时没有它，就走旧画法。
@@ -80,6 +80,7 @@ function drawWorldGround(room) {
     for (let x = rail.x1; x <= rail.x2; x += 20) ctx.fillRect(x, rail.y - 9, 4, 18);
     for (const dy of [-5, 5]) worldLine(rail.x1, rail.y + dy, rail.x2, rail.y + dy, '#887369');
   }
+  if (room.escort) drawEscortTrack(room);
   if (room.vault) {
     const { x1, y1, x2, y2 } = room.vault;
     ctx.fillStyle = 'rgba(185,126,55,.13)';
@@ -103,6 +104,56 @@ function drawWorldGround(room) {
       worldLine(0, top + band * room.lava.band, W, top + band * room.lava.band, '#8c453b', 2, [9, 5]);
     }
   }
+  ctx.restore();
+}
+
+// 护送房：走过的那段铁轨描成金色，终点立一个木门框写「出口」
+function drawEscortTrack(room) {
+  const { from, to, y } = room.escort;
+  const cart = room.mechanisms.find(m => m.kind === 'convoy');
+  if (cart) for (const dy of [-5, 5]) worldLine(from, y + dy, cart.x, y + dy, '#e8b85a', 2);
+  const dir = Math.sign(to - from) || 1;
+  const x = to + dir * 6;
+  ctx.fillStyle = '#5a3d2a';
+  ctx.fillRect(x - 3, y - 44, 6, 52);
+  ctx.fillRect(x - dir * 34 - 3, y - 44, 6, 52);
+  ctx.fillRect(Math.min(x, x - dir * 34) - 6, y - 50, 46, 8);
+  ctx.fillStyle = '#a8743f';
+  ctx.fillRect(Math.min(x, x - dir * 34) - 4, y - 48, 42, 4);
+  ctx.fillStyle = '#ffd36b';
+  ctx.fillRect(x - dir * 17 - 3, y - 42, 6, 6);
+  worldKeep([Math.min(x, x - dir * 34) - 6, y - 50, Math.max(x, x - dir * 34) + 6, y + 8]);
+  worldTag('出口', '#ffe08a', [{ x: x - dir * 17, y: y - 52, baseline: 'bottom' }, { x: x - dir * 17, y: y + 12 }], 2);
+}
+
+function drawEscortConvoy(room, m) {
+  const escort = room.escort;
+  const art = worldArt()?.manifest.devices?.cart?.idle;
+  const nugget = worldArt()?.manifest.oreArt?.common?.small;
+  const scale = 3;
+  ctx.save();
+  if (m.state.blocked && (reducedMotion.matches || Math.floor(room.time * 6) % 2)) worldCircle(m.x, m.y, m.r + 6, 'rgba(255,90,70,.12)', '#ff7a5c', 3);
+  // 车上的金：开局 3 堆，装满（两倍）6 堆，偷光了就空车
+  const ratio = escort?.cargo0 ? escort.cargo / escort.cargo0 : 1;
+  const heaps = Math.max(0, Math.min(6, Math.round(ratio * 3)));
+  const top = m.y - 10;
+  for (let i = 0; i < heaps; i++) {
+    const hx = m.x + (i % 3 - 1) * 14 * (i < 3 ? 1 : 0.6), hy = top - (i < 3 ? 0 : 9);
+    if (nugget) worldArt().pixel(ctx, nugget, hx, hy, { scale: 2 });
+    else worldCircle(hx, hy, 7, '#f2c14e', '#7a5320');
+  }
+  let box = [m.x - m.r, m.y - m.r, m.x + m.r, m.y + m.r];
+  if (art) {
+    worldArt().pixel(ctx, art, m.x, m.y, { scale, mirror: m.dir < 0 });
+    const [w, h] = art.rect.slice(2), [ax, ay] = art.anchor;
+    box = [m.x - ax * scale, Math.min(m.y - ay * scale, top - 16), m.x + (w - ax) * scale, m.y + (h - ay) * scale];
+  } else {
+    worldCircle(m.x, m.y, m.r, '#4a3426', '#ffd36b', 3);
+    worldMark(m.x, m.y + 4, WORLD_DEVICE_MARKS.convoy, '#ffd36b');
+  }
+  worldKeep(box);
+  const label = `运金车 ${Math.round(escort?.cargo ?? 0)} 金`;
+  worldTag(m.state.blocked ? label + ' · 被堵住' : label, m.state.blocked ? '#ff9a7a' : '#ffd36b', worldTagSpots(m.x, box), 3);
   ctx.restore();
 }
 
@@ -176,6 +227,7 @@ function drawWorldPlank(m, color) {
 function drawWorldDevice(room, m) {
   const color = WORLD_DEVICE_COLORS[m.kind];
   if (!color || m.state.gone || m.state.dropped || m.state.tipped || m.state.opened) return;
+  if (m.kind === 'convoy') return drawEscortConvoy(room, m);
   const art = worldArt()?.manifest.devices?.[m.kind];
   if (m.kind === 'plate' || m.kind === 'kicker') {
     if (worldArt()?.manifest.pixelV2) return drawWorldPlank(m, color);
