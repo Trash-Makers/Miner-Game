@@ -1782,6 +1782,9 @@ function completeNode(notice) {
   chapter.runKills += report?.kills ?? 0;
   for (const [index, p] of players.entries()) p.gold += rewards[index];
   const entry = { id, type, stage: chapter.stage };
+  // 战报里画路线用：第几层、装备偏向
+  if (!training && chapter.current.depth != null) entry.depth = chapter.current.depth;
+  if (chapter.current.lean) entry.lean = chapter.current.lean;
   if (chapter.current.mystery) {
     entry.mystery = true;
     if (chapter.current.eventId) entry.eventId = chapter.current.eventId;
@@ -2241,6 +2244,7 @@ function startRun() {
   if (!online && !tutorialSandbox) clearRunSave(); // 开新局就不留上一局
   if (!online && !headless) chapter.deepLevel = chapter.daily ? 0 : localDeepLevel();
   const team = getOccupiedPlayers();
+  for (const p of team) p.gearTrail = []; // 这一局每件装备在哪间房拿到的（战报里点开看）
   if (!headless) for (const p of team) {
     p.skipTutorial = localSkipsTutorial();
     p.unlocks = localUnlocks();
@@ -2721,6 +2725,35 @@ function noteCodexSightings(now) {
   if (mergeCodex(store, found)) writeCodex(store);
 }
 
+// 这局走过的房间，按先后排：教程三段并成一格；最后停下、没打完的那间标 end。
+// 每格只记画路线要的几样（章 s、房间 id、类型 t、发育玩法 g、事件 e、问号 m、层 d、偏向 l）
+function runRouteReport() {
+  const steps = [];
+  for (const entry of chapter.history) {
+    if (String(entry.id).startsWith('training-')) {
+      if (!steps.some(step => step.t === 'training')) steps.push({ s: entry.stage ?? 0, id: 'training', t: 'training' });
+      continue;
+    }
+    const step = { s: entry.stage, id: entry.id, t: entry.type };
+    if (entry.growthMode) step.g = entry.growthMode;
+    if (entry.eventId) step.e = entry.eventId;
+    if (entry.mystery) step.m = 1;
+    if (entry.depth != null) step.d = entry.depth;
+    if (entry.lean) step.l = entry.lean;
+    steps.push(step);
+  }
+  const node = chapter.current;
+  if (node && node.training == null && !chapter.history.some(entry => entry.id === node.id && entry.stage === chapter.stage)) {
+    const step = { s: chapter.stage, id: node.id, t: node.type, end: 1 };
+    if (node.growthMode ?? encounter?.growthMode) step.g = node.growthMode ?? encounter.growthMode;
+    if (node.eventId) step.e = node.eventId;
+    if (node.mystery) step.m = 1;
+    if (node.depth != null) step.d = node.depth;
+    steps.push(step);
+  }
+  return steps;
+}
+
 // 一局的战报：打到哪、被谁打倒、带了什么。结算画面（团灭或通关）时写一次
 function buildRunReport(at = Date.now()) {
   const won = chapter.phase === 'won';
@@ -2734,8 +2767,11 @@ function buildRunReport(at = Date.now()) {
     deepLevel: chapter.deepLevel ?? 0, secs: chapter.startedAt ? Math.max(0, Math.round((at - chapter.startedAt) / 1000)) : null,
     daily: chapter.daily ?? null,
     bosses: chapter.history.filter(entry => entry.type === 'boss').map(entry => bossOfStage(entry.stage)).filter(Boolean),
+    route: runRouteReport(),
     miners: codexMiners().map(p => ({
-      character: p.character, gear: V5.equipBases(p.rack).filter(id => V4.GEAR[id]),
+      character: p.character, color: p.color, gear: V5.equipBases(p.rack).filter(id => V4.GEAR[id]),
+      trail: (p.gearTrail ?? []).filter(([, , id]) => V4.GEAR[V5.baseOf(id)]).slice(-80),
+      cards: p.deck.filter(card => CARDS[card.id]).map(deckCardName),
       owned: (p.rack?.owned ?? []).filter(id => V4.GEAR[V5.baseOf(id)]).length,
       deck: p.deck.length, talents: p.rack?.talent?.earned ?? 0, downedBy: p.downed ? p.downedBy ?? null : null,
     })),
@@ -6695,6 +6731,69 @@ function codexGearTab(store) {
     <ul class="codex-unlocks">${unlockRows}</ul>${groups}`;
 }
 
+// ---------- 战报点开一局：按章画出走过的房间，每间房下面是在那里拿到的装备；再列每人最后的装备和牌组 ----------
+const ROUTE_STEP_ICON = { boss: 'skull', event: 'card', training: 'mine' };
+
+function codexStepName(step) {
+  if (step.t === 'training') return '教程';
+  if (step.t === 'event') return MineEvents.get(step.e)?.name ?? ROOM_NAMES.event;
+  if (step.t === 'growth' && GROWTH_MODES[step.g]) return GROWTH_MODES[step.g];
+  if (step.t === 'boss') return STAGES[step.s]?.boss ?? ROOM_NAMES.boss;
+  return ROOM_NAMES[step.t] ?? step.t;
+}
+
+function codexStepIcon(step) {
+  return `ui-v5/kit/ico-${ROUTE_STEP_ICON[step.t] ?? (step.t === 'growth' ? (GROWTH_MODES[step.g] ? step.g : 'mine') : step.t)}.png`;
+}
+
+function codexCardList(cards) {
+  const counts = new Map();
+  for (const name of cards) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, n]) => `<span>${name}${n > 1 ? `<b>×${n}</b>` : ''}</span>`).join('');
+}
+
+function codexRunDetail(run) {
+  const won = run.result === 'won';
+  const miners = run.miners ?? [];
+  const many = miners.length > 1;
+  const name = m => CHARACTERS[m.character]?.name ?? m.character;
+  // 每间房拿到的装备：[章:房间] → [{ 装备, 第几个矿工 }]
+  const picks = new Map();
+  miners.forEach((m, who) => {
+    for (const [stage, room, id] of m.trail ?? []) {
+      const key = `${stage}:${String(room).startsWith('training-') ? 'training' : room}`;
+      if (!picks.has(key)) picks.set(key, []);
+      picks.get(key).push({ id: V5.baseOf(id), who });
+    }
+  });
+  const gearIcon = ({ id, who }) => V4.GEAR[id]
+    ? `<img src="${MinerGameUI.gearArtUrl(id)}" alt="${gearName(id)}" title="${many ? name(miners[who]) + '：' : ''}${gearName(id)}"${many ? ` style="--who:${miners[who].color ?? '#ffd27e'}"` : ''}>` : '';
+  const stages = [...new Set(run.route.map(step => step.s))].sort((a, b) => a - b);
+  const last = run.route[run.route.length - 1];
+  const chapters = stages.map(stage => {
+    const steps = run.route.filter(step => step.s === stage).map(step => {
+      const finale = step === last;
+      const mark = step.end ? '倒下' : finale && won ? '通关' : '';
+      const got = picks.get(`${step.s}:${step.id}`) ?? [];
+      return `<li class="codex-step${step.t === 'boss' ? ' is-boss' : ''}${step.end ? ' is-end' : ''}${finale && won ? ' is-won' : ''}"${step.l && step.l !== 'none' ? ` style="--lean:${V5.COLORS[step.l]?.color ?? 'transparent'}"` : ''}>
+        <span class="codex-step-icon"><img src="${codexStepIcon(step)}" alt="">${step.m ? '<i>?</i>' : ''}</span>
+        <small>${codexStepName(step)}</small>${mark ? `<em>${mark}</em>` : ''}
+        ${got.length ? `<span class="codex-step-gear">${got.map(gearIcon).join('')}</span>` : ''}</li>`;
+    }).join('');
+    return `<section class="codex-route-stage"><h5>第 ${stage + 1} 章 · ${STAGES[stage]?.name ?? ''}</h5><ol class="codex-route">${steps}</ol></section>`;
+  }).join('');
+  const crew = miners.map(m => {
+    const fall = won ? '' : ` · ${m.downedBy ? '倒在 ' + codexKiller(m.downedBy) : '没倒下'}`;
+    const gear = (m.gear ?? []).filter(id => V4.GEAR[id]).map(id =>
+      `<span><img src="${MinerGameUI.gearArtUrl(id)}" alt="">${gearName(id)}<small>${V4.GEAR[id].kind === 'A' ? '主动牌' : V5.SLOT_NAME[V5.slotOf(id)] ?? ''}</small></span>`).join('');
+    return `<div class="codex-run-crew"${many ? ` style="--who:${m.color ?? '#ffd27e'}"` : ''}>
+      <p class="codex-run-miner"><b>${name(m)}</b>${fall} · 天赋 ${m.talents ?? 0} 点</p>
+      <p class="codex-run-loadout">${gear || '<span>没穿装备</span>'}</p>
+      ${m.cards?.length ? `<p class="codex-run-cards"><small>牌组 ${m.cards.length} 张</small>${codexCardList(m.cards)}</p>` : ''}</div>`;
+  }).join('');
+  return `<div class="codex-run-detail">${chapters}${crew}</div>`;
+}
+
 function codexRunsTab(store) {
   const { runs, totals } = store;
   if (!runs.length) return '<p class="deck-bag-empty">还没有战报。打完一局（团灭或通关）就会记在这里，最多留最近 20 局。</p>';
@@ -6714,10 +6813,13 @@ function codexRunsTab(store) {
         ${gear ? `<p class="codex-run-gear">${gear}</p>` : ''}`;
     }).join('');
     const mode = run.players > 1 ? `${run.players} 人${run.online ? '联机' : '同屏'}` : '单人';
-    return `<li class="codex-run ${won ? 'is-won' : 'is-lost'}">
-      <header><b>${place}</b>${won ? '' : `<span>${run.reason || '本局结束'}</span>`}<time>${codexTime(run.at)}</time></header>
+    const open = codexView.run === run.at;
+    const toggle = Array.isArray(run.route) && run.route.length
+      ? `<button type="button" class="ui5-btn codex-run-toggle" data-codex-run="${run.at}" aria-expanded="${open}">${open ? '收起路线' : '看路线'}</button>` : '';
+    return `<li class="codex-run ${won ? 'is-won' : 'is-lost'}${open ? ' is-open' : ''}">
+      <header><b>${place}</b>${won ? '' : `<span>${run.reason || '本局结束'}</span>`}<time>${codexTime(run.at)}</time>${toggle}</header>
       <p class="codex-meta">${mode}${run.secs ? ` · 用时 ${codexDuration(run.secs)}` : ''} · 过了 ${run.rooms} 个房间 · 击败 ${run.kills} · 库存 ${run.gold} 金${run.bosses?.length ? ` · 打倒 ${run.bosses.map(id => World.BOSSES[id]?.name).join('、')}` : ''}</p>
-      ${crew}</li>`;
+      ${open ? codexRunDetail(run) : crew}</li>`;
   }).join('');
   const today = store.daily?.[dailyKey()];
   const records = [
@@ -6774,7 +6876,13 @@ function renderCodex() {
     codexView.pick[kind] = id;
     renderCodex();
   });
-  const again = focus?.codexTab ? `[data-codex-tab="${focus.codexTab}"]` : focus?.codexPick ? `[data-codex-pick="${focus.codexPick}"]` : null;
+  container.querySelectorAll('[data-codex-run]').forEach(button => button.onclick = () => {
+    const at = Number(button.dataset.codexRun);
+    codexView.run = codexView.run === at ? null : at;
+    renderCodex();
+  });
+  const again = focus?.codexTab ? `[data-codex-tab="${focus.codexTab}"]` : focus?.codexPick ? `[data-codex-pick="${focus.codexPick}"]`
+    : focus?.codexRun ? `[data-codex-run="${focus.codexRun}"]` : null;
   if (again) container.querySelector(again)?.focus({ preventScroll: true });
   drawCodexSprites(container);
 }

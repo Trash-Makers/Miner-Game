@@ -96,6 +96,8 @@ function giveItem(p, id) {
   if (gear) {
     const result = V5.gainGear(p.rack, p.deck, id, isTraining() ? null : p.deckState);
     if (!result) return '';
+    // 战报点开某一局时用：这件装备是在第几章、哪间房拿到的（[章, 房间 id, 装备]）
+    if (Array.isArray(p.gearTrail)) p.gearTrail.push([chapter.stage, chapter.current?.id ?? null, id]);
     if (!p.equipment.includes(id) || result.golden) p.equipment.push(id);
     if (result.replaced) p.equipment = p.equipment.filter(gear => gear !== result.replaced);
     if (result.sold) addBuildGold(p, result.sold);

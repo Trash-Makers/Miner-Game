@@ -551,4 +551,19 @@
   .ui5-game:not(.touch-play) #codexBook .codex-run-gear { gap: var(--u) calc(4 * var(--u)); }
   .ui5-game:not(.touch-play) #codexBook .codex-run-gear img { width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
   .ui5-game:not(.touch-play) #codexBook .codex-run-gear i { margin-left: calc(-2 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run header .codex-run-toggle { padding: 0 calc(4 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-detail { gap: calc(3 * var(--u)); padding-top: calc(2 * var(--u)); border-top-width: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook .codex-route-stage h5 { margin-bottom: calc(2 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-route { row-gap: calc(3 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-step { width: calc(36 * var(--u)); gap: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook .codex-step + .codex-step::before { left: calc(-11 * var(--u)); top: calc(7 * var(--u)); width: calc(22 * var(--u)); height: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook .codex-step-icon { width: calc(15 * var(--u)); height: calc(15 * var(--u)); border-width: var(--u); box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--lean, transparent); }
+  .ui5-game:not(.touch-play) #codexBook .codex-step-icon img { width: calc(9 * var(--u)); height: calc(9 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-step-icon i { right: calc(-3 * var(--u)); top: calc(-4 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook :is(.codex-step small, .codex-step em) { font-size: var(--hud-fs-s, 12px); }
+  .ui5-game:not(.touch-play) #codexBook .codex-step-gear img { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-bottom-width: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-crew { gap: var(--u); padding-left: calc(3 * var(--u)); border-left-width: var(--u); }
+  .ui5-game:not(.touch-play) #codexBook :is(.codex-run-loadout, .codex-run-cards) { gap: var(--u) calc(5 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-loadout span { gap: calc(1.5 * var(--u)); }
+  .ui5-game:not(.touch-play) #codexBook .codex-run-loadout img { width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
 }

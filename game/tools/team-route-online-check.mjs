@@ -223,7 +223,7 @@ try {
   assert.equal(chapter(report).event, null);
   assert.equal(chapter(other).event, null);
   assert.deepEqual(chapter(report).history.at(-1),
-    { id: 'r1l3', type: 'event', stage: 0, mystery: true, eventId: 'cave_in' });
+    { id: 'r1l3', type: 'event', stage: 0, depth: 1, mystery: true, eventId: 'cave_in' }); // depth：战报画路线用
   assert.deepEqual(state(report).chapter, state(other).chapter);
   assert.match(chapter(report).notice, /合力成功/);
   assert.equal(player(report, 0).oil, player(event, 0).oil - 6);
