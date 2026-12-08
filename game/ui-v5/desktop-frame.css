@@ -499,6 +499,12 @@
   .ui5-game:not(.touch-play) .keys-group dl { gap: var(--u) calc(4 * var(--u)); }
   .ui5-game:not(.touch-play) .keys-chips { gap: var(--u); }
   .ui5-game:not(.touch-play) .keys-cap { padding: 0 calc(1.5 * var(--u)); box-shadow: 0 var(--u) 0 #0d0b14, inset 0 calc(-1 * var(--u)) 0 #4a5266, inset 0 0 0 var(--u) #0d0b14; }
+  .ui5-game:not(.touch-play) .monster-tip { max-width: calc(150 * var(--u)); padding: calc(2 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u));
+    border-width: var(--u); box-shadow: var(--u) var(--u) 0 rgb(4 3 8 / .6); }
+  .ui5-game:not(.touch-play) .monster-tip::after { border-width: calc(3 * var(--u)); margin-left: calc(-3 * var(--u)); }
+  .ui5-game:not(.touch-play) .monster-tip .mt-head { gap: calc(3 * var(--u)); }
+  .ui5-game:not(.touch-play) .monster-tip .mt-hp { gap: calc(3 * var(--u)); margin: var(--u) 0; }
+  .ui5-game:not(.touch-play) .monster-tip .mt-hp span { min-width: calc(40 * var(--u)); height: calc(3 * var(--u)); box-shadow: inset 0 0 0 var(--u) #0d0b14; }
   .ui5-game:not(.touch-play) .keys-table { gap: calc(2 * var(--u)) calc(6 * var(--u)); margin: var(--u) 0 calc(3 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftDeck:not([hidden])) { width: min(calc(390 * var(--u)), 100vw - 20px); }
   .ui5-game:not(.touch-play) #shaftSheet:has(#shaftGear:not([hidden])) { width: min(calc(420 * var(--u)), 100vw - 20px); }

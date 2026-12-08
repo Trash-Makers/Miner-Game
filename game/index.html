@@ -551,6 +551,7 @@
   </div>
 </dialog>
 <div id="mineLampFade" hidden aria-hidden="true"></div>
+<div id="monsterTip" class="monster-tip" role="tooltip" hidden></div>
 
 <script src="miner-build-v3.js"></script>
 <script src="miner-build-v4.js"></script>
@@ -3855,6 +3856,94 @@ function aimWithPointer(e) {
   return p;
 }
 
+// ---------- 战斗里鼠标停在怪身上：名字、血量、招式和图鉴那句打法提示 ----------
+// 停 0.25 秒才出（扫过去不闪），跟着怪走；用键盘瞄准、触屏、暂停、开着册子时不出。
+const MONSTER_MOVES = { bite: '贴身攻击', bolt: '远程射击', glob: '吐丝团', dash: '蓄力冲撞', explode: '贴身自爆', drain: '贴灯吸油',
+  slam: '蓄力重砸', swoop: '飞扑', fireline: '喷火', zap: '连电线' };
+const MONSTER_TIP_DELAY = 250;
+const monsterTip = { over: false, id: null, since: 0, key: '' };
+
+function monsterMoveText(def) {
+  if (def.attack?.type && def.attack.type !== 'none') return MONSTER_MOVES[def.attack.type] ?? '';
+  return def.spawner ? '孵矿鼠' : def.role === 'thief' ? '偷矿' : '';
+}
+
+function monsterUnderMouse(x = mouse.x, y = mouse.y) {
+  let best = null, bestD = Infinity;
+  for (const m of monsters) {
+    if (!m.alive || !World.MONSTERS[m.worldKind]) continue;
+    const d = Math.hypot(m.x - x, m.y - y);
+    if (d <= m.r + 6 && d < bestD) { best = m; bestD = d; }
+  }
+  return best;
+}
+
+function monsterTipInfo(m) {
+  const def = World.MONSTERS[m.worldKind];
+  const champ = World.CHAMPIONS[m.champion];
+  const tags = [];
+  if (m.rank === 'elite') tags.push({ text: '精英', color: '#ff9f43' });
+  if (champ) tags.push({ text: champ.name, color: champ.color });
+  if (m.state === 'windup') tags.push({ text: '蓄力中', color: '#ff6a5a' });
+  if (m.championShield) tags.push({ text: '护盾', color: '#6ab8ff' });
+  return {
+    name: def.name, tags,
+    hp: Math.max(0, Math.ceil(m.hp)), maxHp: Math.max(1, Math.ceil(m.maxHp)),
+    move: monsterMoveText(def),
+    hint: def.hint || '',
+    champ: champ ? `${champ.name}：${champ.desc}` : '',
+  };
+}
+
+function hideMonsterTip(tip = document.getElementById('monsterTip')) {
+  monsterTip.id = null;
+  monsterTip.key = '';
+  if (tip && !tip.hidden) tip.hidden = true;
+}
+
+function monsterTipTick(now) {
+  const tip = document.getElementById('monsterTip');
+  if (!tip) return;
+  const me = slots[online?.slot ?? 0]?.player;
+  if (chapter.phase !== 'combat' || !monsterTip.over || !mouse.active || gamePaused || document.body.classList.contains('touch-play') ||
+      ridingLift() || mineTransitions?.covering() || document.getElementById('shaftSheet').open || (me && me.aimSource === 'keyboard')) {
+    hideMonsterTip(tip);
+    return;
+  }
+  const m = monsterUnderMouse();
+  if (!m) { hideMonsterTip(tip); return; }
+  if (monsterTip.id !== m.id) {
+    monsterTip.id = m.id;
+    monsterTip.since = now;
+  }
+  if (now - monsterTip.since < MONSTER_TIP_DELAY) return;
+  const info = monsterTipInfo(m);
+  const key = JSON.stringify(info);
+  if (key !== monsterTip.key) {
+    monsterTip.key = key;
+    const pct = Math.round(100 * info.hp / info.maxHp);
+    tip.innerHTML = `<div class="mt-head"><b>${info.name}</b>${info.tags.map(t => `<i style="color:${t.color}">${t.text}</i>`).join('')}</div>
+      <div class="mt-hp"><span><i style="width:${pct}%"></i></span><em>${info.hp} / ${info.maxHp}</em></div>
+      ${info.move ? `<p class="mt-move">招式：${info.move}</p>` : ''}
+      ${info.champ ? `<p class="mt-champ">${info.champ}</p>` : ''}
+      ${info.hint ? `<p class="mt-hint">${MinerUIv5.highlight(info.hint)}</p>` : ''}`;
+  }
+  tip.hidden = false;
+  // 摆在怪头顶；顶到矿场上边就放到脚下，左右不出矿场
+  const rect = canvas.getBoundingClientRect();
+  const sx = canvas.clientWidth / W, sy = canvas.clientHeight / H;
+  const cx = rect.left + canvas.clientLeft + m.x * sx;
+  const top = rect.top + canvas.clientTop + (m.y - m.r) * sy - 6;
+  const bottom = rect.top + canvas.clientTop + (m.y + m.r) * sy + 6;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const below = top - h < rect.top;
+  const left = Math.max(rect.left + 2, Math.min(rect.right - w - 2, cx - w / 2));
+  tip.classList.toggle('below', below);
+  tip.style.left = Math.round(left) + 'px';
+  tip.style.top = Math.round(below ? bottom : top - h) + 'px';
+  tip.style.setProperty('--arrow', Math.round(Math.max(8, Math.min(w - 8, cx - left))) + 'px');
+}
+
 function pressMiner(p, code, remote = false) {
   if (p.downed) return;
   if (code === BUILD_KEYS[p.slot] && canActWithCards(p)) {
@@ -3927,6 +4016,8 @@ if (!headless) {
     if (online && p) online.aim(mouse.x, mouse.y);
   });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('mousemove', () => { if (performance.now() - lastCanvasTouch >= 800) monsterTip.over = true; }, { passive: true });
+  canvas.addEventListener('mouseleave', () => { monsterTip.over = false; });
 
   canvas.addEventListener('mousedown', e => {
     if (performance.now() - lastCanvasTouch < 800) return; // emulated after a touch
@@ -6835,6 +6926,7 @@ function loop(now) {
   if (!online || online.hasState) syncAudio();
   touchPadTick?.();
   syncGuide();
+  monsterTipTick(now);
   if (chapter.phase === 'combat' && (!online || online.hasState)) noteCodexSightings(now);
   if (online) {
     if (online.hasState && chapter.phase === 'combat') draw(now);
