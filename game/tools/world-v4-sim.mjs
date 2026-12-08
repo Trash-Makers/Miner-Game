@@ -75,7 +75,7 @@ function fight(dps, spawner, opts = {}) {
 
 let uid = 0;
 function entry(kind, ctx, t, travel, extra = {}) {
-  const st = W.monsterStats(kind, { chapter: ctx.chapter, players: ctx.players, room: ctx.room, elite: extra.elite, champion: extra.champion });
+  const st = W.monsterStats(kind, { chapter: ctx.chapter, players: ctx.players, room: ctx.room, depth: ctx.depth, elite: extra.elite, champion: extra.champion });
   const def = W.MONSTERS[kind];
   const cycle = def.attack.type === 'explode' ? Infinity : (def.attack.cooldown || ((def.attack.windup ?? 1) + (def.attack.recover ?? 1)));
   return { id: uid++, kind, hp: st.hp, maxHp: st.hp, dmg: st.dmg, perSec: st.dmgPerSecond, arriveAt: t + travel, nextAt: t + travel + (def.attack.windup ?? 0.5),
@@ -86,7 +86,7 @@ function runRoom(room, dps, opts = {}) {
   const nav = W.buildNav(room);
   const d = W.newDirector(room.plan);
   const mouthById = Object.fromEntries(room.mouths.map(m => [m.id, m]));
-  const ctx = { chapter: room.chapter, players: room.players, room: room.room };
+  const ctx = { chapter: room.chapter, players: room.players, room: room.room, depth: room.depth };
   return fight(dps, (t, alive) => {
     const out = [];
     const ev = W.Director.tick(d, DT, { aliveThreat: alive.reduce((s, a) => s + a.threat, 0), aliveCount: alive.length, maxConcurrent: opts.cap ?? 6, mouths: room.mouths.map(m => m.id) });
@@ -167,6 +167,7 @@ for (let ch = 0; ch < 3; ch++) for (const late of [false, true]) {
       const acc = { t: 0, oil: 0, peak: 0 };
       for (let s = 0; s < SEEDS; s++) {
         const room = W.generateRoom({ seed: W.hashSeed('sim', ch, roomType, s), chapter: ch, room: roomType, players: 1 });
+        room.depth = late ? 6 : 0; // 章初 = 第 0 层（章初渐强最弱的一层），章末 = 第 6 层
         const r = runRoom(room, dps, roomType === 'mine' ? { duration: 60 } : {});
         acc.t += r.t; acc.oil += r.oil; acc.peak += r.peak;
       }

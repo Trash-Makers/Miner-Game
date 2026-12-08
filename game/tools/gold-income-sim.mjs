@@ -127,7 +127,8 @@ const game = new Script([
 ].join('\n'), { filename: 'gold-income-sim.js' });
 
 const rows = game.runInContext(createContext({ MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, console, SEEDS: seeds, REACT, BREAK, AIM }));
-const avg = (xs, k) => xs.reduce((s, r) => s + r[k], 0) / xs.length;
+// 倒下的那局没有战后小结，矿值/掉落记 NaN：平均时只算有数的那几局
+const avg = (xs, k) => { const v = xs.map(r => r[k]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
 console.log(`gold per miner, ${seeds} seeds per cell, bot react ${REACT}s break ${BREAK} aim ±${AIM / 2}  (${dir})`);
 for (const { stage, count, rooms, mix, prices, clearBoss } of rows) {
   console.log(`\nch${stage + 1} ${count}P   room          cleared  time   gold  = ore kept + clear + drops/bags`);

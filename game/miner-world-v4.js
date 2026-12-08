@@ -103,9 +103,11 @@
   ];
   // Boss 血量 = 旧 boss 血量 × v3 boss 系数；2026-12 按 tools/boss-bag-sim.mjs（会用泄压阀、吊灯、剪线的机器人）
   // 调过：炉心 +12%（原来双人 100% 胜、15 秒打完），空灯之王 −10%（吸油线改成真掉油以后单双人都只剩四成多）
+  // 2026-12-08 炉心再 +10%，同时加了火星齐射、熔岩弹加重、泄压阀晕 2.5→2 秒、冷却 12→14：
+  // 原来单人 92% 胜只掉 13 油，比第 1 章 Boss 还轻松；改完单人 87% / 掉 25 油，和铁骸（90% / 23 油）接上
   const BOSS_HP = [
     { 1: 364, 2: 572, 3: 780, 4: 1040 },
-    { 1: 728, 2: 1154, 3: 1572, 4: 2097 },
+    { 1: 800, 2: 1270, 3: 1730, 4: 2305 },
     { 1: 1050, 2: 1655, 3: 2257, 4: 3010 },
   ];
   const ELITE = { hp: 1.65, dmg: 1.4, r: 1.3, cost: 2.2 };
@@ -123,9 +125,21 @@
     hunt: { hp: n => (n <= 2 ? 0.72 : 0.8), dmg: () => 0.44 },
     mine: { hp: () => 0.75, dmg: () => 0.25 },
     timed: { hp: () => 0.75, dmg: () => 0.25 },
-    elite: { hp: () => 1, dmg: ch => (ch === 0 ? 0.74 : 0.8) },
+    // 精英房伤害：第 3 章 0.8→0.7（章末精英房原来要掉 60 多灯油，比 Boss 前一间房还狠）
+    elite: { hp: () => 1, dmg: ch => [0.74, 0.8, 0.7][ch] ?? 0.8 },
     boss: { hp: () => 1, dmg: ch => (ch === 0 ? 0.82 : 0.9) },
   };
+
+  // 章初渐强：第 2、3 章开头几层的怪先弱一点，到第 RAMP.rooms 层恢复满强度（Boss 不算）。
+  // 原来一进第 2 章，清剿房掉的灯油是上一章末尾的 2.5 倍（tools/world-v4-sim.mjs：账房 14→37、守灯人 15→42），
+  // 因为怪物血量一下涨了 58%（第 3 章涨 114%），牌组还没跟上
+  const RAMP = { hp: [1, 0.72, 0.68], dmg: [1, 0.85, 0.82], rooms: 3 };
+  function rampFor(chapter, depth) {
+    const ch = clampCh(chapter);
+    if (!ch || depth == null || !(depth < RAMP.rooms)) return { hp: 1, dmg: 1 };
+    const t = Math.max(0, depth) / RAMP.rooms;
+    return { hp: RAMP.hp[ch] + (1 - RAMP.hp[ch]) * t, dmg: RAMP.dmg[ch] + (1 - RAMP.dmg[ch]) * t };
+  }
 
   // ================================================================ 攻击类型
   // interrupt：蓄力时被钩/被矿砸能不能打断；block：能挡的方式（ore=手里拿着矿挡弹，shield=灯罩）
@@ -434,19 +448,21 @@
     furnace: {
       name: '倒灌炉心', chapter: 1, r: 44, pos: [0.5, 544], anchored: true,
       intro: '熔炉的心脏还在跳，熔岩从底下一格一格往上涌。',
-      hint: '熔岩漫过的矿会熔掉，先抢。钩两边的泄压阀能把熔岩压回去，还能让它晕一下。',
+      hint: '熔岩漫过的矿会熔掉，先抢。钩两边的泄压阀能把熔岩压回去，还能让它晕一下。它喷出的三道火星，手里拿着矿就能挡。',
       phases: [
         { from: 1,
-          attacks: { lob: { every: 6, first: 3, type: 'lob', windup: 1.4, dmg: 1.0, radius: 34, all: true } },
+          attacks: { lob: { every: 6, first: 3, type: 'lob', windup: 1.4, dmg: 1.4, radius: 40, all: true },
+            embers: { every: 7, first: 5, type: 'volley', windup: 1.0, dmg: 0.8, bolts: 3, spread: 0.22, shot: 'fireline' } },
           signature: { id: 'backflow', every: 18, first: 10, band: 40, maxBands: 3 },
           adds: { every: 26, first: 14, squads: ['slag_flow'] } },
         { from: 0.5, text: '炉门开始一开一合——把矿甩进开着的炉门！',
-          attacks: { lob: { every: 5, first: 2, type: 'lob', windup: 1.3, dmg: 1.0, radius: 34, all: true } },
+          attacks: { lob: { every: 5, first: 2, type: 'lob', windup: 1.3, dmg: 1.4, radius: 40, all: true },
+            embers: { every: 6, first: 3, type: 'volley', windup: 0.9, dmg: 0.8, bolts: 3, spread: 0.22, shot: 'fireline' } },
           signature: { id: 'backflow', every: 15, first: 4, band: 40, maxBands: 3 },
           doors: { every: 5, mult: 1.8 },
           adds: { every: 22, first: 8, squads: ['slag_flow', 'fire_line'] } },
       ],
-      valves: { cooldown: 12, stun: 2.5, vulnerable: 1.5 },
+      valves: { cooldown: 14, stun: 2, vulnerable: 1.5 },
     },
     empty_lamp: {
       name: '空灯之王', chapter: 2, r: 40, pos: [0.5, 404], anchored: false, drift: 150,
@@ -544,11 +560,12 @@
     const scale = ROOM_SCALE[room] ?? ROOM_SCALE.hunt;
     const elite = Boolean(opts.elite);
     const champ = opts.champion ? CHAMPIONS[opts.champion] : null;
-    let hp = def.hp * HP_UNIT[ch][n] * scale.hp(n);
+    const ramp = room === 'boss' ? { hp: 1, dmg: 1 } : rampFor(ch, opts.depth);
+    let hp = def.hp * HP_UNIT[ch][n] * scale.hp(n) * ramp.hp;
     if (elite) hp *= ELITE.hp;
     if (champ?.hp) hp *= champ.hp;
     const a = def.attack;
-    let dmg = (a.dmg ?? 0) * DMG_UNIT[ch][n] * scale.dmg(ch) * (elite ? ELITE.dmg : 1);
+    let dmg = (a.dmg ?? 0) * DMG_UNIT[ch][n] * scale.dmg(ch) * ramp.dmg * (elite ? ELITE.dmg : 1);
     const perSecond = a.type === 'drain';
     if (!perSecond) dmg = Math.min(HIT_CAP, Math.max(a.dmg ? 1 : 0, Math.round(dmg)));
     else dmg = Math.round(dmg * 100) / 100;
@@ -1639,7 +1656,7 @@
   const MinerWorldV4 = {
     VERSION: 4,
     hashSeed, makeRng, seedLabel, parseSeed, roomSeedFor,
-    ARENA, pitsFor, HP_UNIT, DMG_UNIT, BOSS_HP, ELITE, HIT_CAP, SPEED_UNIT, TELEGRAPH, STAGGER, WAVE_TIMEOUT, NEXT_WAVE_AT, MIN_WAVE_GAP, PLUG, ROOM_SCALE,
+    ARENA, pitsFor, HP_UNIT, DMG_UNIT, RAMP, rampFor, BOSS_HP, ELITE, HIT_CAP, SPEED_UNIT, TELEGRAPH, STAGGER, WAVE_TIMEOUT, NEXT_WAVE_AT, MIN_WAVE_GAP, PLUG, ROOM_SCALE,
     ATTACKS, MONSTERS, SQUAD_KINDS, CHAMPIONS, CHAMPION_CHANCE, CHAMPION_GOLD, SQUADS, ELITE_LEADERS, PLAYER_BUDGET, BUDGET,
     MODIFIERS, MODIFIER_CHANCE, ARCHETYPES, BOSS_ARENAS, MECHANISMS, INTERACTABLE, BOSSES,
     monsterStats, threatOf, rollChampion, squadMembers, membersThreat, planWaves, newDirector, Director,

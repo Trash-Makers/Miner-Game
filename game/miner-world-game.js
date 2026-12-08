@@ -47,6 +47,8 @@ function setupWorldRoom(type, growthMode) {
     room: type === 'growth' ? growthMode : type,
   });
   encounter.world = room;
+  // 第几层：章初渐强按这个算（World.rampFor）；教程房没有层数
+  room.depth = chapter.current.depth ?? null;
   roomRandom = World.makeRng(World.hashSeed(seed, 'supply'));
   room.hazards = [];
   room.pendingMimics = [];
@@ -518,7 +520,7 @@ function spawnWorldMonster(spec) {
   const { kind, elite, champion, mouth: mouthId, lane, wave, bonusGold, parentId } = spec;
   const mouth = room.mouths.find(m => m.id === mouthId);
   const pos = mouth && spec.x == null ? World.mouthSpawnPoint(mouth) : { x: spec.x, y: spec.y };
-  const stats = World.monsterStats(kind, { chapter: room.chapter, players: room.players, room: room.room, elite, champion });
+  const stats = World.monsterStats(kind, { chapter: room.chapter, players: room.players, room: room.room, depth: room.depth, elite, champion });
   const def = World.MONSTERS[kind];
   // 井深：怪物、精英各自的血量和伤害倍率，走路速度（井深 0 全是 1）
   const eliteRank = stats.rank !== 'normal';
@@ -1287,7 +1289,7 @@ function finishWorldBossAttack(m) {
       addEffect({ kind: 'line', x1: target.x, y1: PLATFORM_Y + 10, x2: target.x, y2: m.y, color: '#ffcc75' });
       for (const p of players) if (Math.abs(p.x - target.x) <= a.width / 2 + p.r) worldPlayerHit(p, damage, m, 'bite');
     } else if (a.kind === 'volley') {
-      for (let i = 0; i < a.bolts; i++) worldProjectile(m, target, { type: 'bolt' }, damage, (i - (a.bolts - 1) / 2) * a.spread);
+      for (let i = 0; i < a.bolts; i++) worldProjectile(m, target, { type: a.shot ?? 'bolt' }, damage, (i - (a.bolts - 1) / 2) * a.spread);
     } else if (a.kind === 'lob') {
       addEffect({ kind: 'ring', x: target.x, y: target.y, r: a.radius, color: '#ff7845' });
       for (const p of players) {
