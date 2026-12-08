@@ -36,6 +36,7 @@ const bindings = {
 
 function releaseKeys(p) {
   for (const key of Object.values(bindings)) keysHeld.delete(key(p));
+  p.castHold = false;
 }
 
 function routeVoteSounds(vote) {
@@ -66,6 +67,11 @@ function command(slot, lead, full, message) {
   const p = slots[slot]?.player;
   if (!p) return;
   if (message.type === 'release') return releaseKeys(p);
+  // 左键松开不看场景：换了场景也要把连发停掉
+  if (message.type === 'pointer-up') {
+    p.castHold = false;
+    return;
+  }
   if (message.type === 'guide') {
     remoteGuideHold = tutorialSandbox && message.hold === true;
     return;
@@ -108,7 +114,10 @@ function command(slot, lead, full, message) {
     p.pointer = { x: Math.max(0, Math.min(W, message.x)), y: Math.max(0, Math.min(H, message.y)) };
     p.aimSource = 'mouse';
     p.facing = clampFacing(Math.atan2(p.pointer.y - p.y, p.pointer.x - p.x));
-    if (message.type === 'pointer' && message.button === 0) castHook(p);
+    if (message.type === 'pointer' && message.button === 0) {
+      castHook(p);
+      p.castHold = message.hold === true;
+    }
     if (message.type === 'pointer' && message.button === 2) flingOrThrow(p);
   }
   if (typeof message.id !== 'string' || message.id.length > 40) return;

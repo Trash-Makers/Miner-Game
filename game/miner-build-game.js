@@ -428,7 +428,10 @@ function cancelLocalKeys() {
   keysHeld.clear();
   rollSeat = null;
   cancelRackHold();
-  for (const p of getOccupiedPlayers()) p.cardPressedAt = null;
+  for (const p of getOccupiedPlayers()) {
+    p.cardPressedAt = null;
+    p.castHold = false;
+  }
 }
 
 function tickPlayerBuild(p, dt) {

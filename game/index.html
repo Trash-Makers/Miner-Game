@@ -509,7 +509,7 @@
   <section id="shaftCodex" hidden><div id="codexBook"></div></section>
   <section id="shaftManual" hidden>
     <ul>
-      <li><b>出钩</b> · 钩头只在脚下矿层里来回摆，等它扫到矿石方向，按 W 或点击左键。空钩收回后要缓半秒（钩头变暗）才能再出钩。</li>
+      <li><b>出钩</b> · 钩头只在脚下矿层里来回摆，等它扫到矿石方向，按 W 或点击左键。空钩收回后要缓半秒（钩头变暗）才能再出钩。按住不放就连发：钩子一收回马上再出。</li>
       <li><b>甩矿</b> · 矿石拉到手后，按 S、空格或右键把它砸向敌人。空钩能打断蓄力。</li>
       <li><b>主动牌</b> · 收矿攒矿能，按 1 / 2 或点格出牌。教学有 3 张牌。同屏多人仍可用各自的牌键，短按打首牌，长按轮转。</li>
       <li><b>装备</b> · 身上有 7 个部位：钩头、钩索、手套、矿灯、背包和两个护符。拿到被动装备直接穿上，同部位顶掉旧的并折价卖掉；同一件再拿一次变金色，效果 ×1.5。按 V 打开「装备 · 天赋」看身上穿了什么。</li>
@@ -2914,7 +2914,7 @@ function beginMuster() {
 
 // 只搬「这个人是谁、带着什么」，座位、键位、站位留在各自房间里
 const TUTORIAL_SEAT_FIELDS = ['slot', 'id', 'posLabel', 'x', 'y', 'side', 'baseAngle', 'facing', 'color', 'keys', 'keysLabel',
-  'mouseEnabled', 'aimSource', 'rescueKey', 'rescueTarget', 'hook', 'deckState', 'pointer', 'summons', 'returnedOres', 'oreBag', 'holding'];
+  'mouseEnabled', 'aimSource', 'rescueKey', 'rescueTarget', 'hook', 'deckState', 'pointer', 'summons', 'returnedOres', 'oreBag', 'holding', 'castHold'];
 
 function exportTutorialPlayer(slot) {
   const p = slots[slot]?.player;
@@ -3577,6 +3577,11 @@ function castHook(p) {
   playSound('hookCast', p);
 }
 
+// 出钩键（键盘、触屏「出钩」）或鼠标左键还按着：钩子收回后自动再出。联机时服务器那份 keysHeld / castHold 也一样认。
+function castHeld(p) {
+  return Boolean(p.castHold) || p.keys.cast.some(code => keysHeld.has(code));
+}
+
 function launchHook(p, angle, speed, range) {
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const length = Math.min(hookRestLength(p), distanceToWall(p.x, p.y, dx, dy));
@@ -4052,13 +4057,26 @@ if (!headless) {
     if (gamePaused || ridingLift() || mineTransitions?.covering()) return;
     const p = aimWithPointer(e);
     if (!p) return;
+    if (e.button === 0) mouseCastDown = true;
     if (online) {
-      online.send({ type: 'pointer', button: e.button, x: mouse.x, y: mouse.y });
+      online.send({ type: 'pointer', button: e.button, x: mouse.x, y: mouse.y, hold: e.button === 0 });
       return;
     }
-    if (e.button === 0) castHook(p);
+    if (e.button === 0) {
+      castHook(p);
+      p.castHold = true;
+    }
     if (e.button === 2) flingOrThrow(p);
   });
+  // 左键松开：不再连发。只在矿场里按下过才处理，菜单里点按钮不发消息
+  let mouseCastDown = false;
+  function releaseMouseCast() {
+    if (!mouseCastDown) return;
+    mouseCastDown = false;
+    if (online) online.send({ type: 'pointer-up' });
+    else for (const p of getOccupiedPlayers()) p.castHold = false;
+  }
+  window.addEventListener('mouseup', e => { if (e.button === 0) releaseMouseCast(); });
 
   const PREVENT_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
     ...MINER_CONTROLS.map(pit => pit.rescueKey), ...BUILD_KEYS, ...CARD_KEYS]);
@@ -4117,6 +4135,7 @@ if (!headless) {
   window.addEventListener('blur', () => {
     cancelRackHold();
     releaseTouchButtons();
+    mouseCastDown = false;
     if (online) online.send({ type: 'release' });
     else cancelLocalKeys();
   });
@@ -4449,7 +4468,7 @@ function keysSheetGroups(scene = keysScene(), crew = online ? 1 : currentPlayerC
   } else {
     combat.rows.push(
       { keys: ['鼠标', 'A D'], text: '瞄准 · 转向' },
-      { keys: ['左键', 'W'], text: '出钩' },
+      { keys: ['左键', 'W'], text: '出钩（按住连发）' },
       { keys: ['右键', 'S', '空格'], text: '甩出手上的矿' },
       { keys: ['1 2'], text: '打出主动牌' },
       { keys: ['R'], text: '重掷：再按 1 / 2，Esc 取消' },
@@ -4883,7 +4902,11 @@ function update(dt) {
     const h = p.hook;
     if (!h) {
       // The swing holds still while the miner recovers from an empty hook.
-      if (!whiffLocked(p)) p.sweepPhase = (p.sweepPhase + dt / SWEEP_SECONDS) % 2;
+      if (!whiffLocked(p)) {
+        p.sweepPhase = (p.sweepPhase + dt / SWEEP_SECONDS) % 2;
+        // 按住出钩键（或鼠标左键）不放：钩子一收回就再出一次；空钩恢复期间不按，钩爪不会一直抖
+        if (castHeld(p)) castHook(p);
+      }
       continue;
     }
 
