@@ -996,6 +996,9 @@ const CHARACTERS = {
     bio: '能从石头回响里听出脚步的测绘员。' },
   keeper: { name: '炉心', passive: '省油护灯', detail: '出钩脉冲延缓敌人蓄力，近处敌人减速。全队岔路少扣 3 油。',
     hook: { pulse: 0.8 }, mods: { teamBranchOilReduce: 3, oilTransferAdd: 7 }, bio: '继承了井下急救手册的修灯匠。' },
+  drill: { name: '钻头', passive: '钻岩远钩', detail: '钩子能钻穿岩石、石柱和岩层（门和金库墙照挡）。钩得越远，那块矿甩出去越疼：每 100 远 +8%，最多 +40%。拉回 ×0.90。',
+    hook: { reel: 0.90, pull: 1.10, drill: 1 }, mods: { reachDmgPer: 0.08, reachDmgMax: 0.4 },
+    bio: '在硬岩带打了二十年炮眼的凿岩工。' },
 };
 
 const DEFAULT_CHARACTERS = Object.keys(CHARACTERS);
@@ -1347,7 +1350,7 @@ function bankOre(p, ore, bonus = 0) {
     if (encounter.growthMode === 'mine' && isAdvancedOre(ore)) encounter.advancedGathered++;
   }
   if (premium) showBuildEffect(p, `估价入库 · ${creditedValue} 金`);
-  return { ...ore.type, creditedValue };
+  return { ...ore.type, creditedValue, reach: ore.reach ?? 0, drilled: ore.drilled ?? 0 };
 }
 
 function finishReel(p, ore) {
@@ -2060,7 +2063,10 @@ function roomAction(id) {
 
 // 井口选人：和路线、结算一样是 426×240 的像素舞台。左边升降站木台上站着四位矿工（局内同一套小人，放大 2 倍），
 // 右边纸板写当前角色的被动和两张专属牌，下面是出发按钮。按钮上的 data-crew-* 和以前一样，联机消息不变。
-const CREW_PICK_X = [44, 104, 164, 224];   // 四位矿工站位（舞台 x，身体中线）
+// 矿工站位（舞台 x，身体中线）：四位时每 60 一位；五位起每 49 一位、按钮收窄成 48（.crew5-lineup.tight），右边纸板不动
+// 5 人排一排时被动名分成两半：窄屏放不下就 2+2 两行，不会 3+1
+const halves = text => { const k = Math.ceil(text.length / 2); return `<span class="half">${text.slice(0, k)}</span><span class="half">${text.slice(k)}</span>`; };
+const CREW_PICK_X = n => n <= 4 ? [44, 104, 164, 224] : Array.from({ length: n }, (_, i) => 32 + i * 49);
 function renderCrewSetup() {
   chapterTitle.textContent = '井口选人';
   const placement = currentPlayerCount === 1 ? '从顶台中央向下出钩。灯油耗尽时，本局结束。'
@@ -2088,6 +2094,8 @@ function renderCrewSetup() {
     sentUnlocks = chapter.runSeed + ':' + myUnlocks;
     online.send({ type: 'crew', kind: 'unlocks', id: myUnlocks });
   }
+  const pickX = CREW_PICK_X(Object.keys(CHARACTERS).length);
+  const pickHalf = pickX.length > 4 ? 24 : 30;
   const pickedBy = id => seatsShown ? team.filter(p => (!online || online.isConnected(p.slot)) && p.character === id) : [];
   // 井深：通关过一次才出现。同屏直接选；联机房主选，开房时先把自己上次选的档告诉服务器，队友只看
   const deepStore = readDeepStore();
@@ -2125,17 +2133,17 @@ function renderCrewSetup() {
         </button>`;
       }).join('')}
     </div>` : ''}
-    <div class="crew5-lineup" role="group" aria-label="为 ${miner.id} 选择职业">
+    <div class="crew5-lineup${pickX.length > 4 ? ' tight' : ''}" role="group" aria-label="为 ${miner.id} 选择职业">
       ${Object.entries(CHARACTERS).map(([id, character], index) => `
         <button type="button" class="crew5-pick" data-crew-control="character-${id}"
           data-crew-choice="character" value="${id}" aria-pressed="${id === miner.character}"
-          style="left:${CREW_PICK_X[index] - 30}px">
+          style="left:${pickX[index] - pickHalf}px">
           <span class="crew5-glow" aria-hidden="true"></span>
           <span class="crew5-sprite" aria-hidden="true" style="background-image:url('${charArt(id, 'idle')}')"></span>
           <span class="crew5-chips" aria-hidden="true">${pickedBy(id).map(p =>
             `<i class="s${p === miner ? ' me' : ''}" style="--seat-accent:${p.color}">${p.id}</i>`).join('')}</span>
           <span class="crew5-name ui5-tag${id === miner.character ? ' on' : ''}">${character.name}</span>
-          <span class="crew5-passive s">${character.passive}</span>
+          <span class="crew5-passive s">${pickX.length > 4 ? halves(character.passive) : character.passive}</span>
         </button>`).join('')}
     </div>
     <section class="crew5-info ui5-paper" aria-label="${role.name}的本事">
@@ -3468,9 +3476,19 @@ function blocksHookPath(pit, x, y, body) {
   return Math.hypot(body.x - pit.x - t * dx, body.y - pit.y - t * dy) <= radius + HOOK_HIT_RADIUS;
 }
 
+// 钻头的钩子钻得穿普通岩石、石柱和岩层；门（落闸、金库门）和金库墙照挡，金库还得开门
+function drillableRock(rock) {
+  return !rock.doorId && !String(rock.wallId ?? '').startsWith('vault');
+}
+
+function hookDrills(p) {
+  return Boolean(p?.hookProfile?.drill);
+}
+
 function hasClearHookPath(pit, x, y) {
+  const drills = hookDrills(pit.player);
   return inHookReach(pit, x, y) &&
-    !terrain.some(rock => rock.alive && blocksHookPath(pit, x, y, rock)) &&
+    !terrain.some(rock => rock.alive && !(drills && drillableRock(rock)) && blocksHookPath(pit, x, y, rock)) &&
     !worldContact(pit.x, pit.y, x - pit.x, y - pit.y, HOOK_HIT_RADIUS, 'supply') &&
     !monsters.some(m => m.alive && !m.worldIntangible && !huggingMiner(pit.player, m) && blocksHookPath(pit, x, y, m));
 }
@@ -3740,6 +3758,21 @@ function returnEmptyHook(p, hook) {
   playSound('hookReturnEmpty', p);
 }
 
+// 这一段路上钻穿的岩石记进 h.bored（地形下标，联机能直接同步），每块冒一下石屑；凿岩机能量在这里给
+function drillThroughRocks(p, h, x, y, dx, dy) {
+  terrain.forEach((rock, index) => {
+    if (!rock.alive || !drillableRock(rock) || h.bored?.includes(index)) return;
+    if (!firstContact([rock], x, y, dx, dy, HOOK_HIT_RADIUS)) return;
+    (h.bored ??= []).push(index);
+    trainingCount(p, 'drills');
+    tutorialHint(p, 'drill');
+    addEffect({ kind: 'spark', x: rock.x, y: rock.y, r: rock.r * 0.6, color: '#d1b9a0', count: 6, life: 0.22, maxLife: 0.22 });
+    playSound('drillRock', p);
+    const jackhammer = p.deckState?.powers.jackhammer;
+    if (jackhammer && h.bored.length <= jackhammer.maxPerHook) Deck.addEnergy(p.deckState, jackhammer.rockEnergy);
+  });
+}
+
 function catchHookOre(p, h, ore, reelMult = 1) {
   if (!canPull(p, ore.type)) {
     returnEmptyHook(p, h);
@@ -3754,6 +3787,9 @@ function catchHookOre(p, h, ore, reelMult = 1) {
   ore.alive = false;
   ore.grabX = h.x = ore.x;
   ore.grabY = h.y = ore.y;
+  // 钻头按这一钩钩出去多远加伤、碎岩弹按钻穿几块岩石加伤：跟着这块矿进矿袋
+  ore.reach = Math.round(h.travelled ?? 0);
+  ore.drilled = h.bored?.length ?? 0;
   h.carrying = { kind: 'ore', data: ore };
   h.state = 'reel';
   h.reelTime = 0;
@@ -3780,7 +3816,8 @@ function flingOrThrow(p) {
   if (!p || p.downed || chapter.phase !== 'combat' || ridingLift() || guideHold() || isRescueWalking(p) || combatTime < p.flingReadyAt) return;
   const h = p.hook;
   if (h?.state === 'reel' && canFlingReelingOre(p, h)) {
-    const type = h.carrying.data.type;
+    const caught = h.carrying.data;
+    const type = { ...caught.type, reach: caught.reach ?? 0, drilled: caught.drilled ?? 0 };
     p.hook = null;
     trainingCount(p, 'reelFlings');
     launchMine(p, type, null, throwAngle(p, h), h.x, h.y, h.reelTime < REEL_BEFORE_FLING);
@@ -4762,12 +4799,14 @@ function updateHook(p, dt, step) {
     const monsterHit = firstContact(monsters.filter(m => !(encounter.world && m.worldIntangible) && !huggingMiner(p, m)), x, y, dx, dy, HOOK_HIT_RADIUS);
     const freeOres = encounter.training || encounter.pedestals ? ores.filter(ore => !ore.pedestal || ore.ownerSlot === p.slot) : ores;
     const oreHit = firstContact(freeOres, x, y, dx, dy, HOOK_HIT_RADIUS, ORE_GRAB_PADDING, p.bagAim ? 1.25 : 1);
-    const rockHit = firstContact(terrain, x, y, dx, dy, HOOK_HIT_RADIUS);
+    const drills = hookDrills(p);
+    const rockHit = firstContact(drills ? terrain.filter(rock => !drillableRock(rock)) : terrain, x, y, dx, dy, HOOK_HIT_RADIUS);
     const mechHit = worldContact(x, y, dx, dy, HOOK_HIT_RADIUS, 'hook', h);
     const fraction = Math.min(monsterHit?.t ?? 1, oreHit?.t ?? 1, rockHit?.t ?? 1, mechHit?.t ?? 1);
     h.x = x + dx * fraction;
     h.y = y + dy * fraction;
     h.travelled = (h.travelled ?? 0) + distance * fraction;
+    if (drills) drillThroughRocks(p, h, x, y, dx * fraction, dy * fraction);
     if (rockHit && rockHit.t === fraction) {
       addEffect({ kind: 'spark', x: h.x, y: h.y, r: 6, color: '#d1b9a0',
         count: 5, life: 0.18, maxLife: 0.18 });
@@ -5222,6 +5261,22 @@ const HOOK_HEADS = {
     '.....#mB####mB#.',
     '......#mmmmmB#..',
     '.......######...',
+  ] },
+  // 钻头：朝前的螺旋钻尖，亮暗斜纹交替像螺纹
+  drill: { colors: ['#5a5f70', '#9aa2b4', '#e4ecf6'], pixels: [
+    '....##..........',
+    '...#sh##........',
+    '...#SBBh#.......',
+    '...#SBhBB##.....',
+    '...#ShBBhBB##...',
+    '####Shhmhhmhh##.',
+    '#SSSShmhhmhhmhh#',
+    '####Smhhmhhmh##.',
+    '...#Smmsmms##...',
+    '...#Smsmm##.....',
+    '...#Ssmm#.......',
+    '...#sm##........',
+    '....##..........',
   ] },
   ledger: { colors: ['#786048', '#cea659', '#fff0a9'], pixels: [
     '...###..###.....',

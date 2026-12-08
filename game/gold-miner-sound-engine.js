@@ -1263,6 +1263,11 @@ const SoundEngine = (() => {
   const sfx = {
     hookCast() { sweep(260, 900, 0.14, { type: 'triangle', gain: 0.18 }); },
     hookReturnEmpty() { sweep(700, 220, 0.18, { type: 'triangle', gain: 0.12 }); },
+    // 钻头的钩子钻穿一块岩石：一声短促的碎石沙沙，带一点钻头的嗡
+    drillRock() {
+      noiseBurst(0.07, { filterFreq: 1800, type: 'bandpass', gain: 0.2, short: true });
+      sweep(240, 160, 0.06, { type: 'square', gain: 0.07 });
+    },
 
     // Pitched to the chord that is playing right now, so pickups always harmonise.
     catchMineral(rarity = 'common') {

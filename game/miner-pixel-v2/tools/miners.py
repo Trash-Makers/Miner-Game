@@ -470,6 +470,73 @@ CHARS['keeper'] = dict(
 )
 
 
+# 钻头：黄色安全帽带头灯、圆护目镜、灰面巾、锈橙背带工装，背后斜背一把螺旋钻
+def _auger():
+    """斜背的螺旋钻：钻尖朝右上，越往下越粗，亮暗斜纹交替像螺纹；底下是钻机机身。"""
+    W = 15
+    rows = []
+    for r in range(11):
+        row = ['.'] * W
+        thick = 1 if r == 0 else 2 if r < 3 else 3 if r < 7 else 4
+        x = 13 - r
+        for i in range(thick):
+            xx = x + i - (thick - 1) // 2
+            if 0 <= xx < W:
+                stripe = (r + i) % 3
+                row[xx] = 'W' if r == 0 else ('T', 't', '9')[stripe]
+        rows.append(''.join(row))
+    rows += [
+        '.LLLLl8........',
+        'LLyYYl8........',
+        'Llyyll8........',
+        'Lllll88........',
+        '.l8888.........',
+    ]
+    return rows
+
+
+CHARS['drill'] = dict(
+    mats={'a': ('gold', 3), 'b': ('rust', 3), 'c': ('rust', 3), 'd': ('rust', 2), 'f': ('leather', 2),
+          'g': ('cyan', 3), 'h': ('gray', 2), 'l': ('iron', 3), 't': ('iron', 5), 'y': ('amber', 3)},
+    digits={'a': '1', 'b': '2', 'c': '3', 'd': '4', 'f': '5', 'g': '6', 'h': '7', 'l': '8', 't': '9', 'y': '0'},
+    head=(15, 8, [
+        '.......AAAA.......',
+        '.....AAaWWaa1.....',
+        '....AAaaWWaaa1....',
+        '....Aaaaaaaaaa1...',
+        '...Aaaaaaaaaaaa1..',
+        '.AAaaaaaaaaaaaaa1.',
+        '..1111111111111...',
+        '...8LLLLLLLLLL8...',
+        '...LGGgLKKLGGgL...',
+        '...LGWgLKKLGWgL...',
+        '...8LLLKKKKLLL8...',
+        '....KKKKKKKKKKk...',
+        '....HhhhhhhhhhH...',
+        '....hhhhhhhhhh7...',
+        '.....h7hhhhh77....',
+        '.......7777.......',
+    ]),
+    blink={9: '...LGggLKKLGggL...'},
+    hurt={8: '...LgGgLKKLgGgL...', 9: '...LGgGLKKLGgGL...', 13: '....hh7hhhh7hh7...'},
+    torso=(16, 26, [
+        '...CCcccccc3....',
+        '.BBBLbbbbbLbb2..',
+        '.BbbLbbbbbLbb2..',
+        '.BbbLBBBBbLbb2..',
+        '.BbbLBbbb2Lbb2..',
+        '.BbbLB2222Lbb2..',
+        '.Bbbbbbbbbbbb2..',
+        '.Bbbbbbbbbbbb2..',
+        '.LLllllyYllll8..',
+        '.Bbbbb2..2bbb2..',
+        '..bbbb2..2bbb2..',
+    ]),
+    back=((28, 4, _auger()), False),
+    prop=None,
+)
+
+
 # ---------------------------------------------------------------- 拼装
 def part(rows_def, keymap, dx=0, dy=0, patch=None):
     ox, oy, rows = rows_def

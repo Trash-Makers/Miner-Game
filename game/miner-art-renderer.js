@@ -20,7 +20,7 @@
     failed.add(file);
     swap(file);
   }
-  for (const id of ['ledger', 'hammer', 'scout', 'keeper']) {
+  for (const id of ['ledger', 'hammer', 'scout', 'keeper', 'drill']) {
     for (const pose of ['portrait', 'avatar', 'idle', 'walk']) {
       const file = `${id}/${pose}.png`;
       const probe = new Image();

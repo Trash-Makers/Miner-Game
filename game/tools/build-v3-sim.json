@@ -187,6 +187,50 @@
    "bossSec": 41.89049773755657,
    "bossDps": 28.02171942180044,
    "nextChapterKPM": null
+  },
+  {
+   "ch": "drill",
+   "stage": "起始",
+   "chapter": 1,
+   "killsPerMin": 12.444355742990632,
+   "throwsPerKill": 2.177177894569199,
+   "cardsPerMin": 25.198078220612935,
+   "bossSec": 30.175757575757572,
+   "bossDps": 12.15475139689971,
+   "nextChapterKPM": null
+  },
+  {
+   "ch": "drill",
+   "stage": "第1章末",
+   "chapter": 1,
+   "killsPerMin": 16.103367908335315,
+   "throwsPerKill": 1.867757572427641,
+   "cardsPerMin": 33.9451674252122,
+   "bossSec": 26.033249158249163,
+   "bossDps": 14.3655432628303,
+   "nextChapterKPM": 12.4801480556505
+  },
+  {
+   "ch": "drill",
+   "stage": "第2章末",
+   "chapter": 2,
+   "killsPerMin": 15.904456536687967,
+   "throwsPerKill": 1.9211288516379856,
+   "cardsPerMin": 29.940463851408456,
+   "bossSec": 31.844160353535358,
+   "bossDps": 20.50507469609278,
+   "nextChapterKPM": 9.034112004237814
+  },
+  {
+   "ch": "drill",
+   "stage": "第3章末",
+   "chapter": 3,
+   "killsPerMin": 19.90744627304553,
+   "throwsPerKill": 1.4865648917478187,
+   "cardsPerMin": 30.882558752387222,
+   "bossSec": 41.971254208754225,
+   "bossDps": 28.00971553867383,
+   "nextChapterKPM": null
   }
  ]
 }

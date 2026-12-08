@@ -13,7 +13,7 @@ OUT = os.path.join(os.path.dirname(__file__), '..', 'characters')
 
 
 def build():
-    for cid in ['ledger', 'hammer', 'scout', 'keeper']:
+    for cid in ['ledger', 'hammer', 'scout', 'keeper', 'drill']:
         d = os.path.join(OUT, cid)
         os.makedirs(d, exist_ok=True)
         fr = M.frames(cid)

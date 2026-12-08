@@ -303,6 +303,21 @@ function applyDeckEvents(p, events) {
         }
         break;
       }
+      case 'quarry': {
+        // 开凿 / 顺着矿脉：从离自己最近的岩石（钻得穿的那种）上凿下矿渣，落在岩石后面；房里没有岩石就落在坑边
+        const pit = slots[p.slot];
+        const rocks = terrain.filter(rock => rock.alive && drillableRock(rock) && inHookReach(pit, rock.x, rock.y))
+          .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+        for (let i = 0; i < value; i++) {
+          const rock = rocks[i % Math.max(1, rocks.length)];
+          if (rock) {
+            addEffect({ kind: 'spark', x: rock.x, y: rock.y, r: rock.r * 0.7, color: '#d1b9a0', count: 8, life: 0.25, maxLife: 0.25 });
+            const away = Math.atan2(rock.y - pit.y, rock.x - pit.x);
+            spawnReachableOre(pit, SLAG, { x: rock.x + Math.cos(away) * (rock.r + 18), y: rock.y + Math.sin(away) * (rock.r + 18) });
+          } else spawnReachableOre(pit, SLAG);
+        }
+        break;
+      }
       case 'burnAll': for (const m of monsters) if (m.alive && m.status?.burn) addBurn(m, p, value); break;
       case 'burnEveryone': for (const m of monsters) if (m.alive) addBurn(m, p, value); break;
       case 'zapAll':
@@ -525,9 +540,13 @@ function setupTraining() {
     const spec = trainingSpec(p);
     const lane = encounter.training[p.slot] = {
       kills: 0, interrupts: 0, shieldBlock: 0, pedestal: false, done: false, hint: '', seen: [],
-      reels: 0, reelFlings: 0, oreBlocks: 0, step: 0, base: null, oreAt: 0,
+      reels: 0, reelFlings: 0, oreBlocks: 0, drills: 0, step: 0, base: null, oreAt: 0,
     };
     tutorialHint(p, 'start');
+    // 钻头的课：在矿前面摆几块岩石，让钩子钻过去
+    for (const rock of spec.rocks ?? []) {
+      terrain.push({ x: p.x + rock.dx, y: p.y + rock.depth, r: rock.r, alive: true, angle: (rock.dx * 0.07) % Math.PI, kind: 'rock' });
+    }
     for (const ore of spec.ores) {
       const type = ore.size === 'slag' ? SLAG :
         makeOreType(ORE_SIZES.find(size => size.id === ore.size), ORE_RARITIES.find(rarity => rarity.id === ore.rarity));
@@ -651,6 +670,7 @@ function tutorialChallengeMissing(p) {
   }
   if (lane.interrupts < (target.interrupts ?? 0)) return '先打断一次蓄力';
   if (lane.shieldBlock < (target.shieldBlock ?? 0)) return '先用灯罩挡一次伤害';
+  if (lane.drills < (target.drills ?? 0)) return '先让钩子钻穿一块岩石';
   return '';
 }
 
@@ -931,7 +951,8 @@ function throwProfile(p, type, consumed = {}) {
   const ore = oreBuildInfo(type);
   const input = {
     consumed, powers: p.deckState?.powers, charMods: CHARACTERS[p.character].mods, ore,
-    player: { shield: p.buildShield, gold: p.gold, combo: p.combo, oil: p.oil, maxOil: p.maxOil, summons: p.summons.length },
+    player: { shield: p.buildShield, gold: p.gold, combo: p.combo, oil: p.oil, maxOil: p.maxOil, summons: p.summons.length,
+      reach: type.reach ?? 0, drilled: type.drilled ?? 0 },
   };
   const prof = isTraining() ? composeThrow({ ...input, items: p.equipment }) : V4.composeThrow({ ...input, rack: p.rack });
   if (ore.size === 'diamond') prof.base = type.size.damage;
@@ -1751,6 +1772,7 @@ function renderBuildHUD() {
       `击败 ${lane.kills}/${objective.kills}`,
       objective.interrupts && `打断 ${Math.min(lane.interrupts, objective.interrupts)}/${objective.interrupts}`,
       objective.shieldBlock && `灯罩挡伤 ${Math.min(lane.shieldBlock, objective.shieldBlock)}/${objective.shieldBlock}`,
+      objective.drills && `钻穿岩石 ${Math.min(lane.drills, objective.drills)}/${objective.drills}`,
       objective.pedestal && (lane.pedestal ? '已取道具' : '钩取展台'),
     ].filter(Boolean).join(' · ');
     const hint = controlText(p, lane.hint).replace(/^(每)?收回一块矿 \+1 矿能[^。]*。/, '收回矿石点亮矿能灯。')

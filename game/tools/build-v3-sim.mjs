@@ -8,7 +8,10 @@ const CHAR = {
   scout: { cast: 1.35, reel: 1.30, largeReel: 1, tail: 0.45, throwDmgAdd: 0, pref: { small: 0.55, medium: 0.45, large: 0 } },
   keeper: { cast: 1.0, reel: 1.0, largeReel: 1, tail: 0.55, throwDmgAdd: 0, pref: { small: 0.30, medium: 0.50, large: 0.20 } },
   ledger: { cast: 1.0, reel: 0.85, largeReel: 1, tail: 0.55, throwDmgAdd: 0, pref: { small: 0.30, medium: 0.50, large: 0.20 } },
+  // 钻头：钩子钻得穿岩石，挑得到远处的中大矿；平均钩出 120~300 远，约一半的钩子钻穿 1~2 块岩石
+  drill: { cast: 1.0, reel: 0.90, largeReel: 1.1, tail: 0.55, throwDmgAdd: 0, drill: true, pref: { small: 0.25, medium: 0.50, large: 0.25 } },
 };
+const DRILL_MODS = { reachDmgPer: 0.08, reachDmgMax: 0.4 }; // 和 index.html CHARACTERS.drill.mods 一致
 const REEL_T = { small: 0.55, medium: 0.8, large: 1.45, slag: 0.5 };
 const RARITY_BY_CH = [
   { common: 0.80, tnt: 0.08, crystal: 0.09, abyss: 0.03 },
@@ -45,6 +48,12 @@ const BUILDS = {
     { add: ['l_bid', 'l_fuse', 'l_purse'], up: ['l_assay'], items: ['it_mark', 'it_lens'], gold: 120 },
     { add: ['l_appraise', 'l_compound', 'l_order'], up: ['strike', 'l_bid'], remove: ['guard'], items: ['it_fuse', 'it_burst'], gold: 250 },
     { add: ['l_gavel', 'l_chainmine', 'l_grand'], up: ['l_fuse', 'l_compound', 'strike'], items: ['my_midas', 'it_steel'], gold: 380 },
+  ],
+  drill: [
+    { add: [], up: [], items: [], gold: 0 },
+    { add: ['d_deep', 'd_long', 'd_through'], up: ['d_bore'], items: ['it_crackwedge', 'it_bearing'], gold: 120 },
+    { add: ['d_bit', 'd_spin', 'd_vein'], up: ['strike', 'd_deep'], remove: ['guard'], items: ['it_steel', 'it_twin'], gold: 250 },
+    { add: ['d_far', 'd_drive', 'd_jackhammer'], up: ['d_bit', 'd_spin', 'strike'], remove: ['strike'], items: ['my_gravity', 'it_split'], gold: 380 },
   ],
 };
 function buildAt(ch, stage) {
@@ -108,6 +117,7 @@ function simulate(ch, stage, chapter, mode, seconds = 120, seed = 1, hpMult = 1)
         case 'directAim': aimBoost = true; break;
         case 'instantReel': instant = true; break;
         case 'spawn': if (v.kind === 'slag') nextSlag += v.n; else nextTnt += v.n; break;
+        case 'quarry': nextSlag += v; break;
         case 'burnAll': for (const f of foes) if (f.st.burn > 0) apply(f, 'burn', v); break;
         case 'burnEveryone': for (const f of foes) apply(f, 'burn', v); break;
         case 'fuseAll': for (const f of foes) apply(f, 'fuse', v); break;
@@ -181,9 +191,14 @@ function simulate(ch, stage, chapter, mode, seconds = 120, seed = 1, hpMult = 1)
     playCards();
     // 甩出（20% 的甩出落空：矿和装填照样消耗）
     const miss = rng() < 0.2;
+    if (cp.drill) {
+      P.reach = ore.close ? 60 + rng() * 60 : 120 + rng() * 180;
+      P.drilled = ore.close ? 0 : rng() < 0.5 ? (rng() < 0.4 ? 2 : 1) : 0;
+      if (st.powers.jackhammer) st.energy = Math.min(B.deckModsFrom(st.items).energyMax, st.energy + st.powers.jackhammer.rockEnergy * Math.min(P.drilled, st.powers.jackhammer.maxPerHook));
+    }
     const consumed = B.Deck.consumeThrow(st, ore);
     runFx(consumed.events);
-    const prof = B.composeThrow({ items, consumed, powers: st.powers, charMods: { throwDmgAdd: cp.throwDmgAdd }, player: P, ore });
+    const prof = B.composeThrow({ items, consumed, powers: st.powers, charMods: cp.drill ? { throwDmgAdd: 0, ...DRILL_MODS } : { throwDmgAdd: cp.throwDmgAdd }, player: P, ore });
     const ghosts = 1 + (prof.twin ?? 0) * 0.5 + (prof.echo ?? 0) + (info.doubleCatch ? 0.6 : 0);
     foes.sort((x, y) => x.hp - y.hp); // 先打残血的
     const main = foes[0];
@@ -229,7 +244,8 @@ function avg(ch, stage, chapter, mode, hpMult = 1) {
 
 // v3 怪物血量系数（相对现有 MONSTER_BALANCE，所有人数同乘）。由下面的校准得出，改这里再跑一遍即可
 const HP_MULT = { normal: B.MONSTER_HP_MULT.normal, boss: B.MONSTER_HP_MULT.boss };
-const CHARS = Object.keys(CHAR);
+const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice(7);
+const CHARS = Object.keys(CHAR).filter(ch => !ONLY || ONLY.split(',').includes(ch));
 const LABEL = ['起始', '第1章末', '第2章末', '第3章末'];
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 if (process.argv.includes('--calibrate')) {

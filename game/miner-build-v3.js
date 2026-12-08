@@ -165,6 +165,27 @@
     C('l_grand', '总调度', 'ledger', 'supply', 'power', 'rare', 2, { power: { id: 'grand', spawnEvery: 5, slagDmg: 0.6 } }, { power: { id: 'grand', spawnEvery: 3.5, slagDmg: 0.6 } }, '本场：每 5 秒在最需要的队友坑边生成矿渣；矿渣伤害 +60%（+：每 3.5 秒）', { tags: ['blast'] }),
   ]);
 
+  // ---- 钻头 drill：深钻（钩得越远越疼 / 穿透）+ 碎岩（钻穿的岩石变弹药 / 矿渣）
+  // reach = 这块矿被钩回来时钩子走了多远（像素），drilled = 那一钩钻穿了几块岩石；都跟着矿进矿袋
+  addCards([
+    C('d_bore', '长钻', 'drill', 'sig', 'attack', 'starter', 1, { load: { dmg: 0.2, pierce: 1, scale: { by: 'reach', per: 0.06, max: 0.3 } } }, { load: { dmg: 0.3, pierce: 1, scale: { by: 'reach', per: 0.08, max: 0.4 } } }, '下一甩 +20% 并穿透 1 个；这块矿钩得每远 100 再 +6%（最多 +30%）（+：+30%，每 100 +8%，最多 +40%）', { tags: ['heavy'] }),
+    C('d_quarry', '开凿', 'drill', 'sig', 'skill', 'starter', 1, { quarry: 1, shield: 4 }, { quarry: 2, shield: 4 }, '从离你最近的岩石上凿下 1 块矿渣（没有岩石就落在你坑边），+4 灯罩（+：2 块）', { tags: ['lamp'] }),
+    C('d_long', '加长钻杆', 'drill', 'bore', 'skill', 'common', 0, { hookBuff: { range: 0.3, cast: 0.2, count: 2 } }, { hookBuff: { range: 0.3, cast: 0.2, count: 3 } }, '接下来 2 次出钩射程 +30%、出钩 +20%（+：3 次）', { tags: ['swift'] }),
+    C('d_deep', '深孔', 'drill', 'bore', 'attack', 'common', 1, { load: { dmg: 0.2, scale: { by: 'reach', per: 0.1, max: 0.5 } } }, { load: { dmg: 0.3, scale: { by: 'reach', per: 0.12, max: 0.6 } } }, '下一甩 +20%，这块矿钩得每远 100 再 +10%（最多 +50%）（+：+30%，每 100 +12%，最多 +60%）', { tags: ['heavy'] }),
+    C('d_through', '贯穿', 'drill', 'bore', 'attack', 'common', 1, { load: { dmg: 0.15, pierce: 1, crack: 1 } }, { load: { dmg: 0.25, pierce: 2 } }, '下一甩 +15%，穿透 1 个敌人，挂 1 层裂纹（+：+25%，穿透 2 个）', { tags: ['heavy'] }),
+    C('d_spin', '螺旋钻', 'drill', 'bore', 'attack', 'uncommon', 2, { load: { mult: 1.3, pierce: 1, crack: 2 } }, { load: { mult: 1.5 } }, '下一甩 ×1.3，穿透 1 个，挂 2 层裂纹（+：×1.5）', { tags: ['heavy'] }),
+    C('d_bit', '金刚钻头', 'drill', 'bore', 'power', 'uncommon', 1, { power: { id: 'bit', reachAdd: 0.04, reachMaxAdd: 0.2 } }, { cost: 0 }, '本场：钻岩远钩每 100 远再 +4%，上限再 +20%（+：0 费）', { tags: ['heavy'] }),
+    C('d_far', '穿山', 'drill', 'bore', 'attack', 'rare', 2, { load: { scale: { by: 'reach', per: 0.2, max: 1.2 }, capBreak: 1 } }, { cost: 1 }, '下一甩这块矿钩得每远 100 +20%（最多 +120%），Boss 单发上限抬到 50%（+：1 费）', { tags: ['heavy'] }),
+    C('d_drive', '一钻到底', 'drill', 'bore', 'power', 'rare', 2, { power: { id: 'drive', pierce: 1 } }, { cost: 1 }, '本场：每一甩多穿透 1 个敌人（+：1 费）', { tags: ['heavy'] }),
+    C('d_rubble', '碎岩弹', 'drill', 'rubble', 'attack', 'common', 1, { load: { dmg: 0.1, scale: { by: 'drilled', per: 0.2, max: 0.8 } } }, { load: { dmg: 0.2, scale: { by: 'drilled', per: 0.25, max: 1.0 } } }, '下一甩 +10%；钩这块矿时每钻穿 1 块岩石再 +20%（最多 +80%）（+：+20%，每块 +25%，最多 +100%）', { tags: ['heavy'] }),
+    C('d_dust', '岩粉', 'drill', 'rubble', 'skill', 'common', 1, { slow: { pct: 0.3, sec: 3 }, shield: 4 }, { slow: { pct: 0.3, sec: 5 }, shield: 6 }, '扬起岩粉：所有敌人减速 30% 持续 3 秒，+4 灯罩（+：5 秒 / 6 灯罩）', { tags: ['lamp'] }),
+    C('d_slagshot', '矿渣霰弹', 'drill', 'rubble', 'attack', 'common', 1, { load: { dmg: 0.1, aoe: { r: 70, pct: 0.5 } } }, { load: { dmg: 0.2, aoe: { r: 70, pct: 0.7 } } }, '下一甩 +10%，命中时向周围 70 溅射 50% 伤害（+：+20%，溅射 70%）', { tags: ['blast'] }),
+    C('d_vein', '顺着矿脉', 'drill', 'rubble', 'skill', 'uncommon', 1, { quarry: 2, draw: 1 }, { quarry: 3, draw: 1 }, '从最近的岩石上凿下 2 块矿渣，抽 1 张（+：3 块）', { tags: ['blast'] }),
+    C('d_jackhammer', '凿岩机', 'drill', 'rubble', 'power', 'uncommon', 1, { power: { id: 'jackhammer', rockEnergy: 0.25, maxPerHook: 2 } }, { cost: 0 }, '本场：钩子每钻穿 1 块岩石 +0.25 矿能（每钩最多 2 块）（+：0 费）', { tags: ['swift'] }),
+    C('d_cavein', '塌方', 'drill', 'rubble', 'attack', 'rare', 2, { load: { mult: 1.6, aoe: { r: 110, pct: 0.7, crack: 1 } } }, { cost: 1 }, '消耗。下一甩 ×1.6，命中时向周围 110 溅射 70% 伤害并挂 1 层裂纹（+：1 费）', { tags: ['blast'], exhaust: true }),
+    C('d_tunnel', '地道战', 'drill', 'rubble', 'power', 'rare', 2, { power: { id: 'tunnel', slagDmg: 0.5, slagReel: 0.5 } }, { cost: 1 }, '本场：甩矿渣伤害 +50%，收矿渣 +50% 速度（+：1 费）', { tags: ['blast'] }),
+  ]);
+
   // ---- 无色牌（任何角色都可能拿到，约 10% 出现率）
   addCards([
     C('n_lampoil', '应急灯油', 'any', 'colorless', 'skill', 'uncommon', 0, { oil: 15 }, { oil: 22 }, '消耗。+15 灯油（+：22）', { exhaust: true, tags: ['lamp'] }),
@@ -250,6 +271,22 @@
     l_order: '在离你最近的敌人前方生成一块大 TNT 矿',
     l_chainmine: '本场：引信引爆时给最近的另一个敌人挂 3 层引信，直接连爆',
     l_grand: '本场：每 3.5 秒在最需要的队友坑边生成矿渣；矿渣伤害 +60%',
+    d_bore: '下一甩 +30% 并穿透 1 个；这块矿钩得每远 100 再 +8%（最多 +40%）',
+    d_quarry: '从离你最近的岩石上凿下 2 块矿渣（没有岩石就落在你坑边），+4 灯罩',
+    d_long: '接下来 3 次出钩射程 +30%、出钩 +20%',
+    d_deep: '下一甩 +30%，这块矿钩得每远 100 再 +12%（最多 +60%）',
+    d_through: '下一甩 +25%，穿透 2 个敌人，挂 1 层裂纹',
+    d_spin: '下一甩 ×1.5，穿透 1 个，挂 2 层裂纹',
+    d_bit: '本场：钻岩远钩每 100 远再 +4%，上限再 +20%',
+    d_far: '下一甩这块矿钩得每远 100 +20%（最多 +120%），Boss 单发上限抬到 50%',
+    d_drive: '本场：每一甩多穿透 1 个敌人',
+    d_rubble: '下一甩 +20%；钩这块矿时每钻穿 1 块岩石再 +25%（最多 +100%）',
+    d_dust: '扬起岩粉：所有敌人减速 30% 持续 5 秒，+6 灯罩',
+    d_slagshot: '下一甩 +20%，命中时向周围 70 溅射 70% 伤害',
+    d_vein: '从最近的岩石上凿下 3 块矿渣，抽 1 张',
+    d_jackhammer: '本场：钩子每钻穿 1 块岩石 +0.25 矿能（每钩最多 2 块）',
+    d_cavein: '消耗。下一甩 ×1.6，命中时向周围 110 溅射 70% 伤害并挂 1 层裂纹',
+    d_tunnel: '本场：甩矿渣伤害 +50%，收矿渣 +50% 速度',
     n_lampoil: '消耗。+22 灯油',
     n_double: '下一甩 ×2，并穿透 1 个敌人',
     n_shuffle: '弃掉其余手牌，重新抽满，再 +1 矿能',
@@ -266,12 +303,14 @@
     scout: ['strike', 'strike', 'guard', 'guard', 's_snap', 's_double'],
     keeper: ['strike', 'strike', 'guard', 'guard', 'k_aid', 'k_anchor'],
     ledger: ['strike', 'strike', 'guard', 'guard', 'l_assay', 'l_dispatch'],
+    drill: ['strike', 'strike', 'guard', 'guard', 'd_bore', 'd_quarry'],
   };
   const CHAR_ARCHETYPES = {
     hammer: { siege: '破城：拉大矿叠裂纹，一锤开山', blood: '血契：烧自己的灯油换爆发和灼痕' },
     scout: { pack: '狼群：小矿连甩、分裂、刷连钩', snipe: '截击：打断、连锁电击、控节奏' },
     keeper: { sanct: '圣所：灯罩和灯油养全队', anchor: '锚定：定身减速，给队友开窗口' },
     ledger: { auction: '拍卖：金币就是火力，标价收割', supply: '调度：造矿渣和 TNT，炸成一片' },
+    drill: { bore: '深钻：钩得越远打得越疼，一钻穿一排', rubble: '碎岩：钻穿的岩石变成弹药' },
   };
 
   // 卡面数据（升级后浅合并）
@@ -411,6 +450,13 @@
     if (size === 'large' && powers.bearing) prof.add += powers.bearing.largeDmg;
     if (size === 'large' && powers.avalanche) prof.aoe = { r: 80, pct: powers.avalanche.largeSplash, crack: powers.avalanche.splashCrack };
     if (ore.size === 'slag' && powers.grand) prof.add += powers.grand.slagDmg;
+    if (ore.size === 'slag' && powers.tunnel) prof.add += powers.tunnel.slagDmg;
+    // 钻头被动：这块矿钩得越远越疼（金刚钻头加每 100 的比例和上限）
+    if (charMods.reachDmgPer && player.reach) {
+      const per = charMods.reachDmgPer + (powers.bit?.reachAdd ?? 0);
+      prof.add += Math.min(charMods.reachDmgMax + (powers.bit?.reachMaxAdd ?? 0), player.reach / 100 * per);
+    }
+    if (powers.drive) prof.pierce += powers.drive.pierce;
     if (consumed.immolate?.stacks) prof.add += consumed.immolate.perOilLoss * consumed.immolate.stacks;
     if (player.shield && (im.shieldDmg || powers.eternal)) prof.add += player.shield * ((im.shieldDmg ?? 0) + (powers.eternal?.shieldDmg ?? 0));
     if (im.dmgPer100Gold && player.gold) prof.add += Math.min(0.4, Math.floor(player.gold / 100) * im.dmgPer100Gold);
@@ -421,7 +467,9 @@
       prof.add += L.dmg ?? 0;
       if (L.mult) cardMult *= L.mult;
       if (L.scale) {
-        const base = L.scale.by === 'shield' ? player.shield ?? 0 : L.scale.by === 'combo' ? player.combo ?? 0 : player.gold ?? 0;
+        const by = L.scale.by;
+        const base = by === 'shield' ? player.shield ?? 0 : by === 'combo' ? player.combo ?? 0
+          : by === 'reach' ? (player.reach ?? 0) / 100 : by === 'drilled' ? player.drilled ?? 0 : player.gold ?? 0;
         const v = Math.min(L.scale.max, base * L.scale.per);
         if (L.scale.by === 'goldMult') cardMult *= 1 + v; else prof.add += v;
       }
@@ -610,7 +658,7 @@
       if (fx.reroll) s.buffs.reroll = true;
       if (fx.combo) out.push({ type: 'combo', value: fx.combo });
       // 交给游戏的外部效果
-      const pass = ['shield', 'oil', 'oilCost', 'goldCost', 'teamOil', 'soloShield', 'teamShield', 'teamLoad', 'teamEnergy', 'root', 'slow', 'interrupt', 'directAim', 'resetFling', 'instantReel', 'spawn', 'burnAll', 'burnEveryone', 'zapAll', 'charge', 'fuseAll', 'edict'];
+      const pass = ['shield', 'oil', 'oilCost', 'goldCost', 'teamOil', 'soloShield', 'teamShield', 'teamLoad', 'teamEnergy', 'root', 'slow', 'interrupt', 'directAim', 'resetFling', 'instantReel', 'spawn', 'quarry', 'burnAll', 'burnEveryone', 'zapAll', 'charge', 'fuseAll', 'edict'];
       for (const k of pass) if (fx[k] != null) out.push({ type: k, value: fx[k] });
       if (fx.shield && s.powers.shared) out.push({ type: 'shareShield', value: Math.round(fx.shield * s.powers.shared.shareShield), soloBonus: s.powers.shared.soloBonus });
       if (fx.oilCost && s.powers.immolate) bumpImmolate(s);
@@ -681,6 +729,7 @@
         if (b.reelMult) m.reelMult *= b.reelMult;
       }
       if (s.powers.bearing && ore.size === 'large') m.reel += s.powers.bearing.largeReel;
+      if (s.powers.tunnel && ore.size === 'slag') m.reel += s.powers.tunnel.slagReel;
       for (const c of s.hand) if (CARDS[c.id]?.fx.inHand?.reel) m.reel += CARDS[c.id].fx.inHand.reel;
       return m;
     },
@@ -935,6 +984,36 @@
         reward: { gold: 8, cardReward: 'normal' },
       },
     ],
+    drill: [
+      basics('凿岩巷道'),
+      {
+        name: '炮眼', teaches: '矿能、手牌、长钻；钩子钻得穿岩石，钩得越远甩得越疼', deck: ['strike', 'strike', 'd_bore', 'guard'],
+        ores: [{ size: 'medium', rarity: 'common', dx: -60, depth: 250 }, { size: 'medium', rarity: 'common', dx: 40, depth: 260 }, { size: 'small', rarity: 'common', dx: 90, depth: 150 }],
+        rocks: [{ dx: -45, depth: 150, r: 20 }, { dx: 30, depth: 160, r: 22 }],
+        monsters: [{ kind: 'melee', hp: 18, dmg: 2, delay: 4, count: 2, stagger: 4 }],
+        objective: { kills: 2, drills: 1 },
+        hints: [
+          { when: 'start', text: '钻头的钩子能钻穿岩石。瞄准岩石后面的矿，直接钩过去。' },
+          { when: 'drill', text: '钻穿了！钩得越远，这块矿甩出去越疼（每 100 远 +8%）。' },
+          { when: 'energy1', text: '「长钻」：下一甩穿透一只怪，钩得远还能再加伤。' },
+        ],
+        reward: { gold: 6 },
+      },
+      {
+        name: '开山', teaches: '完整起始牌组、开凿、拾取道具、裂纹打铁甲', deck: 'starter', pedestal: 'it_crackwedge',
+        ores: [{ size: 'medium', rarity: 'common', dx: -70, depth: 230 }, { size: 'large', rarity: 'common', dx: 60, depth: 250 }, { size: 'small', rarity: 'common', dx: 10, depth: 140 }],
+        rocks: [{ dx: -20, depth: 180, r: 22 }, { dx: 80, depth: 170, r: 18 }],
+        monsters: [{ kind: 'melee', hp: 18, dmg: 2, delay: 3, count: 2 }, { kind: 'armored', hp: 40, dmg: 3, delay: 10, elite: true, armorVsSmall: 0.5 }],
+        objective: { kills: 3, pedestal: true },
+        hints: [
+          { when: 'start', text: '展台上的「裂岩楔」——钩过来，甩出的矿每次命中都挂一层裂纹，下一甩更疼。' },
+          { when: 'card', text: '「开凿」：从最近的岩石上凿下一块矿渣，不怕没矿可钩。' },
+          { when: 'elite', text: '铁甲怪不怕小矿。挑远处的大矿钩回来砸它，裂纹叠上去更快。' },
+          { when: 'clear', text: '清场后第一次选牌：三张里点一张加进牌组；不想要就跳过拿金币。' },
+        ],
+        reward: { gold: 8, cardReward: 'normal' },
+      },
+    ],
   };
   // 第三关拿到的展台道具是否进背包：是（这就是以撒层的第一件），第 3 关结束的卡牌奖励是第一次「尖塔三选一」
   function tutorialDeck(charId, round) {
@@ -950,6 +1029,7 @@
     hammer: { throwDmgAdd: 0.25, note: '直击加成 +35% → +25%（其余 cast .70 / reel .75 / pull 1.40 不变）；大矿只给 1.25 矿能' },
     scout: { note: '不变（cast 1.35 / reel 1.30 / fling .45 / 打断冷却 -25%）' },
     ledger: { note: '不变（reel .85 / 估价）' },
+    drill: { note: '新角色：钩子钻穿岩石/石柱/岩层（门、金库墙照挡）；甩出的矿按钩出去多远加伤 每 100 +8%，最多 +40%；reel .90 / pull 1.10' },
   };
   // 怪物血量系数（相对现有 MONSTER_BALANCE，所有人数同乘；精英按普通怪系数）—— tools/build-v3-sim.mjs --calibrate 得出
   const MONSTER_HP_MULT = { normal: [2.0, 1.8, 2.2], elite: [2.0, 1.8, 2.2], boss: [2.6, 2.6, 2.2] };

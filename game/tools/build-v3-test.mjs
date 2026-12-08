@@ -3,8 +3,8 @@ import B from '../miner-build-v3.js';
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } };
 let seed = 11; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const KNOWN_FX = new Set(['shield', 'oil', 'oilCost', 'goldCost', 'teamOil', 'soloShield', 'teamShield', 'teamLoad', 'teamEnergy', 'root', 'slow', 'interrupt', 'directAim', 'resetFling', 'instantReel', 'spawn', 'burnAll', 'edict', 'power', 'combo', 'shareShield', 'targetHookBuff', 'shuffle', 'curseDraw', 'energy', 'gold', 'zapWindup', 'fuseNearest', 'burnEveryone', 'zapAll', 'charge', 'fuseAll']);
-const CHARS = ['hammer', 'scout', 'keeper', 'ledger'];
+const KNOWN_FX = new Set(['shield', 'oil', 'oilCost', 'goldCost', 'teamOil', 'soloShield', 'teamShield', 'teamLoad', 'teamEnergy', 'root', 'slow', 'interrupt', 'directAim', 'resetFling', 'instantReel', 'spawn', 'quarry', 'burnAll', 'edict', 'power', 'combo', 'shareShield', 'targetHookBuff', 'shuffle', 'curseDraw', 'energy', 'gold', 'zapWindup', 'fuseNearest', 'burnEveryone', 'zapAll', 'charge', 'fuseAll']);
+const CHARS = ['hammer', 'scout', 'keeper', 'ledger', 'drill'];
 
 // 1) 每张牌（普通 + 升级）都能打出，效果都是已知类型，数值有限
 for (const id of Object.keys(B.CARDS)) {
@@ -139,7 +139,7 @@ for (const ch of CHARS) {
   ok(T[0].ores.length >= 3 && T[0].ores.every(ore => ore.size !== 'large'), `${ch} L1 ores everyone can pull`);
   ok(T[0].steps.every(step => step.text && step.goal && Object.keys(step.need).length), `${ch} L1 step text and goals`);
 }
-ok(new Set(['ledger', 'hammer', 'scout', 'keeper'].map(c => B.TUTORIALS[c][0].name)).size === 4, 'L1 differs per character');
+ok(new Set(['ledger', 'hammer', 'scout', 'keeper', 'drill'].map(c => B.TUTORIALS[c][0].name)).size === 5, 'L1 differs per character');
 
 if (fails) { console.error(`\n${fails} 项失败`); process.exit(1); }
 console.log('BUILD V3 TEST ALL OK');

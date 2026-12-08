@@ -88,6 +88,13 @@ body.ui5-game {
 .crew5-name.on { color: #3a2418; }
 .crew5-passive { position: absolute; left: -4px; right: -4px; top: 138px; text-align: center; color: #8b8098; white-space: nowrap; overflow: hidden; }
 .crew5-pick[aria-pressed="true"] .crew5-passive { color: #ffd98a; }
+/* 五位矿工：按钮收窄到 48，小人居中不缩放 */
+.crew5-lineup.tight .crew5-pick { width: 48px; }
+.crew5-lineup.tight .crew5-glow { width: 48px; }
+.crew5-lineup.tight .crew5-sprite { left: -24px; }
+.crew5-lineup.tight .crew5-name { left: 2px; right: 2px; }
+.crew5-lineup.tight .crew5-passive { left: 1px; right: 1px; white-space: normal; line-height: 1.25; overflow: visible; }
+.crew5-lineup.tight .crew5-passive .half { display: inline-block; white-space: nowrap; }
 .ui5-game .ui5-stage .crew5-pick:focus-visible { outline: none; }
 .ui5-game .ui5-stage .crew5-pick:focus-visible .crew5-name { outline: 1px solid var(--pixel-outline); outline-offset: 1px; }
 

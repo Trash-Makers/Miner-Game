@@ -1,11 +1,11 @@
-"""导出 miners.png（192x1536）与清单片段。顺序与旧图集一致：ledger/hammer/scout/keeper，每人 8 个动作各 4 帧。"""
+"""导出 miners.png（192x1920）与清单片段。顺序与旧图集一致：ledger/hammer/scout/keeper/drill，每人 8 个动作各 4 帧。"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
 import miners as M
 
 OUT = os.path.join(os.path.dirname(__file__), '..')
-ORDER = ['ledger', 'hammer', 'scout', 'keeper']
+ORDER = ['ledger', 'hammer', 'scout', 'keeper', 'drill']
 
 
 def build():
