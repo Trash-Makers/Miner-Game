@@ -598,6 +598,7 @@
       <div class="ui5-confirm-lines">${(opts.lines || []).map(line => `<div>${line}</div>`).join('')}</div>
       <div class="ui5-confirm-actions">
         <button type="button" class="ui5-btn yes"><span class="label"></span><span class="ui5-key s kbd-only">Enter</span></button>
+        ${opts.extra ? `<button type="button" class="ui5-btn alt"><span class="label"></span><span class="ui5-key s kbd-only">${opts.extra.key.toUpperCase()}</span></button>` : ''}
         <button type="button" class="ui5-btn no"><span class="label"></span><span class="ui5-key s kbd-only">Esc</span></button>
       </div>`;
     box.querySelector('.ui5-confirm-title').textContent = opts.title || '确认？';
@@ -606,8 +607,13 @@
     box.querySelector('.ui5-confirm-lines').hidden = !opts.lines?.length;
     const yes = box.querySelector('.yes');
     const no = box.querySelector('.no');
+    // 第三颗按钮（比如商店的「留到下一家」）；确认键可以是灰的（买不起时只能留货）
+    const alt = box.querySelector('.alt');
     yes.querySelector('.label').textContent = opts.confirmLabel || '确认';
+    yes.disabled = Boolean(opts.confirmDisabled);
     no.querySelector('.label').textContent = opts.cancelLabel || '取消';
+    if (alt) alt.querySelector('.label').textContent = opts.extra.label;
+    const choices = [yes, alt, no].filter(button => button && !button.disabled);
     veil.append(box);
     stage.append(veil);
     const previousKeys = stage.onkeydownUi5;
@@ -623,7 +629,7 @@
       else if (stage.isConnected) stage.focus({ preventScroll: true });
     }
     function confirm() {
-      if (!open) return;
+      if (!open || yes.disabled) return;
       close();
       opts.onConfirm?.();
     }
@@ -633,25 +639,34 @@
       close();
       opts.onCancel?.();
     }
+    function extra() {
+      if (!open || !alt) return;
+      close();
+      opts.extra.onClick?.();
+    }
     function onKey(e) {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (e.repeat) return true;
       if (key === 'Escape' || key === 'Backspace' || key === 'n') cancel();
-      else if (key === 'Enter' || key === ' ') (document.activeElement === no ? cancel : confirm)();
+      else if (key === 'Enter' || key === ' ') (document.activeElement === no ? cancel : document.activeElement === alt ? extra : confirm)();
       else if (key === 'y') confirm();
+      else if (alt && key === opts.extra.key) extra();
       else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(key)) {
-        (document.activeElement === yes ? no : yes).focus({ preventScroll: true });
+        const back = key === 'ArrowLeft' || key === 'ArrowUp' || (key === 'Tab' && e.shiftKey);
+        const at = choices.indexOf(document.activeElement);
+        choices[(at + (back ? choices.length - 1 : 1)) % choices.length].focus({ preventScroll: true });
         sound('uiMove');
       }
       return true; // 框开着时其它键都不往下传
     }
     yes.onclick = confirm;
     no.onclick = cancel;
+    if (alt) alt.onclick = extra;
     veil.onclick = e => { if (e.target === veil) cancel(); };
     stage.onkeydownUi5 = onKey;
     stage.ui5CloseConfirm = close;
     sound('uiMove');
-    yes.focus({ preventScroll: true });
+    choices[0].focus({ preventScroll: true });
     return close;
   }
 
@@ -1332,7 +1347,7 @@
       ${data.respec ? '<button type="button" class="ui5-btn abs ui5-shop-respec"></button>' : ''}
       ${handlers.onDeck ? '<button type="button" class="ui5-btn abs ui5-shop-deck" aria-haspopup="dialog">牌组 <span class="ui5-key s kbd-only">C</span></button>' : ''}
       <button type="button" class="ui5-btn abs ui5-shop-leave">离开柜台</button>
-      <div class="ui5-hintbar s">${keys('[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
+      <div class="ui5-hintbar s">${keys(data.gearShop ? '[↑][↓] 挑货　[Enter] 买下　[L] 留到下一家' : '[↑][↓] 挑货　[Enter] 买下　买不起的货会变暗')}</div>`;
     addRoomRecipients(stage, data, handlers);
     // 买货、拆卡都先弹确认框，写清楚名字和价格；确认才真的扣钱。联机时别人买东西会整屏重画，
     // 所以把正在问的那一项记在容器上，重画后还能买就把框重新打开，买不了了就收起。
@@ -1349,11 +1364,20 @@
       });
     }
     function askBuy(entry, opener, buy) {
-      const lines = [`价格 <b>${entry.cost}</b> 金${entry.sale ? '（半价）' : ''}`];
+      const lines = [`价格 <b>${entry.cost}</b> 金${entry.sale ? '（半价）' : ''}${entry.held ? ' · 上一家留的' : ''}`];
       if (entry.afterText) lines.push(entry.afterText);
       if (entry.tags?.length) lines.push(entry.tags.join(' · '));
       lines.push(...gearLines(entry));
-      ask({ kind: 'buy', id: entry.id, name: entry.name }, opener, { title: '买下这件？', lines, confirmLabel: '确认买下' }, buy);
+      // 留货：不花钱，下一家商店摆在最后一格、价格不变；每人一件
+      const hold = entry.holdId && handlers.onHoldItem ? {
+        key: 'l', label: entry.holding ? '不留了' : '留到下一家',
+        onClick: () => { container.ui5ShopAsk = null; handlers.onHoldItem(entry.holdId); },
+      } : null;
+      if (hold) lines.push(entry.holding ? '已经留到下一家了' : `留到下一家：价格不变，每人只留一件${entry.holdOther ? `（换掉「${entry.holdOther}」）` : ''}`);
+      const poor = entry.afford === false;
+      ask({ kind: 'buy', id: entry.id, name: entry.name }, opener, {
+        title: poor ? '现在买不起' : '买下这件？', lines, confirmLabel: '确认买下', confirmDisabled: poor, extra: hold,
+      }, buy);
     }
     const cardsRow = stage.querySelector('.ui5-shop-row.cards');
     (data.cards || []).forEach(c => {
@@ -1372,9 +1396,10 @@
     const itemsRow = stage.querySelector('.ui5-shop-row.items');
     (data.items || []).forEach(it => {
       // 3.3 展台的缩小版：石台上摆道具，价格挂在吊牌上，一排并列摆进柜台
-      const p = el('button', `ui5-shop-item${it.sold ? ' taken' : ''}${it.afford === false ? ' poor' : ''}`);
+      const p = el('button', `ui5-shop-item${it.sold ? ' taken' : ''}${it.afford === false ? ' poor' : ''}${it.held ? ' held' : ''}${it.holding ? ' holding' : ''}`);
       p.type = 'button';
-      p.disabled = it.sold || it.afford === false;
+      // 买不起的也能点开：只能留到下一家
+      p.disabled = it.sold || (it.afford === false && !it.holdId);
       p.dataset.action = it.id;
       if (it.color) p.style.setProperty('--gear-tint', it.color);
       p.title = it.text;
@@ -1387,10 +1412,17 @@
           <div class="ui5-tag price"><img src="${KIT}/ico-coin.png" alt="">${it.cost}${it.needsCredit ? ' 赊' : ''}</div>
           ${meta ? `<div class="meta s">${it.kwIconHtml || ''}<span>${meta}</span></div>` : ''}
           <div class="desc s">${highlight(it.text)}</div></div>
-        ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}`;
-      if (!it.sold && it.afford !== false) p.onclick = reopen[it.id] = () => askBuy(it, p, () => handlers.onBuyItem && handlers.onBuyItem(it.id));
+        ${it.sold ? '<div class="sold-flag s">已卖出</div>' : ''}
+        ${it.holding ? '<div class="hold-flag s">已留</div>' : it.held && !it.sold ? '<div class="hold-flag s">留货</div>' : ''}`;
+      if (!p.disabled) p.onclick = reopen[it.id] = () => askBuy(it, p, () => handlers.onBuyItem && handlers.onBuyItem(it.id));
       itemsRow.appendChild(p);
     });
+    // 货架单数时最后一格空着：写上留了什么 / 怎么留
+    if (data.holdNote && data.gearShop && (data.items || []).length % 2) {
+      const note = el('div', 'ui5-shop-holdnote s');
+      note.innerHTML = data.holdNote;
+      itemsRow.appendChild(note);
+    }
     const removeBox = stage.querySelector('.ui5-shop-remove');
     if (data.remove?.options.length) {
       const asked = pending?.kind === 'remove' && data.remove.options.find(option => option.id === pending.id && (option.name ?? option.label) === pending.name);
@@ -1417,6 +1449,7 @@
     }
     const notice = stage.querySelector('.ui5-shop-notice');
     notice.textContent = data.notice || '';
+    notice.title = data.notice || '';
     notice.hidden = !data.notice;
     const repay = stage.querySelector('.ui5-shop-repay');
     if (repay) {
@@ -1444,6 +1477,16 @@
     leave.textContent = data.leaveDisabled ? '等待房主' : '离开柜台';
     leave.onclick = handlers.onLeave;
     finishRoomStage(stage);
+    // 货架上直接按 L：留住光标停着（或鼠标指着）的那件
+    const roomKeys = stage.onkeydownUi5;
+    stage.onkeydownUi5 = e => {
+      if (e.key.toLowerCase() === 'l' && !e.repeat && handlers.onHoldItem) {
+        const button = document.activeElement?.closest?.('.ui5-shop-item') || stage.querySelector('.ui5-shop-item:hover');
+        const it = button && (data.items || []).find(item => item.id === button.dataset.action);
+        if (it?.holdId) { handlers.onHoldItem(it.holdId); return true; }
+      }
+      return roomKeys(e);
+    };
     if (pending?.kind === 'buy') {
       const button = [...stage.querySelectorAll('[data-action]')].find(b => b.dataset.action === pending.id);
       if (button && !button.disabled && button.querySelector('.name')?.textContent.startsWith(pending.name)) reopen[pending.id]?.();

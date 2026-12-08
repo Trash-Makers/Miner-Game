@@ -392,23 +392,31 @@
     const p = slots[offer.recipientSlot].player;
     const gold = getTeamGold();
     const credit = shopCredit(p);
+    const hold = p.rack.shopHold;
     const items = offer.gear.map((entry, index) => ({
       ...itemView(entry.id, p), id: `buy-gear-${index}`, cost: entry.price, sale: entry.sale, sold: entry.sold,
       afford: gold + credit >= entry.price, needsCredit: gold < entry.price && gold + credit >= entry.price,
-      afterText: gold >= entry.price ? `买后金库剩 <b>${gold - entry.price}</b>` : `金库 ${gold} 不够，记债 <b>${entry.price - gold}</b>`,
+      afterText: gold >= entry.price ? `买后金库剩 <b>${gold - entry.price}</b>`
+        : gold + credit >= entry.price ? `金库 ${gold} 不够，记债 <b>${entry.price - gold}</b>` : `金库 ${gold}，还差 <b>${entry.price - gold - credit}</b> 金`,
+      held: Boolean(entry.held), holding: isHeldOffer(p, entry),
+      holdId: canHoldOffer(p, entry) ? `hold-gear-${index}` : null,
+      holdOther: hold && !isHeldOffer(p, entry) ? gearName(hold.id) : null,
     }));
+    const holdNote = hold && V4.GEAR[hold.id]
+      ? `<b>留到下一家</b>　${itemView(hold.id, p).iconHtml ?? ''}${gearName(hold.id)} · ${hold.price} 金`
+      : '<b>留货</b>　点开一件货选「留到下一家」：下一家商店还在、价格不变';
     const options = p.deck.flatMap((entry, index) => canRemoveCard(p, entry)
       ? [{ id: `remove-${index}`, label: `${index + 1}. ${deckCardName(entry)}`, name: deckCardName(entry) }] : []);
     const buy = id => action(id, id => shopAction(p, id));
     UI.renderShopCounter(panel, {
       recipientLabel: `${p.id} · 金库 ${gold}${credit ? ` · 可赊 ${credit}` : ''}`, recipients: online ? [] : members(miners(), '的货架'),
-      recipientSlot: p.slot, items, notice: chapter.notice, gearShop: true, gold,
+      recipientSlot: p.slot, items, holdNote, notice: chapter.notice, gearShop: true, gold,
       debt: p.rack.debt, repay: Math.min(p.gold, p.rack.debt),
       remove: offer.removeUsed ? null : { options, price: offer.remove, disabled: gold < offer.remove }, removeUsed: offer.removeUsed,
       respec: offer.respec != null ? { price: offer.respec, used: offer.respecUsed, points: talentSpent(p), disabled: gold < offer.respec } : null,
       leaveDisabled: !isLeader(),
     }, {
-      onBuyItem: buy, onRemoveConfirm: buy, onRepay: () => buy('repay-debt'), onRespec: () => buy('respec-talent'), onLeave: () => action('leave-shop', roomAction),
+      onBuyItem: buy, onHoldItem: buy, onRemoveConfirm: buy, onRepay: () => buy('repay-debt'), onRespec: () => buy('respec-talent'), onLeave: () => action('leave-shop', roomAction),
       onDeck: () => window.openDeckBag?.(p.slot),
       onRecipientChange(slot) { chapter.shopRecipient = slot; renderChapter(false); },
     });

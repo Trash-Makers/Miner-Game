@@ -1286,9 +1286,18 @@ function openShop() {
     const shop = V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
       luck: p.mods.luck, removed: p.removedCards, mods: p.mods, unlocked: p.unlocks,
     });
+    const gear = shop.gear.map(offer => ({ ...offer, price: marked(offer.price) }));
+    // 上一家留的货：摆在最后一格，价格照留的时候（货架上本来就有同一件就按便宜的那个价）
+    const hold = p.rack.shopHold;
+    if (hold && V4.GEAR[hold.id]) {
+      const same = gear.find(offer => offer.id === hold.id);
+      if (same) Object.assign(same, { held: true, price: Math.min(same.price, hold.price) });
+      else gear.push({ id: hold.id, kind: V4.GEAR[hold.id].kind, price: hold.price, sale: false, held: true });
+    }
+    p.rack.shopHold = null;
     return {
     ...shop,
-    gear: shop.gear.map(offer => ({ ...offer, price: marked(offer.price) })),
+    gear,
     remove: marked(removeCardPrice(p.removedCards, V4.equipped(p.rack))),
     respec: marked(V5.respecPrice(chapter.stage)),
     respecUsed: false,
@@ -1301,7 +1310,16 @@ function openShop() {
 
 function isPersonalShopAction(id) {
   return chapter.phase === 'room' && chapter.current?.type === 'shop' &&
-    (id === 'repay-debt' || id === 'respec-talent' || /^(buy-gear|remove)-\d+$/.test(id));
+    (id === 'repay-debt' || id === 'respec-talent' || /^(buy-gear|hold-gear|remove)-\d+$/.test(id));
+}
+
+// 留货：每人留一件到下一家商店，价格不变、不花钱；再留别的就换掉，再点一次同一件就不留了
+function canHoldOffer(p, offer) {
+  return Boolean(offer && !offer.sold && !(V4.GEAR[offer.id]?.kind === 'A' && p.rack.owned.includes(offer.id)));
+}
+function isHeldOffer(p, offer) {
+  const hold = p.rack?.shopHold;
+  return Boolean(offer && hold && hold.id === offer.id && hold.price === offer.price);
 }
 
 function deckCardName(card) {
@@ -1351,6 +1369,17 @@ function shopAction(p, id) {
     p.removedCards++;
     shop.removeUsed = true;
     chapter.notice = `${p.id} 已删去「${deckCardName(card)}」，花费 ${shop.remove} 金。`;
+  } else if (id.startsWith('hold-')) {
+    const offer = shop.gear[index];
+    if (!canHoldOffer(p, offer)) return;
+    if (isHeldOffer(p, offer)) {
+      p.rack.shopHold = null;
+      chapter.notice = `${p.id} 不留「${gearName(offer.id)}」了。`;
+    } else {
+      p.rack.shopHold = { id: offer.id, price: offer.price };
+      playSound('uiConfirm', p);
+      chapter.notice = `${p.id} 留下「${gearName(offer.id)}」· 下一家 ${offer.price} 金`;
+    }
   } else {
     const offer = shop.gear[index];
     if (!offer || offer.sold || (V4.GEAR[offer.id]?.kind === 'A' && p.rack.owned.includes(offer.id))) return;
@@ -1359,6 +1388,7 @@ function shopAction(p, id) {
     if (debt > shopCredit(p) || !spendTeamOre(cash)) return;
     p.rack.debt += debt;
     if (debt) playSound('gearDebt', p, p.rack.debt);
+    if (isHeldOffer(p, offer)) p.rack.shopHold = null;
     offer.sold = true;
     const change = giveItem(p, offer.id);
     shop.remove = removeCardPrice(p.removedCards, V4.equipped(p.rack));

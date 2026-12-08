@@ -1528,8 +1528,19 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .gear-shelf .ui5-shop-row.items .ui5-shop-item { height: 40px; align-items: flex-start; padding-top: 1px; }
 .ui5-game .gear-shelf .ui5-shop-row.items .info > .desc { line-height: 7px; }
 .ui5-game .gear-shelf .ui5-shop-item .ped { margin-top: 4px; }
-.ui5-game .gear-shelf ~ .ui5-shop-notice { top: 184px; max-height: 18px; }
+/* 提示纸条：原来 18 高减掉纸边只剩 6，8 高的一行字被切掉一半；改成一行、放不下用省略号，鼠标停上去看全文 */
+.ui5-game .gear-shelf ~ .ui5-shop-notice { top: 182px; max-height: none; padding: 1px 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui5-game .gear-shelf .ui5-shop-row.items .info .desc { padding-right: 0; }
+/* 留货：上一家留下的货金色虚线框；这一家点了「留到下一家」的挂一块小牌；单数货架最后一格写留了什么 */
+.ui5-game .ui5-shop-item .hold-flag { position: absolute; right: 2px; bottom: 1px; padding: 0 2px; line-height: 8px; color: #1a1626; background: #ffd36a; pointer-events: none; }
+.ui5-game .gear-shelf .ui5-shop-row.items .ui5-shop-item.held { box-shadow: inset 1px 0 var(--gear-tint, #4a4260), inset 0 0 0 1px #c9a24a; outline: 1px dashed #ffd36a; outline-offset: -1px; }
+.ui5-game .gear-shelf .ui5-shop-row.items .ui5-shop-item.holding { box-shadow: inset 1px 0 var(--gear-tint, #4a4260), inset 0 0 0 1px #ffd36a; }
+.ui5-game .ui5-shop-item.poor:not(:disabled) { cursor: pointer; }
+.ui5-game .ui5-shop-holdnote { display: flex; align-items: center; flex-wrap: wrap; gap: 0 2px; padding: 2px 4px; color: #a8a0ba; border: 1px dashed #4a4260; line-height: 8px; }
+.ui5-game .ui5-shop-holdnote b { font-weight: normal; color: #ffd36a; margin-right: 2px; }
+.ui5-game .ui5-shop-holdnote .gi { flex: none; }
+.ui5-confirm-actions .ui5-btn.alt { color: #ffd36a; }
+.ui5-confirm-actions .ui5-btn:disabled { opacity: .45; cursor: not-allowed; }
 .ui5-game .ui5-shop-row.deals .ui5-shop-item .gi.icon { flex: none; }
 /* 确认框：对比行图标 1 倍 */
 .ui5-game .ui5-confirm-lines .gd { justify-content: center; }
