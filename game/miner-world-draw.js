@@ -340,6 +340,7 @@ function drawWorldMonsterMark(m) {
     const champ = World.CHAMPIONS[m.champion];
     worldLabel(m.x, m.y - m.r - 18, champ.name, champ.color);
   }
+  if (m.variant) drawEliteVariantMark(m);
   if (m.wardUntil > combatTime || m.championShield) worldCircle(m.x, m.y, m.r + 5, null, '#87bbff');
   if (m.worldVulnerableUntil > combatTime) worldLabel(m.x, m.y - m.r - 18, '眩晕', '#ffd987');
   if (m.stolenOre) drawPixelOre(m.stolenOre.type, m.x + m.r, m.y - m.r, 9);
@@ -365,6 +366,23 @@ function drawWorldMonsterMark(m) {
   const other = monsters.find(o => o.id === m.arcLinkId && o.alive);
   if (other) worldLine(m.x, m.y, other.x, other.y, '#7fd3ff', 2, [5, 5]);
   ctx.restore();
+}
+
+// 精英变体：头上写名字，再画各自的状态（熔壳描边、雷甲几圈、闪身落点、钻地土堆、回炉快好时的圈）
+function drawEliteVariantMark(m) {
+  const v = World.ELITE_VARIANTS[m.variant];
+  if (!v) return;
+  worldLabel(m.x, m.y - m.r - 18, m.burrowUntil ? '钻地' : v.name, v.color);
+  if (m.variant === 'magma' && !(m.status?.burn > 0)) worldCircle(m.x, m.y, m.r + 4, null, v.color, 2.5);
+  if (m.variant === 'plates') for (let i = 0; i < (m.plates ?? 0); i++) worldCircle(m.x, m.y, m.r + 4 + i * 3.5, null, v.color, 1.5);
+  if (m.blinkTo) {
+    worldLine(m.x, m.y, m.blinkTo.x, m.blinkTo.y, v.color, 1.5, [4, 5]);
+    worldCircle(m.blinkTo.x, m.blinkTo.y, m.r, 'rgba(159,216,255,.18)', v.color, 2);
+  }
+  if (m.burrowUntil) worldCircle(m.x, m.y + m.r * 0.35, m.r * 0.9, 'rgba(120,86,48,.55)', v.color, 1.5);
+  if (m.variant === 'mender' && m.variantAt - combatTime < 1 && !(m.rootedUntil > combatTime || m.stunUntil > combatTime)) {
+    worldCircle(m.x, m.y, v.r, 'rgba(155,227,122,.08)', v.color, 1.5);
+  }
 }
 
 // 渣甲巨像身上的甲：还剩几块画几块，裂了的那块（最外面一块）闪一下

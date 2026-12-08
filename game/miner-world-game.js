@@ -642,7 +642,7 @@ function advanceWorld(dt) {
     if (m.plugUntil != null && m.plugUntil <= room.time && m.plugUntil > room.time - dt) worldSound('unplug');
   }
   for (const e of events) {
-    if (e.type === 'spawn') worldSound('spawn' + (e.champion ? ':champion' : e.elite ? ':elite' : ''));
+    if (e.type === 'spawn') worldSound('spawn' + (e.champion || e.variant ? ':champion' : e.elite ? ':elite' : ''));
     else if (e.type === 'telegraph' || e.type === 'waveStart') worldSound(e.type);
     if (e.type === 'spawn') spawnWorldMonster(e);
     if (e.type === 'waveStart') room.wave = e.wave + 1;
@@ -662,7 +662,7 @@ function advanceWorld(dt) {
 
 function spawnWorldMonster(spec) {
   const room = encounter.world;
-  const { kind, elite, champion, mouth: mouthId, lane, wave, bonusGold, parentId } = spec;
+  const { kind, elite, champion, variant, mouth: mouthId, lane, wave, bonusGold, parentId, noGold } = spec;
   const mouth = room.mouths.find(m => m.id === mouthId);
   const pos = mouth && spec.x == null ? World.mouthSpawnPoint(mouth) : { x: spec.x, y: spec.y };
   const stats = World.monsterStats(kind, { chapter: room.chapter, players: room.players, room: room.room, depth: room.depth, elite, champion });
@@ -682,6 +682,14 @@ function spawnWorldMonster(spec) {
     armorVsSmall: def.armor?.vsSmall, championShield: World.CHAMPIONS[champion]?.blockFirst,
     lane, mouthId, wave, bonusGold, parentId, worldIntangible: def.move === 'burrow' || Boolean(def.phase),
   };
+  if (noGold) monster.noGold = true;
+  const v = variant && World.ELITE_VARIANTS[variant];
+  if (v) {
+    // 精英变体：计时器从出生算起；雷甲满层出场
+    monster.variant = variant;
+    monster.variantAt = combatTime + (v.every ?? 0);
+    if (v.max) monster.plates = v.max;
+  }
   if (room.escort && raiderEligible(kind) && !escortArrived() && room.escort.cargo > 0) {
     // 护送房：每 raiderEvery 只里有 1 只去劫车（第一只就是）
     const n = room.escort.spawns++;
@@ -1109,6 +1117,159 @@ function advanceWorldDash(m, target, travel, attack) {
   }
 }
 
+// ================================================================ 精英变体
+// 返回 true 表示这一帧它在忙变体的事（钻在土里），不走路也不出招
+function updateEliteVariant(m, players) {
+  const v = World.ELITE_VARIANTS[m.variant];
+  if (!m.alive || !v) return false;
+  const now = combatTime;
+  const held = m.rootedUntil > now || m.stunUntil > now;
+  if (m.variant === 'plates') {
+    if (m.plates >= v.max) m.plateRegenAt = null;
+    else if (m.plateRegenAt == null) m.plateRegenAt = now + v.regen;
+    else if (now >= m.plateRegenAt) {
+      m.plates++;
+      m.plateRegenAt = m.plates < v.max ? now + v.regen : null;
+      worldText(m.x, m.y - m.r - 10, '雷甲 +1', v.color);
+    }
+    return false;
+  }
+  if (m.variant === 'magma') return false;
+  if (m.variant === 'burrow') {
+    if (m.burrowUntil) {
+      if (now < m.burrowUntil) return true;
+      m.burrowUntil = 0;
+      m.worldIntangible = false;
+      // 往目标冒出来，但不冒到脸上：停在近身站位外面
+      const target = slots[m.targetSlot]?.player ?? worldPickTarget(m, 'nearest', players);
+      const room = target ? Math.hypot(target.x - m.x, target.y - m.y) - (target.r + m.r + v.keepOff) : 0;
+      if (room > 0) moveTowardWorldPoint(m, target, Math.min(v.advance, room));
+      m.variantAt = now + v.every;
+      addEffect({ kind: 'ring', x: m.x, y: m.y, r: m.r + 14, color: v.color, life: 0.35, maxLife: 0.35 });
+      worldSound('burrowUp');
+      return false;
+    }
+    if (held) return false;
+    const target = slots[m.targetSlot]?.player;
+    const far = !target || Math.hypot(target.x - m.x, target.y - m.y) > target.r + m.r + v.minDist;
+    if (now >= m.variantAt && m.state === 'approach' && far) {
+      m.burrowUntil = now + v.dur;
+      m.worldIntangible = true;
+      addEffect({ kind: 'ring', x: m.x, y: m.y, r: m.r + 10, color: v.color, life: 0.35, maxLife: 0.35 });
+      worldSound('burrowDown');
+      return true;
+    }
+    return false;
+  }
+  if (held) {
+    // 被定住 / 晕住：回炉重新计时、鼠王憋着、闪身取消
+    if (m.variant === 'mender') m.variantAt = now + v.every;
+    else if (m.variant === 'ratcall') m.variantAt = Math.max(m.variantAt, now);
+    else if (m.variant === 'blink' && m.blinkTo) {
+      m.blinkTo = null;
+      m.variantAt = now + v.every;
+    }
+    return false;
+  }
+  if (m.variant === 'ratcall') {
+    if (now < m.variantAt) return false;
+    m.variantAt = now + v.every;
+    const alive = monsters.filter(o => o.alive && o.parentId === m.id).length;
+    const n = Math.min(v.n, v.maxAlive - alive, v.maxTotal - (m.called ?? 0));
+    for (let i = 0; i < n; i++) {
+      const x = Math.max(12, Math.min(W - 12, m.x + (i * 2 - n + 1) * (m.r + 8)));
+      spawnWorldMonster({ kind: 'rat', x, y: m.y, parentId: m.id, wave: m.wave, lane: m.lane, mouth: m.mouthId, noGold: true });
+    }
+    if (n > 0) {
+      m.called = (m.called ?? 0) + n;
+      worldText(m.x, m.y - m.r - 10, '鼠王叫人', v.color);
+      worldSound('spawn');
+    }
+    return false;
+  }
+  if (m.variant === 'mender') {
+    if (now < m.variantAt) return false;
+    m.variantAt = now + v.every;
+    let healed = 0;
+    for (const o of monsters) {
+      if (!o.alive || !o.worldKind || o.hp >= o.maxHp || Math.hypot(o.x - m.x, o.y - m.y) > v.r) continue;
+      const add = Math.min(o.maxHp - o.hp, Math.max(1, Math.round(o.maxHp * v.pct)));
+      o.hp += add;
+      healed += add;
+    }
+    addEffect({ kind: 'ring', x: m.x, y: m.y, r: v.r, color: v.color, life: 0.5, maxLife: 0.5 });
+    worldSound('mend');
+    if (healed) worldText(m.x, m.y - m.r - 10, `回炉 +${healed}`, v.color);
+    return false;
+  }
+  if (m.variant === 'blink') {
+    if (m.blinkTo) {
+      if (now < m.blinkAt) return false;
+      const to = m.blinkTo;
+      m.blinkTo = null;
+      m.variantAt = now + v.every;
+      addEffect({ kind: 'ring', x: m.x, y: m.y, r: m.r + 10, color: v.color, life: 0.3, maxLife: 0.3 });
+      m.x = to.x;
+      m.y = to.y;
+      worldPaths.delete(m);
+      addEffect({ kind: 'ring', x: m.x, y: m.y, r: m.r + 14, color: v.color, life: 0.35, maxLife: 0.35 });
+      worldSound('blink');
+      return false;
+    }
+    if (now < m.variantAt || m.state !== 'approach') return false;
+    const to = eliteBlinkSpot(m, v.dist, players);
+    if (!to) {
+      m.variantAt = now + 1;
+      return false;
+    }
+    m.blinkTo = to;
+    m.blinkAt = now + v.warn;
+    return false;
+  }
+  return false;
+}
+
+// 闪身落点：朝目标的方向左右横跳（轮流换边），撞墙就停在墙前，太短就换另一边
+function eliteBlinkSpot(m, dist, players) {
+  const target = slots[m.targetSlot]?.player ?? worldPickTarget(m, 'nearest', players);
+  let ax = target ? target.x - m.x : 0, ay = target ? target.y - m.y : 1;
+  const len = Math.hypot(ax, ay) || 1;
+  ax /= len; ay /= len;
+  m.blinkSide = -(m.blinkSide || -1);
+  for (const side of [m.blinkSide, -m.blinkSide]) {
+    const vx = -ay * side * dist, vy = ax * side * dist;
+    const hit = worldSolidContact(m.x, m.y, vx, vy, Math.min(m.r, World.ARENA.monsterPad));
+    const t = hit ? Math.max(0, hit.t - CONTACT_EPSILON) : 1;
+    const x = Math.max(m.r, Math.min(W - m.r, m.x + vx * t));
+    // 不往矿工站的平台底下闪：落点离平台至少 90
+    const y = Math.max(PLATFORM_Y + Math.max(m.r, 90), Math.min(H - m.r, m.y + vy * t));
+    if (Math.hypot(x - m.x, y - m.y) < dist * 0.5) continue;
+    // 不闪到矿工身上
+    if (players.some(p => Math.hypot(p.x - x, p.y - y) < p.r + m.r + 40)) continue;
+    return { x, y };
+  }
+  return null;
+}
+
+// 熔壳 / 雷甲：伤害先过这一层（持续伤害不打掉雷甲）
+function eliteVariantTaken(m, amount, impact = {}) {
+  const v = World.ELITE_VARIANTS[m.variant];
+  if (!v) return amount;
+  if (m.variant === 'magma' && !(m.status?.burn > 0)) return amount * v.taken;
+  if (m.variant === 'plates' && m.plates > 0 && !impact.dot) {
+    worldSound('plateCrack');
+    if (impact.zap) {
+      m.plates--;
+      worldText(m.x, m.y - m.r - 10, '电碎雷甲', v.color);
+      return amount;
+    }
+    m.plates--;
+    worldText(m.x, m.y - m.r - 10, '雷甲挡下', v.color);
+    return amount * (1 - v.block);
+  }
+  return amount;
+}
+
 function worldMonsterAmbient(m, def, players) {
   const room = encounter.world;
   if (def.phase) {
@@ -1133,7 +1294,7 @@ function worldMonsterAmbient(m, def, players) {
       }
     }
   }
-  if (burn) damageMonster(m, burn);
+  if (burn) damageMonster(m, burn, null, null, { dot: true });
 }
 
 function advanceWorldThief(m, def, travel) {
@@ -1263,6 +1424,7 @@ function updateWorldMonster(m, dt, step, activePulses) {
   if (m.worldBoss) return updateWorldBoss(m, dt, step, activePulses, players);
   const def = World.MONSTERS[m.worldKind], a = def.attack;
   worldMonsterAmbient(m, def, players);
+  if (m.variant && updateEliteVariant(m, players)) return;
   if (!m.alive || m.rootedUntil > combatTime || m.stunUntil > combatTime) return;
   const slow = m.slowedUntil > combatTime ? 1 - m.slowPct : 1;
   const haste = m.hasteUntil > combatTime ? 1 + m.hastePct : 1;
@@ -1399,7 +1561,7 @@ function worldMonsterDeath(m, p) {
   const mod = World.MODIFIERS[encounter.world.modifier];
   const ch = World.CHAMPIONS[m.champion];
   const thiefGold = m.stolenOre ? def.thief.bonusGold * (mod?.thiefGold ?? 1) : 0;
-  const baseGold = (m.champion ? World.CHAMPION_GOLD : 0) + (def.drops?.gold ?? 0) + thiefGold +
+  const baseGold = m.noGold ? 0 : (m.champion || m.variant ? World.CHAMPION_GOLD : 0) + (def.drops?.gold ?? 0) + thiefGold +
     (m.bonusGold ?? 0) + (m.worldKind === 'rat' ? mod?.ratGold ?? 0 : 0);
   const receiver = p ?? pickMonsterTarget(m.x, m.y);
   if (baseGold && receiver) addBuildGold(receiver, Math.round(baseGold * (ch?.goldMult ?? 1)));

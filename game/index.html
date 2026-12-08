@@ -2742,7 +2742,7 @@ let lastRunRecord = null;  // 这一局和以前比：破了什么纪录（结�
 let codexSightAt = 0;
 
 function emptyCodex() {
-  return { monsters: {}, bosses: {}, beaten: {}, gear: {}, runs: [], totals: { runs: 0, won: 0, best: 0 }, daily: {} };
+  return { monsters: {}, bosses: {}, beaten: {}, gear: {}, variants: {}, runs: [], totals: { runs: 0, won: 0, best: 0 }, daily: {} };
 }
 
 function readCodex() {
@@ -2751,7 +2751,7 @@ function readCodex() {
   try {
     const saved = JSON.parse(localStorage.getItem(CODEX_KEY) ?? 'null');
     if (!saved || typeof saved !== 'object') return store;
-    for (const key of ['monsters', 'bosses', 'beaten', 'gear', 'daily']) {
+    for (const key of ['monsters', 'bosses', 'beaten', 'gear', 'variants', 'daily']) {
       if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key])) store[key] = saved[key];
     }
     if (Array.isArray(saved.runs)) store.runs = saved.runs.filter(run => run && typeof run === 'object').slice(-CODEX_RUNS);
@@ -2768,7 +2768,7 @@ function writeCodex(store) {
 // 把新见到的东西并进图鉴；返回新点亮了几样。纯函数，不碰存档
 function mergeCodex(store, found, at = Date.now()) {
   let lit = 0;
-  for (const key of ['monsters', 'bosses', 'beaten', 'gear']) {
+  for (const key of ['monsters', 'bosses', 'beaten', 'gear', 'variants']) {
     for (const id of found[key] ?? []) {
       if (store[key][id]) continue;
       store[key][id] = at;
@@ -2799,10 +2799,11 @@ function codexMiners() {
 
 // 现在画面上的怪（含 Boss）
 function codexSightings() {
-  const found = { monsters: [], bosses: [] };
+  const found = { monsters: [], bosses: [], variants: [] };
   for (const m of monsters ?? []) {
     if (m.worldBoss) found.bosses.push(m.worldBoss);
     else if (m.worldKind && World.MONSTERS[m.worldKind]) found.monsters.push(m.worldKind);
+    if (m.variant && World.ELITE_VARIANTS[m.variant]) found.variants.push(m.variant);
   }
   return found;
 }
@@ -2816,8 +2817,8 @@ function codexFound() {
     }
   }
   const beaten = chapter.history.filter(entry => entry.type === 'boss').map(bossOfEntry).filter(Boolean);
-  const sight = chapter.phase === 'combat' ? codexSightings() : { monsters: [], bosses: [] };
-  return { monsters: sight.monsters, bosses: [...sight.bosses, ...beaten], beaten, gear: [...gear] };
+  const sight = chapter.phase === 'combat' ? codexSightings() : { monsters: [], bosses: [], variants: [] };
+  return { monsters: sight.monsters, bosses: [...sight.bosses, ...beaten], beaten, gear: [...gear], variants: sight.variants };
 }
 
 // 战斗中每半秒看一眼画面上的怪；有新的就马上记下（很少发生，不怕频繁写）
@@ -3875,6 +3876,8 @@ function interruptMonster(p, m) {
   m.state = 'approach';
   m.returningFromKnockback = true;
   if (m.worldKind || m.worldBoss) cancelWorldAttack(m);
+  const variant = m.variant && World.ELITE_VARIANTS[m.variant];
+  if (variant?.interruptReset) m.variantAt = combatTime + variant.every; // 鼠王 / 回炉：打断重新计时
   if (m.kind === 'ranged') m.projCooldown = m.windupMax / 60 + 0.85;
   if (m.trainingKind === 'charger') m.recoverUntil = combatTime + 0.65;
   playSound('interrupt', p);
@@ -4090,14 +4093,18 @@ function monsterTipInfo(m) {
   const tags = [];
   if (m.rank === 'elite') tags.push({ text: '精英', color: '#ff9f43' });
   if (champ) tags.push({ text: champ.name, color: champ.color });
+  const variant = World.ELITE_VARIANTS[m.variant];
+  if (variant) tags.push({ text: variant.name, color: variant.color });
   if (m.state === 'windup') tags.push({ text: '蓄力中', color: '#ff6a5a' });
   if (m.championShield) tags.push({ text: '护盾', color: '#6ab8ff' });
+  if (m.plates) tags.push({ text: `雷甲 ${m.plates}`, color: '#7fb6ff' });
+  if (m.burrowUntil) tags.push({ text: '钻地', color: '#d5a466' });
   return {
     name: def.name, tags,
     hp: Math.max(0, Math.ceil(m.hp)), maxHp: Math.max(1, Math.ceil(m.maxHp)),
     move: monsterMoveText(def),
     hint: def.hint || '',
-    champ: champ ? `${champ.name}：${champ.desc}` : '',
+    champ: champ ? `${champ.name}：${champ.desc}` : variant ? `${variant.name}：${variant.desc}` : '',
   };
 }
 
@@ -6844,7 +6851,19 @@ function codexMonsterTab(store) {
     return codexEntryButton('monsters', id, store.monsters[id], d.name, d.hidden && !store.monsters[id] ? '隐藏' : codexWhere(d), id === pick,
       `<canvas data-codex-sprite="${id}"></canvas>`);
   }).join('');
-  return `${detail}<ul class="codex-grid">${grid}</ul>`;
+  return `${detail}<ul class="codex-grid">${grid}</ul>${codexVariantList(store)}`;
+}
+
+// 精英变体：精英房的头领每章带两种里的一种；见过的写说明，没见过的只写在哪一章
+function codexVariantList(store) {
+  const seen = store.variants ?? {};
+  const ids = Object.keys(World.ELITE_VARIANTS).sort((a, b) => World.ELITE_VARIANTS[a].chapter - World.ELITE_VARIANTS[b].chapter);
+  const items = ids.map(id => {
+    const v = World.ELITE_VARIANTS[id], lit = Boolean(seen[id]);
+    return `<li class="codex-variant ${lit ? 'is-lit' : 'is-dim'}"><b style="color:${lit ? v.color : 'inherit'}">${lit ? v.name : '???'}</b>
+      <small>${STAGES[v.chapter].name}</small><p>${lit ? v.desc : '这一章的精英房里会遇到。'}</p></li>`;
+  }).join('');
+  return `<h4 class="codex-group">精英变体 <small>${ids.filter(id => seen[id]).length}/${ids.length} · 精英房的头领每章带两种里的一种</small></h4><ul class="codex-variants">${items}</ul>`;
 }
 
 function codexBossTab(store) {

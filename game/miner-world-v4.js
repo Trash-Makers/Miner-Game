@@ -316,6 +316,30 @@
     golden: { name: '金', color: '#ffd23f', chapters: [0, 1, 2], weight: 1.5, goldMult: 3, fleeBelow: 0.5, desc: '金币 ×3；残血会往出怪口逃' },
     shadow: { name: '影', color: '#9d7bff', chapters: [2], weight: 2, alpha: 0.5, noHoming: true, desc: '半透明，追踪矿不会去找它' },
   };
+  // ================================================================ 精英变体：每章两种，精英房的头领带一种（代替冠军词缀）
+  // noMove：这些走法的怪不带（偷挖鼹本来就在地下，飞的、不动的钻不了地）
+  const ELITE_VARIANTS = {
+    burrow: { name: '打洞', color: '#d5a466', chapter: 0, every: 8, dur: 1.4, advance: 70, minDist: 150, keepOff: 90, noMove: ['burrow', 'fly', 'stationary'],
+      desc: '每 8 秒钻进土里 1.4 秒，打不着，再往前冒出来；被定住就钻不了' },
+    ratcall: { name: '鼠王', color: '#e3c18f', chapter: 0, every: 7, n: 2, maxAlive: 4, maxTotal: 10, interruptReset: true,
+      desc: '每 7 秒叫出 2 只矿鼠（最多 4 只）；打断它重新计时' },
+    magma: { name: '熔壳', color: '#ff7a3c', chapter: 1, taken: 0.6,
+      desc: '没着火时受到的伤害 -40%；挂上燃烧就烧化熔壳' },
+    mender: { name: '回炉', color: '#9be37a', chapter: 1, every: 5, r: 140, pct: 0.06, interruptReset: true,
+      desc: '每 5 秒给身边的怪（连它自己）回 6% 血；打断或定住它重新计时' },
+    blink: { name: '闪身', color: '#9fd8ff', chapter: 2, every: 6, warn: 0.6, dist: 110, noMove: ['stationary'],
+      desc: '每 6 秒闪到旁边 110 远，闪前脚下亮圈；被定住就闪不了' },
+    plates: { name: '雷甲', color: '#7fb6ff', chapter: 2, max: 3, block: 0.7, regen: 6,
+      desc: '带 3 层雷甲，每层挡掉一下伤害的 70%；电一下打掉 1 层，6 秒长回 1 层' },
+  };
+  function variantsOf(chapter, kind) {
+    const move = MONSTERS[kind]?.move;
+    return Object.keys(ELITE_VARIANTS).filter(id => ELITE_VARIANTS[id].chapter === clampCh(chapter) && !(ELITE_VARIANTS[id].noMove ?? []).includes(move));
+  }
+  function rollVariant(rng, chapter, kind) {
+    const pool = variantsOf(chapter, kind);
+    return pool.length ? rng.weighted(pool.map(id => [id, 1])) : null;
+  }
   const CHAMPION_CHANCE = [0.06, 0.10, 0.14];
   const CHAMPION_GOLD = 1.5;
 
@@ -784,7 +808,9 @@
       for (let i = 0; i < n; i++) {
         const wave = plan.waves[i % waveCount];
         const kind = rng.weighted(leaders);
-        const leader = { kind, elite: true, champion: rollChampion(rng, ch, kind, { force: true }) };
+        // 头领带本章的精英变体；这一章没有它能带的就照旧给冠军词缀
+        const variant = rollVariant(rng, ch, kind);
+        const leader = variant ? { kind, elite: true, champion: null, variant } : { kind, elite: true, champion: rollChampion(rng, ch, kind, { force: true }) };
         const escortBudget = BUDGET.elite.escort[ch];
         const escortPool = squadPool(ch, room, opts.modifier, ['basic']);
         let escort = squadMembers(rng.weighted(escortPool), rng, { chapter: ch, championMult: champMult });
@@ -853,7 +879,7 @@
           if (!redirected.has(key)) { redirected.add(key); events.push({ type: 'telegraph', wave: q.wave, mouth: alt, squad: q.squad, kinds: [q.kind], count: 1, sec: 0.8, redirected: true }); }
           continue;
         }
-        events.push({ type: 'spawn', kind: q.kind, elite: q.elite, champion: q.champion, mouth: q.mouth, squad: q.squad, lane: q.lane, wave: q.wave,
+        events.push({ type: 'spawn', kind: q.kind, elite: q.elite, champion: q.champion, variant: q.variant ?? null, mouth: q.mouth, squad: q.squad, lane: q.lane, wave: q.wave,
           bonusGold: q.wave === d.bonusGoldWave ? 1 : 0 });
         d.queue.splice(i, 1); i--;
         spawnedNow++;
@@ -1864,7 +1890,7 @@
     VERSION: 4,
     hashSeed, makeRng, seedLabel, parseSeed, roomSeedFor,
     ARENA, pitsFor, HP_UNIT, DMG_UNIT, RAMP, rampFor, BOSS_HP, ELITE, HIT_CAP, SPEED_UNIT, TELEGRAPH, STAGGER, WAVE_TIMEOUT, NEXT_WAVE_AT, MIN_WAVE_GAP, PLUG, ROOM_SCALE,
-    ATTACKS, MONSTERS, SQUAD_KINDS, CHAMPIONS, CHAMPION_CHANCE, CHAMPION_GOLD, SQUADS, ELITE_LEADERS, PLAYER_BUDGET, BUDGET,
+    ATTACKS, MONSTERS, SQUAD_KINDS, CHAMPIONS, CHAMPION_CHANCE, CHAMPION_GOLD, ELITE_VARIANTS, variantsOf, SQUADS, ELITE_LEADERS, PLAYER_BUDGET, BUDGET,
     MODIFIERS, MODIFIER_CHANCE, ARCHETYPES, BOSS_ARENAS, MECHANISMS, INTERACTABLE, BOSSES, ESCORT,
     monsterStats, threatOf, rollChampion, squadMembers, membersThreat, planWaves, newDirector, Director,
     roomPreview, decorateRoute, generateRoom, validateRoom, buildNav, navDir, navCellDist, mouthSpawnPoint, rayClear,

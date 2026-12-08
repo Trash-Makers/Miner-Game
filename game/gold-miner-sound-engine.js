@@ -2056,6 +2056,25 @@ const SoundEngine = (() => {
       const b = keyAt(79);
       [0, 4, 7].forEach((iv, i) => tone(mtof(b + iv), 0.03, { wave: waves.p25, gain: 0.14, decay: 0.05, startAt: t + 0.06 + i * 0.045 }));
     },
+    // -- 精英变体 --
+    burrowDown(t) { // 打洞：钻进土里
+      noiseBurst(0.3, { filterFreq: 520, gain: 0.2, hold: 3, attack: 0.02, startAt: t });
+      sweep(240, 90, 0.25, { wave: waves.tri, gain: 0.16, startAt: t });
+    },
+    burrowUp(t) { // 冒出来：土块崩开
+      thud(t, 110, 0.35, 0.25);
+      noiseBurst(0.22, { filterFreq: 900, gain: 0.18, hold: 2, attack: 0.01, startAt: t + 0.02 });
+    },
+    blink(t) { // 闪身：短促的电弧
+      sweep(1800, 600, 0.08, { wave: waves.p125, gain: 0.1, startAt: t });
+      noiseBurst(0.06, { filterFreq: 3200, type: 'highpass', gain: 0.12, hold: 1, short: true, startAt: t + 0.02 });
+    },
+    mend(t) { // 回炉：低沉的炉火呼一声
+      noiseBurst(0.35, { filterFreq: 420, gain: 0.16, hold: 2, attack: 0.08, startAt: t });
+      const b = keyAt(55);
+      [0, 7].forEach((iv, i) => tone(mtof(b + iv), 0.12, { wave: waves.tri, gain: 0.12, decay: 0.2, startAt: t + 0.05 + i * 0.08 }));
+    },
+    plateCrack(t) { clank(t, 980, 0.06, 0.16); sweep(2200, 900, 0.05, { wave: waves.p25, gain: 0.08, startAt: t }); },
     // -- bosses --
     bossSignature(t, id) {
       if (id === 'seal_plates') { // 封井铁骸 raises its plates

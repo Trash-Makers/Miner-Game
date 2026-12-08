@@ -740,7 +740,7 @@ function tickBurn(m) {
     { dmgMult: ((card?.dmgMult ?? 1) + (mods.burnDmgMult ?? 0)) * fxChapterScale(), fixedDecay: card?.fixedDecay || mods.burnFixedDecay, floor: mods.burnFloor });
   m.status.burn = next;
   m.burnDueAt += TUNING.burnTick;
-  const dealt = damageMonster(m, dmg, p);
+  const dealt = damageMonster(m, dmg, p, null, { dot: true });
   if (dealt) addEffect({ kind: 'text', x: m.x + 12, y: m.y - m.r - 12, text: `灼 −${dealt}`, color: '#ffa14f' });
 }
 
@@ -750,7 +750,7 @@ function gainCharge(p, value) {
 
 function zap(p, m, damage, from = p, volley = null) {
   addEffect({ kind: 'line', x1: from.x, y1: from.y, x2: m.x, y2: m.y, color: '#80e5ff' });
-  damageMonster(m, damage * (puddleFor(m) ? World.MECHANISMS.puddle.chargeTaken : 1), p, volley);
+  damageMonster(m, damage * (puddleFor(m) ? World.MECHANISMS.puddle.chargeTaken : 1), p, volley, { zap: true });
 }
 
 function addFuse(m, p, stacks, volley = null, fired = new Set()) {
@@ -792,6 +792,7 @@ function damageMonster(m, amount, p, volley = null, impact = {}) {
       worldText(m.x, m.y, '盾挡', '#8ad9ff');
       return 0;
     }
+    if (m.variant) amount = eliteVariantTaken(m, amount, impact);
     if (m.wardUntil > combatTime) amount *= 1 - m.wardPct;
     if (m.worldVulnerableUntil > combatTime) amount *= World.MONSTERS[m.worldKind].attack.stunnedTaken;
     if (m.armorVsSmall && (impact.blast || impact.size === 'large')) {

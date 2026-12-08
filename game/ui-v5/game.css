@@ -1490,6 +1490,12 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .codex-group small { color: #b9a98f; font-size: inherit; }
 .ui5-game .codex-gear { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .ui5-game .codex-gear .codex-entry { grid-template-rows: 44px auto auto; }
+.ui5-game .codex-variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ui5-game .codex-variant { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 6px 8px; background: #1a1626; border: 2px solid #3a3448; color: #ead2bb; }
+.ui5-game .codex-variant b { font-weight: normal; }
+.ui5-game .codex-variant small { justify-self: end; color: #b9a98f; font-size: inherit; }
+.ui5-game .codex-variant p { grid-column: 1 / -1; margin: 0; }
+.ui5-game .codex-variant.is-dim { color: #7d7590; }
 .ui5-game .codex-unlocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .ui5-game .codex-unlock { display: grid; gap: 2px; padding: 6px 8px; background: #1a1626; border: 2px solid #3a3448; border-left: 4px solid #5a5268; color: #b9a98f; }
 .ui5-game .codex-unlock b { font-weight: normal; color: #ff9d7a; }

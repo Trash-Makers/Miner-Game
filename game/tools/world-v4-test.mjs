@@ -282,7 +282,7 @@ function runDirector(plan, opts = {}) {
     ok(g.plan.waves.every(w => w.squads.every(q => W.SQUADS[q.id].tags.includes('light'))), 'gather uses light squads');
     const e = W.generateRoom({ seed: 60 + n, chapter: 2, room: 'elite', players: n });
     const leaders = e.plan.waves.flatMap(w => w.squads.flatMap(q => q.members.filter(m => m.elite)));
-    ok(leaders.length === n && leaders.every(m => m.champion), `elite room: ${n} champion leaders`);
+    ok(leaders.length === n && leaders.every(m => m.champion || m.variant), `elite room: ${n} champion / variant leaders`);
     ok(e.modifier, 'elite rooms always have a modifier');
   }
 }
