@@ -1093,6 +1093,18 @@
     restartBtn.disabled = !!data.restartDisabled;
     restartBtn.onclick = () => !data.restartDisabled && handlers.onRestart && handlers.onRestart();
     stage.querySelector('.ui5-back-btn').onclick = () => handlers.onBack?.();
+    // 通关后多一个「继续下潜」（无尽）：放在最前面，悬停写这一圈的难度
+    let diveBtn = null;
+    if (data.dive) {
+      diveBtn = el('button', 'ui5-btn ui5-dive-btn');
+      diveBtn.type = 'button';
+      diveBtn.innerHTML = `${attr(data.dive.label)} <span class="ui5-key s">D</span>`;
+      diveBtn.title = data.dive.hint || '';
+      diveBtn.disabled = !!data.dive.disabled;
+      diveBtn.onclick = () => !data.dive.disabled && handlers.onDive?.();
+      actions.prepend(diveBtn);
+      actions.classList.add('has-dive');
+    }
     if (data.showCountButtons) {
       const counts = el('div', 'ui5-restart-counts s');
       for (const count of [1, 2, 3, 4]) {
@@ -1144,6 +1156,11 @@
     if (reduceMotion()) finishNow();
     stage.onkeydownUi5 = e => {
       if (e.key === 'Escape') { handlers.onBack?.(); return true; }
+      if (diveBtn && (e.key === 'd' || e.key === 'D')) {
+        if (!finished) finishNow();
+        else if (!diveBtn.disabled) diveBtn.click();
+        return true;
+      }
       if (e.key !== 'Enter' || e.target.closest('button')) return false;
       if (!finished) finishNow();
       else if (!restartBtn.disabled) restartBtn.click();

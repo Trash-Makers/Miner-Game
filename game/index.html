@@ -1031,7 +1031,7 @@ const CONSUMABLES = [
 const RARITY_LABELS = { common: '普通', rare: '稀有', mythic: '神话' };
 
 function stageGold(base, discount = 0) {
-  return Math.round(base * STAGES[chapter.stage].goldPct * (1 - discount) / 100);
+  return Math.round(base * stageGoldPct() * (1 - discount) / 100);
 }
 
 function interruptCooldown(p) {
@@ -1178,7 +1178,7 @@ function syncAudio() {
   const pressure = fighting ? Math.min(3, 1 + Number(monsters.length > 0) +
     Number(monsters.length >= 3 || timeRatio < 0.42 || encounter.type === 'elite')) : null;
   globalThis.minerAudio.update({
-    scene: [chapter.runSeed, chapter.stage, chapter.current?.id, chapter.phase].join(':'),
+    scene: [chapter.runSeed, legIndex(), chapter.current?.id, chapter.phase].join(':'),
     chapter: LEGACY_MUSIC_FLOORS[chapter.stage],
     roomType: inRoom ? ROOM_MUSIC[chapter.current?.type] ?? 'combat' : PHASE_MUSIC[chapter.phase] ?? 'title',
     boss: Boolean(boss),
@@ -1499,6 +1499,7 @@ function initGame(playerCount, atTitle = false, runSeed = readRunSeed(), { soloS
     voteLosers: [],
     notice: '',
     deepLevel: headless ? 0 : localDeepLevel(),
+    loop: 0,
     startedAt: null,
   };
   crewSetupSlot = 0;
@@ -1697,7 +1698,7 @@ const routeMap = headless ? null : document.getElementById('routeMap');
 
 function chapterPath() {
   return chapter.history
-    .filter(entry => entry.stage === chapter.stage && !entry.id.startsWith('training-'))
+    .filter(entry => inLeg(entry) && !entry.id.startsWith('training-'))
     .map(entry => entry.id);
 }
 
@@ -1706,7 +1707,7 @@ function availableNodes() {
 }
 
 function nodeWasCleared(id) {
-  return chapter.history.some(entry => entry.stage === chapter.stage && entry.id === id);
+  return chapter.history.some(entry => inLeg(entry) && entry.id === id);
 }
 
 function routeVoter(p) {
@@ -1776,11 +1777,11 @@ function enterNode(node) {
   }
   if (node.type === 'mystery') {
     // 事件里「跟着矿灯走」过：早就定下来了，照那个来
-    const reveal = node.peeked ?? MineEvents.reveal(node, chapter);
+    const reveal = node.peeked ?? MineEvents.reveal(node, { ...chapter, runSeed: routeSeed() });
     const { peeked, ...plain } = node;
     node = { ...plain, ...reveal, mystery: true };
     if (node.type === 'growth' || node.type === 'elite') {
-      [node] = World.decorateRoute([node], chapter.runSeed, chapter.stage);
+      [node] = World.decorateRoute([node], routeSeed(), chapter.stage);
     }
     if (node.eventId) chapter.seenEvents.push(node.eventId);
     chapter.current = node;
@@ -1812,6 +1813,7 @@ function completeNode(notice) {
   chapter.runKills += report?.kills ?? 0;
   for (const [index, p] of players.entries()) p.gold += rewards[index];
   const entry = { id, type, stage: chapter.stage };
+  if (endlessLoop()) entry.loop = endlessLoop();
   // 战报里画路线用：第几层、装备偏向
   if (!training && chapter.current.depth != null) entry.depth = chapter.current.depth;
   if (chapter.current.lean) entry.lean = chapter.current.lean;
@@ -2667,7 +2669,8 @@ function runSaveSummary(save = readRunSave()) {
   if (!save) return null;
   const team = Object.values(save.players).map(p => CHARACTERS[p.character]?.name ?? '').filter(Boolean).join('、');
   const stage = save.chapter.stage ?? 0;
-  const path = (save.chapter.history ?? []).filter(entry => entry.stage === stage && !String(entry.id).startsWith('training-')).length;
+  const loop = save.chapter.loop ?? 0;
+  const path = (save.chapter.history ?? []).filter(entry => entry.stage === stage && (entry.loop ?? 0) === loop && !String(entry.id).startsWith('training-')).length;
   const date = new Date(save.at);
   const two = n => String(n).padStart(2, '0');
   const roomName = node => !node ? '' : node.type === 'boss' ? World.BOSSES[bossFromNode(node) ?? World.BOSS_ARENAS[stage]]?.name ?? ROOM_NAMES.boss
@@ -2676,7 +2679,7 @@ function runSaveSummary(save = readRunSave()) {
   const spot = save.chapter.phase === 'report' ? `「${roomName(save.chapter.current)}」领奖励` : door ? `「${roomName(door)}」门口` : '';
   return {
     who: (save.count > 1 ? save.count + ' 人同屏 · ' : '') + team,
-    where: `第 ${stage + 1} 章 · ${path ? `走过 ${path} 间` : '刚到采矿区'}${spot ? ' · 停在' + spot : ''}`,
+    where: `${loop ? `无尽第 ${loop} 圈 · ` : ''}第 ${stage + 1} 章 · ${path ? `走过 ${path} 间` : '刚到采矿区'}${spot ? ' · 停在' + spot : ''}`,
     tags: [save.chapter.daily ? '今日矿脉 ' + save.chapter.daily.slice(5) : '', save.chapter.deepLevel ? '井深 ' + save.chapter.deepLevel : ''].filter(Boolean).join(' · '),
     when: `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`,
   };
@@ -2723,11 +2726,125 @@ function localDeepLevel() {
 function deepMod(key, level = chapter?.deepLevel ?? 0) {
   let mult = 1;
   for (const rule of DEEP_RULES.slice(0, level)) if (typeof rule[key] === 'number') mult *= rule[key];
-  return mult;
+  return mult * endlessMod(key);
 }
 
 function deepCurses(level = chapter?.deepLevel ?? 0) {
   return DEEP_RULES.slice(0, level).map(rule => rule.curse).filter(Boolean);
+}
+
+// ---------- 无尽下潜：打穿第 3 章后可以接着往下，从第 1 章的地形再绕一圈 ----------
+// 怪物、Boss 先补到第 3 章的强度：血量按第 3 章的基准（按人数）补齐；伤害只补一半的差距（开方），因为前两章的 Boss
+// 出手比第 3 章密，整个换算成第 3 章的伤害单人几乎打不过（tools/boss-bag-sim.mjs LOOP=1）。然后每往下一章
+// （第 1 圈第 1 章算第 1 章）血量 +ENDLESS.hp、伤害 +ENDLESS.dmg、走路快一点；金币按第 3 章的 160% 再每章 +ENDLESS.gold%。
+// 三选一、商店、召唤物、机关都按第 3 章的档。chapter.loop 是第几圈（0 = 正常三章）。
+// 路线、商店、奖励的种子都带上圈数，同一个节点 id 每圈各摇各的。
+const ENDLESS = { hp: 0.12, dmg: 0.05, speed: 0.02, speedMax: 0.2, gold: 10, rebaseHp: 0.8, rebaseDmg: 0.5 };
+
+function endlessLoop() {
+  return chapter?.loop ?? 0;
+}
+
+// 种子、「本章用过」之类的记号用这个当章号：第 0 圈就是原来的章号（老存档、老种子不变）
+function legKey(stage = chapter.stage) {
+  const loop = endlessLoop();
+  return loop ? `L${loop}:${stage}` : stage;
+}
+
+function inLeg(entry) {
+  return entry.stage === chapter.stage && (entry.loop ?? 0) === endlessLoop();
+}
+
+// 战报路线里的「章」：无尽第 N 圈第 s 章记成 s + 3N，画路线时再拆开
+function legIndex(stage = chapter.stage, loop = endlessLoop()) {
+  return stage + STAGES.length * loop;
+}
+
+function legTitle(index) {
+  const loop = Math.floor(index / STAGES.length), stage = index % STAGES.length;
+  return `${loop ? `无尽第 ${loop} 圈 · ` : ''}第 ${stage + 1} 章 · ${STAGES[stage]?.name ?? ''}`;
+}
+
+// 这一局的记号：战报、一局里的成绩都靠它认（开局时刻跟着存档和联机走）
+function runKey() {
+  return `${chapter.runSeed}:${chapter.codexSince ?? chapter.startedAt ?? ''}`;
+}
+
+// 奖励、商店、召唤物、机关伤害按哪一章的档：无尽里一直按最后一章
+function tierStage() {
+  return endlessLoop() ? STAGES.length - 1 : chapter.stage;
+}
+
+function routeSeed() {
+  const loop = endlessLoop();
+  return loop ? World.hashSeed(chapter.runSeed >>> 0, 'loop', loop) >>> 0 : chapter.runSeed;
+}
+
+// 无尽里往下的第几章：第 1 圈第 1 章 = 1，第 1 圈第 3 章 = 3，第 2 圈第 1 章 = 4；第 0 圈 = 0
+function endlessStep(stage, loop = endlessLoop()) {
+  return loop ? legIndex(stage ?? chapter.stage, loop) - (STAGES.length - 1) : 0;
+}
+
+function stageGoldPct() {
+  return STAGES[tierStage()].goldPct + ENDLESS.gold * endlessStep();
+}
+
+// 无尽每圈的倍率；第 0 圈全是 1。monsterHp 等先补到第 3 章的基准（按人数），再乘每圈的涨幅
+function endlessMod(key) {
+  const step = endlessStep();
+  if (!step) return 1;
+  const s = chapter.stage, top = STAGES.length - 1, n = Math.max(1, Math.min(4, currentPlayerCount || 1));
+  const hp = 1 + ENDLESS.hp * step, dmg = 1 + ENDLESS.dmg * step;
+  const toTop = (ratio, pow) => Math.pow(ratio, pow);
+  switch (key) {
+    case 'monsterHp': return toTop(World.HP_UNIT[top][n] / World.HP_UNIT[s][n], ENDLESS.rebaseHp) * hp;
+    case 'bossHp': return toTop(World.BOSS_HP[top][n] / World.BOSS_HP[s][n], ENDLESS.rebaseHp) * hp;
+    case 'monsterDmg': return toTop(World.DMG_UNIT[top][n] / World.DMG_UNIT[s][n], ENDLESS.rebaseDmg) * dmg;
+    case 'bossDmg': return toTop(World.DMG_UNIT[top][n] / World.DMG_UNIT[s][n] * World.ROOM_SCALE.boss.dmg(top) / World.ROOM_SCALE.boss.dmg(s), ENDLESS.rebaseDmg) * dmg;
+    case 'monsterSpeed': return STAGES[top].speed / STAGES[s].speed * (1 + Math.min(ENDLESS.speedMax, ENDLESS.speed * step));
+    default: return 1;
+  }
+}
+
+// 这一圈的说明（路线图、结算页、继续木牌都用）
+function endlessLabel(loop = endlessLoop(), stage = chapter.stage) {
+  return loop ? `无尽第 ${loop} 圈 · 第 ${stage + 1} 章` : '';
+}
+
+// 第 loop 圈第 1 章到第 3 章的涨幅（都从第 3 章的强度算起）
+function endlessRuleText(loop) {
+  const first = endlessStep(0, loop), last = endlessStep(STAGES.length - 1, loop);
+  const span = per => `+${Math.round(per * first * 100)}%→+${Math.round(per * last * 100)}%`;
+  return `怪物按第 3 章的强度再加码，血量 ${span(ENDLESS.hp)}、伤害 ${span(ENDLESS.dmg)}，金币 +${ENDLESS.gold * first}%→+${ENDLESS.gold * last}%（一章比一章高）`;
+}
+
+function canDiveOn() {
+  return chapter.phase === 'won' && !tutorialSandbox && !Object.keys(chapter.personalRewards ?? {}).length;
+}
+
+// 出井结算页上点「继续下潜」：圈数 +1，回到第 1 章的地形；灯油回满、倒下的人站起来，战报这局先记着通关，打到哪再补上
+function diveOn() {
+  if (!canDiveOn()) return;
+  chapter.loop = endlessLoop() + 1;
+  chapter.stage = 0;
+  chapter.current = null;
+  chapter.combatReport = null;
+  chapter.route = generateRoute(routeSeed(), 0);
+  chapter.seenEvents = []; // 新的一圈，事件可以再遇到
+  encounter = null;
+  gameOver = false;
+  victory = false;
+  hideOverlay();
+  resetArena();
+  for (const player of getOccupiedPlayers()) {
+    refreshStats(player);
+    player.oil = player.maxOil;
+    player.downed = false;
+  }
+  updateTopbarUI();
+  playSound('elevatorDescend');
+  chapter.notice = `继续下潜 · 第 ${chapter.loop} 圈：${endlessRuleText(chapter.loop)}。全队灯油已回满。`;
+  openRouteMap();
 }
 
 function setDeepLevel(level) {
@@ -2884,7 +3001,7 @@ function runRouteReport() {
       if (!steps.some(step => step.t === 'training')) steps.push({ s: entry.stage ?? 0, id: 'training', t: 'training' });
       continue;
     }
-    const step = { s: entry.stage, id: entry.id, t: entry.type };
+    const step = { s: legIndex(entry.stage, entry.loop ?? 0), id: entry.id, t: entry.type };
     if (entry.growthMode) step.g = entry.growthMode;
     if (entry.eventId) step.e = entry.eventId;
     if (entry.mystery) step.m = 1;
@@ -2894,8 +3011,8 @@ function runRouteReport() {
     steps.push(step);
   }
   const node = chapter.current;
-  if (node && node.training == null && !chapter.history.some(entry => entry.id === node.id && entry.stage === chapter.stage)) {
-    const step = { s: chapter.stage, id: node.id, t: node.type, end: 1 };
+  if (node && node.training == null && !chapter.history.some(entry => entry.id === node.id && inLeg(entry))) {
+    const step = { s: legIndex(), id: node.id, t: node.type, end: 1 };
     if (node.growthMode ?? encounter?.growthMode) step.g = node.growthMode ?? encounter.growthMode;
     if (node.eventId) step.e = node.eventId;
     if (node.mystery) step.m = 1;
@@ -2917,7 +3034,7 @@ function buildRunReport(at = Date.now()) {
     where: node && node.training == null ? nodeName(node) : '', boss: node?.type === 'boss' ? stageBossId(chapter.stage, node) : null,
     rooms: floors, kills: chapter.runKills ?? 0, gold: getTeamGold(), players: currentPlayerCount, online: Boolean(online),
     deepLevel: chapter.deepLevel ?? 0, secs: chapter.startedAt ? Math.max(0, Math.round((at - chapter.startedAt) / 1000)) : null,
-    daily: chapter.daily ?? null,
+    daily: chapter.daily ?? null, key: runKey(),
     bosses: chapter.history.filter(entry => entry.type === 'boss').map(bossOfEntry).filter(Boolean),
     route: runRouteReport(),
     miners: codexMiners().map(p => ({
@@ -3015,6 +3132,10 @@ function recordCodex() {
   if (over && !codexReported && chapter.history.length) {
     codexReported = true;
     if (saveAllowed()) clearRunSave();
+    if (endlessLoop()) {
+      recordDive(store);
+      return;
+    }
     const before = { ...store.totals };
     const report = buildRunReport();
     addRunReport(store, report);
@@ -3025,6 +3146,42 @@ function recordCodex() {
     return;
   }
   if (changed) writeCodex(store);
+}
+
+// 无尽下潜打到哪：不另记一局，把通关那份战报补上「下潜到第几圈第几章」，再比无尽最深纪录
+function diveScore(dive) {
+  return dive ? dive.loop * 10 + dive.stage + (dive.cleared ? 1 : 0) : 0;
+}
+
+function diveText(dive) {
+  return dive ? `无尽第 ${dive.loop} 圈${dive.cleared ? '打穿' : ` · 第 ${dive.stage} 章${dive.depth ? ` 第 ${dive.depth} 层` : ''}`}` : '';
+}
+
+function recordDive(store) {
+  const report = buildRunReport();
+  const won = chapter.phase === 'won';
+  const dive = {
+    loop: endlessLoop(), stage: report.stage, depth: won ? null : report.depth, where: won ? '' : report.where,
+    reason: won ? '' : report.reason, cleared: won, secs: report.secs,
+  };
+  const before = { ...store.totals };
+  const run = store.runs.findLast(r => r.key && r.key === report.key);
+  if (run) {
+    Object.assign(run, {
+      dive, rooms: report.rooms, kills: report.kills, gold: report.gold, bosses: report.bosses, route: report.route, miners: report.miners,
+    });
+  }
+  store.totals.dive = Math.max(store.totals.dive ?? 0, diveScore(dive));
+  lastRunRecord = diveScore(dive) > (before.dive ?? 0)
+    ? { star: true, text: `新纪录 · 下潜最深：${diveText(dive)}` }
+    : { star: false, text: `${diveText(dive)} · 以前最深 ${diveText(diveOfScore(before.dive))}` };
+  writeCodex(store);
+}
+
+function diveOfScore(score) {
+  if (!score) return null;
+  const loop = Math.floor(score / 10), rest = score % 10;
+  return rest > STAGES.length ? { loop, stage: STAGES.length, cleared: true } : { loop, stage: rest };
 }
 
 // ---------- 挑战与徽章：图鉴「挑战」页 20 个挑战，完成一个领一枚徽章，开局在井口选人界面戴一枚 ----------
@@ -3153,7 +3310,7 @@ function evaluateChallenges(store, ctx, at = Date.now()) {
 function runFeats() {
   const blank = () => ({ combo: 0, gold: 0, res: 0, duos: 0, slots: 0 });
   if (!online) return (chapter.feats ??= blank());
-  const key = `${chapter.runSeed}:${chapter.codexSince ?? chapter.startedAt ?? ''}`;
+  const key = runKey();
   if (onlineFeats?.key !== key) onlineFeats = { key, ...blank() };
   return onlineFeats;
 }
@@ -3483,7 +3640,7 @@ function returnToMap() {
     chapter.stage++;
     updateTopbarUI();
     chapter.current = null;
-    chapter.route = generateRoute(chapter.runSeed, chapter.stage);
+    chapter.route = generateRoute(routeSeed(), chapter.stage);
     encounter = null;
     resetArena();
     for (const player of getOccupiedPlayers()) {
@@ -3498,7 +3655,7 @@ function returnToMap() {
 
 function finishVictory() {
   if (chapter.phase !== 'won' || Object.keys(chapter.personalRewards).length || overlayMessage) return;
-  showOverlay('出井', '取油器已停摆，矿镇的灯重新亮了。');
+  showOverlay('出井', endlessLoop() ? `无尽第 ${endlessLoop()} 圈也打穿了。再往下，灯油味越来越重。` : '取油器已停摆，矿镇的灯重新亮了。');
 }
 
 function renderChapter(moveFocus = true) {
@@ -3506,7 +3663,7 @@ function renderChapter(moveFocus = true) {
   if (headless) return;
   const scene = {
     run: chapter.runSeed,
-    key: [chapter.runSeed, chapter.stage, chapter.current?.id, chapter.phase].join(':'),
+    key: [chapter.runSeed, legIndex(), chapter.current?.id, chapter.phase].join(':'),
     phase: chapter.phase,
     report: Boolean(chapter.combatReport),
   };
@@ -7212,7 +7369,8 @@ function codexStepName(step) {
   if (step.t === 'training') return '教程';
   if (step.t === 'event') return MineEvents.get(step.e)?.name ?? ROOM_NAMES.event;
   if (step.t === 'growth' && GROWTH_MODES[step.g]) return GROWTH_MODES[step.g];
-  if (step.t === 'boss') return World.BOSSES[step.b ?? World.BOSS_ARENAS[step.s]]?.name ?? STAGES[step.s]?.boss ?? ROOM_NAMES.boss;
+  const at = step.s % STAGES.length;
+  if (step.t === 'boss') return World.BOSSES[step.b ?? World.BOSS_ARENAS[at]]?.name ?? STAGES[at]?.boss ?? ROOM_NAMES.boss;
   return ROOM_NAMES[step.t] ?? step.t;
 }
 
@@ -7247,14 +7405,14 @@ function codexRunDetail(run) {
   const chapters = stages.map(stage => {
     const steps = run.route.filter(step => step.s === stage).map(step => {
       const finale = step === last;
-      const mark = step.end ? '倒下' : finale && won ? '通关' : '';
+      const mark = step.end ? '倒下' : finale && won ? (run.dive?.cleared ? `打穿第 ${run.dive.loop} 圈` : run.dive ? '' : '通关') : '';
       const got = picks.get(`${step.s}:${step.id}`) ?? [];
       return `<li class="codex-step${step.t === 'boss' ? ' is-boss' : ''}${step.end ? ' is-end' : ''}${finale && won ? ' is-won' : ''}"${step.l && step.l !== 'none' ? ` style="--lean:${V5.COLORS[step.l]?.color ?? 'transparent'}"` : ''}>
         <span class="codex-step-icon"><img src="${codexStepIcon(step)}" alt="">${step.m ? '<i>?</i>' : ''}</span>
         <small>${codexStepName(step)}</small>${mark ? `<em>${mark}</em>` : ''}
         ${got.length ? `<span class="codex-step-gear">${got.map(gearIcon).join('')}</span>` : ''}</li>`;
     }).join('');
-    return `<section class="codex-route-stage"><h5>第 ${stage + 1} 章 · ${STAGES[stage]?.name ?? ''}</h5><ol class="codex-route">${steps}</ol></section>`;
+    return `<section class="codex-route-stage"><h5>${legTitle(stage)}</h5><ol class="codex-route">${steps}</ol></section>`;
   }).join('');
   const crew = miners.map(m => {
     const fall = won ? '' : ` · ${m.downedBy ? '倒在 ' + codexKiller(m.downedBy) : '没倒下'}`;
@@ -7309,7 +7467,7 @@ function codexRunsTab(store) {
   const rows = runs.slice().reverse().map(run => {
     const won = run.result === 'won';
     const place = (run.daily ? `今日矿脉 ${run.daily.slice(5)} · ` : '') +
-      (won ? '通关三章' : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`) +
+      (won ? `通关三章${run.dive ? ` · ${diveText(run.dive)}` : ''}` : `第 ${run.stage} 章${run.depth ? ` · 第 ${run.depth} 层` : ''}${run.where ? ` · ${run.where}` : ''}`) +
       (run.deepLevel ? ` · 井深 ${run.deepLevel}` : '');
     const crew = (run.miners ?? []).map(m => {
       const fall = won ? '' : ` · ${m.downedBy ? '倒在 ' + codexKiller(m.downedBy) : '没倒下'}`;
@@ -7322,7 +7480,7 @@ function codexRunsTab(store) {
     const toggle = Array.isArray(run.route) && run.route.length
       ? `<button type="button" class="ui5-btn codex-run-toggle" data-codex-run="${run.at}" aria-expanded="${open}">${open ? '收起路线' : '看路线'}</button>` : '';
     return `<li class="codex-run ${won ? 'is-won' : 'is-lost'}${open ? ' is-open' : ''}">
-      <header><b>${place}</b>${won ? '' : `<span>${run.reason || '本局结束'}</span>`}<time>${codexTime(run.at)}</time>${toggle}</header>
+      <header><b>${place}</b>${won ? (run.dive?.reason ? `<span>${run.dive.reason}</span>` : '') : `<span>${run.reason || '本局结束'}</span>`}<time>${codexTime(run.at)}</time>${toggle}</header>
       <p class="codex-meta">${mode}${run.secs ? ` · 用时 ${codexDuration(run.secs)}` : ''} · 过了 ${run.rooms} 个房间 · 击败 ${run.kills} · 库存 ${run.gold} 金${run.bosses?.length ? ` · 打倒 ${run.bosses.map(id => World.BOSSES[id]?.name).join('、')}` : ''}</p>
       ${open ? codexRunDetail(run) : crew}</li>`;
   }).join('');
@@ -7331,6 +7489,7 @@ function codexRunsTab(store) {
     totals.deepWon ? `通关过井深 ${totals.deepWon}` : '',
     today?.best ? `今日矿脉最好 ${dailyResult(today.best)}` : '',
     totals.fastest ? `最快通关 ${codexDuration(totals.fastest)}` : '',
+    totals.dive ? `下潜最深 ${diveText(diveOfScore(totals.dive))}` : '',
   ].filter(Boolean).map(text => ` · ${text}`).join('');
   return `<p class="codex-totals">共 ${totals.runs} 局 · 通关 ${totals.won ?? 0} 次 · 最深 ${best}${records}${top.length ? ` · 最常倒在：${top.join('、')}` : ''}</p>
     <ol class="codex-runs">${rows}</ol>`;

@@ -7,6 +7,7 @@
 // bot used each boss mechanism (泄压阀 valve hooks, 吊灯 lamps lit, 吸油线 tether cuts; 鼠窝 dens collapsed,
 // 渣甲 slabs knocked off, 古钟 tolls cancelled / landed).
 // BOSS=first runs only each chapter's original boss, BOSS=second only the new one, default both.
+// LOOP=n runs the 无尽下潜 loop n (every chapter's boss at that loop, with the chapter-3 end decks).
 import { readFileSync } from 'node:fs';
 import { createContext, Script } from 'node:vm';
 import MinerBuildV3 from '../miner-build-v3.js';
@@ -53,6 +54,8 @@ const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'
 let main = read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1];
 main = main.replace(/const ORE_BAG_SIZE = \d+;/, `const ORE_BAG_SIZE = ${bag};`)
   .replace(/const ORE_BAG_SLAG = \d+;/, `const ORE_BAG_SLAG = ${slagCap};`);
+// ENDLESS='{ hp: 0.2, dmg: 0.1, speed: 0.04, speedMax: 0.2, gold: 30 }' tries other 无尽 step sizes
+if (process.env.ENDLESS) main = main.replace(/const ENDLESS = \{[^}]*\};/, `const ENDLESS = ${process.env.ENDLESS};`);
 if (process.env.BOSS_SUPPLY) main = main.replace(/  boss: \{ saleOresPerPit[^\n]*\n/, `  boss: ${process.env.BOSS_SUPPLY},\n`);
 
 const game = new Script([
@@ -89,7 +92,7 @@ const game = new Script([
       players.forEach((p, i) => {
         configureMiner(p, 'character', CHARS[(i + seed) % CHARS.length]);
         // Boss of chapter N = deck at the end of chapter N (BUILDS[1..N]).
-        if (process_decks) for (let k = 1; k <= stage + 1; k++) {
+        if (process_decks) for (let k = 1; k <= (LOOP ? 3 : stage + 1); k++) {
           const b = BUILDS[p.character]?.[k];
           if (!b) continue;
           for (const id of b.add) p.deck.push({ id, up: false });
@@ -100,7 +103,8 @@ const game = new Script([
       startRun();
       while (ridingLift()) update(1 / 60);
       chapter.stage = stage;
-      chapter.route = generateRoute(chapter.runSeed, stage);
+      chapter.loop = LOOP;
+      chapter.route = generateRoute(routeSeed(), stage);
       chapter.current = chapter.route.find(n => n.id === 'boss') ?? { id: 'boss', type: 'boss' };
       delete chapter.current.training;
       startEncounter('boss');
@@ -242,7 +246,7 @@ const game = new Script([
   `,
 ].join('\n'), { filename: 'boss-bag-sim.js' });
 
-const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, WHICH: process.env.BOSS ?? 'all', SEEDS: seeds, REACT, BREAK, AIM, POLICY, MECH, USE, process_decks: process.env.DECKS !== 'starter' }));
+const rows = game.runInContext(createContext({ BUILDS, MinerBuildV3Cards: MinerBuildV3, MINER_SERVER: true, MinerBuildV3, MinerBuildV4, MinerBuildV5, performance, WHICH: process.env.BOSS ?? 'all', SEEDS: seeds, REACT, BREAK, AIM, POLICY, MECH, USE, LOOP: Number(process.env.LOOP ?? 0), process_decks: process.env.DECKS !== 'starter' }));
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 console.log(`ore bag ${bag}, slag cap ${slagCap}, ${seeds} seeds per row, policy ${POLICY}, decks ${process.env.DECKS === 'starter' ? 'starter' : 'chapter-end'}, react ${REACT}s, break ${BREAK}, aim ±${AIM / 2}, ` +
   (MECH ? `mechanisms on (use ${USE})` : 'mechanisms off'));

@@ -401,6 +401,10 @@ body.ui5-game {
 .ui5-game #overlay .ui5-btn:hover { border-image-source: url("../miner-pixel-v2/ui/highlight-9slice.png"); }
 .ui5-game .ui5-restart-counts { position: absolute; bottom: 1px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
 .ui5-game .ui5-restart-counts .ui5-btn { height: 18px; }
+/* 通关后的「继续下潜」：和「再下一次井」并排，金边 */
+.ui5-game .ui5-lost-actions.has-dive { gap: 6px; }
+.ui5-game .ui5-dive-btn { color: #ffe9a8; box-shadow: inset 0 0 0 1px #ffd27e; }
+.ui5-game .ui5-dive-btn:disabled { color: inherit; box-shadow: none; }
 .ui5-game .ui5-memorial.ui5-victory { box-shadow: 0 0 0 1px #e0a860; }
 .ui5-game .ui5-memorial.ui5-victory .face { filter: none; }
 .ui5-game .ui5-memorial.ui5-victory .ui5-unlock .fill { background: #ffd98a; }

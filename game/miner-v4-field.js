@@ -44,7 +44,7 @@ function setupFieldItems() {
     }
   }
 
-  const list = V4.rollCritters(rng, { roomType: encounter.type, stage: chapter.stage,
+  const list = V4.rollCritters(rng, { roomType: encounter.type, stage: tierStage(),
     lure: slots.map(pit => pit.occupied && !pit.player.downed ? pit.player.mods.critterLure : 0) });
   const fieldPaths = [];
   const placed = V4.placeCritters(list, room, rng, { ores: free, isFree(x, y, r, planned) {
@@ -110,7 +110,7 @@ function refreshSummons(p) {
     for (const s of removed) emitGear(p, 'summonDie', { kind: s.kind });
   }
   for (const s of p.summons) {
-    const stats = V4.summonStats(s.kind, p.mods, chapter.stage);
+    const stats = V4.summonStats(s.kind, p.mods, tierStage());
     const hp = Math.ceil(s.hp * stats.maxHp / s.maxHp);
     Object.assign(s, stats, { hp });
   }
@@ -120,7 +120,7 @@ function summonHelpers(p, kind, n = 1, origin = null) {
   const cap = helperCap(p);
   if (!cap || p.downed || !encounter.world) return false;
   for (let i = 0; i < n; i++) {
-    const { list, removed } = V4.addSummon(p.summons, kind, p.mods, chapter.stage, cap);
+    const { list, removed } = V4.addSummon(p.summons, kind, p.mods, tierStage(), cap);
     if (list === p.summons) return false;
     p.summons = list;
     const s = list.at(-1);

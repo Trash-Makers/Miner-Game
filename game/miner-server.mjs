@@ -142,6 +142,7 @@ function command(slot, lead, full, message) {
     if (id === 'start-run' && full) startRun();
     else if (id === 'return-map') returnToMap();
     else if (id === 'finish-run') finishVictory();
+    else if (id === 'dive-on') diveOn();
     else if (id === 'finish-timed') finishTimedGrowth();
     else if (id === 'restart' && ['lost', 'won'].includes(chapter.phase)) startGame(currentPlayerCount, requestedRunSeed);
     else roomAction(id);
@@ -149,7 +150,7 @@ function command(slot, lead, full, message) {
 }
 
 function scene() {
-  return [runNumber, chapter.runSeed, chapter.stage, chapter.current?.id, chapter.phase].join(':');
+  return [runNumber, chapter.runSeed, chapter.loop ?? 0, chapter.stage, chapter.current?.id, chapter.phase].join(':');
 }
 
 let requestedRunSeed;

@@ -206,7 +206,7 @@
       const { oil, minOil } = RouteVote.TUNING.heave;
       vote.me.canPay = player.oil >= oil + minOil;
     }
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, path, crew, isLeader(), Boolean(vote),
+    const key = JSON.stringify([chapter.runSeed, legIndex(), path, crew, isLeader(), Boolean(vote),
       chapter.nextRoomOilFree, miners().map(p => [p.oil, p.downed, p.mods.roomHeal, p.mods.teamBranchOilReduce]),
       chapter.route.filter(node => node.peeked).length]);
     if (panel.ui5Key === key) {
@@ -216,14 +216,14 @@
     const preservePan = Boolean(panel.ui5Key);
     panel.ui5Key = key;
     const active = document.activeElement?.dataset.node;
-    const revealed = new Map(chapter.history.filter(entry => entry.stage === chapter.stage && entry.mystery)
+    const revealed = new Map(chapter.history.filter(entry => inLeg(entry) && entry.mystery)
       .map(entry => [entry.id, entry]));
     panel.updateRouteVote = UI.renderRouteMap(panel, {
-      route: chapter.route, layout: RouteV5.layout(chapter.route, { width: 220, top: 44, seed: chapter.runSeed }),
+      route: chapter.route, layout: RouteV5.layout(chapter.route, { width: 220, top: 44, seed: routeSeed() }),
       path, available, reachable: RouteV5.reachable(chapter.route, path),
       pal: UI.paletteForStage(chapter.stage), bossRow: RouteV5.ROWS - 1, sel: Math.max(0, available.indexOf(active)), crew,
-      voting: Boolean(vote), preservePan, canEnter: Boolean(vote) || isLeader(), depthOfRow: row => depth(chapter.stage, row),
-      chapterLabel: `<div class="s">第 ${chapter.stage + 1} 章 · 井深 ${depth(chapter.stage, 0)}~${depth(chapter.stage, RouteV5.ROWS - 1)} m</div><div>${STAGES[chapter.stage].name}</div>`,
+      voting: Boolean(vote), preservePan, canEnter: Boolean(vote) || isLeader(), depthOfRow: row => depth(legIndex(), row),
+      chapterLabel: `<div class="s">${endlessLoop() ? `无尽第 ${endlessLoop()} 圈 · 第 ${chapter.stage + 1} 章<br>` : `第 ${chapter.stage + 1} 章 · `}井深 ${depth(legIndex(), 0)}~${depth(legIndex(), RouteV5.ROWS - 1)} m</div><div>${STAGES[chapter.stage].name}</div>`,
       legend: ['mine', 'timed', 'hunt', 'escort', 'elite', 'camp', 'shop', 'shrine', 'reliquary', 'mystery'].map(id => ({
         icon: kit(id), label: ({ mine: '采矿', timed: '限时', hunt: '清剿', escort: '护送', elite: '精英', camp: '营火', shop: '商店', shrine: '祭坛', reliquary: '灯室', mystery: '未知' })[id],
       })).concat([{ html: '<i class="ui5-lean-key" aria-hidden="true"></i>', label: '装备偏向' }]),
@@ -239,7 +239,7 @@
         return {
           name: nodeName(node), desc: roomDescriptions[node.growthMode ?? node.type], icon: nodeIcon(node),
           revealed: Boolean(past),
-          depthLabel: depth(chapter.stage, node.depth), oilCost,
+          depthLabel: depth(legIndex(), node.depth), oilCost,
           lowOilNames: charges.filter(({ player, oil }) => player.oil <= oil).map(({ player }) => player.id),
           previewHtml: [['地形', archetypeName, ''], ['词缀', modifierName, ' bad'], ['偏向', leanKeys(node, past), '']].filter(([, value]) => value)
             .map(([label, value, tone]) => `<div class="row s ui5-preview"><span>${label}</span><b class="${tone}">${value}</b></div>`).join(''),
@@ -290,7 +290,7 @@
     const tally = index >= 0 ? combatTally(report)[index] : null;
     const tallyHtml = tally ? `<div><span class="tl"><b>本段战绩</b> · </span>出力 ${tally.share}%</div><div>${tallyLine(report.miners[index], true)}</div>`
       + (tally.awards.length ? `<div>${tally.awards.map(a => `<span class="ui5-award">${a}</span>`).join('')}</div>` : '') : '';
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current.id, p.slot, reward, reroll, players.map(player => player.slot), tallyHtml]);
+    const key = JSON.stringify([chapter.runSeed, legIndex(), chapter.current.id, p.slot, reward, reroll, players.map(player => player.slot), tallyHtml]);
     if (panel.ui5Key === key) return;
     panel.ui5Key = key;
     const choose = id => online ? online.send({ type: 'reward', id }) : claimReward(p, id);
@@ -358,7 +358,7 @@
   function renderReport(report) {
     const panel = el('clearReport');
     const waiting = online?.pendingCount ?? 0;
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current?.id, report]);
+    const key = JSON.stringify([chapter.runSeed, legIndex(), chapter.current?.id, report]);
     const label = waiting ? `等待 ${waiting} 人` : isLeader() ? nextLabel() : '等待房主';
     const next = panel.querySelector('.ui5-next-btn');
     if (panel.ui5Key === key && next) {
@@ -475,7 +475,7 @@
     const pending = players.filter(p => event.picks[p.slot] === null);
     const p = online ? slots[online.slot].player : pending[0];
     const mine = event.picks[p.slot];
-    const options = MineEvents.options(event.id, eventPlayerContext(p), chapter.stage);
+    const options = MineEvents.options(event.id, eventPlayerContext(p), tierStage());
     const votes = Object.values(event.picks);
     const needed = MineEvents.coopNeed(players.length);
     const art = 'ui-v5/kit/events/';
@@ -510,7 +510,7 @@
         <div class="ui5-event-crew" aria-label="队友的选择">
           ${players.map(player => {
             const choice = event.picks[player.slot];
-            const label = choice ? MineEvents.options(event.id, eventPlayerContext(player), chapter.stage)
+            const label = choice ? MineEvents.options(event.id, eventPlayerContext(player), tierStage())
               .find(option => option.id === choice)?.label : '思考中';
             return `<div class="ui5-event-seat" style="--seat-accent:${player.color}">
               <div class="ui5-event-avatar" aria-hidden="true"><div style="background-image:url(${globalThis.MinerCharacterArt?.url(player.character, 'avatar') ?? `miner-pixel-v2/characters/${player.character}/avatar.png`})"></div></div>
@@ -619,7 +619,7 @@
   function showOverlay(title, sub) {
     const panel = el('overlay');
     const won = chapter.phase === 'won';
-    const key = JSON.stringify([chapter.runSeed, chapter.stage, chapter.current?.id, title, sub]);
+    const key = JSON.stringify([chapter.runSeed, legIndex(), chapter.current?.id, title, sub, canDiveOn() && isLeader()]);
     if (panel.ui5Key === key) {
       panel.querySelector('#overlayRestart').disabled = !isLeader();
       return;
@@ -639,7 +639,7 @@
       return { icon: gearIcon(V5.baseOf(id)), golden: v?.golden, color: v?.colorHex, title: `${slotName}：${v?.name ?? ''}${v?.golden ? '（金色）' : ''}` };
     });
     UI.renderOverlay(panel, {
-      victory: won, chapterLine: [`第 ${chapter.stage + 1} 章 · ${STAGES[chapter.stage].name} · 井深 ${depth(chapter.stage, current?.depth ?? 0)} m`, ...(extra.tags ?? [])].join(' · '),
+      victory: won, chapterLine: [`${endlessLoop() ? `无尽第 ${endlessLoop()} 圈 · ` : ''}第 ${chapter.stage + 1} 章 · ${STAGES[chapter.stage].name} · 井深 ${depth(legIndex(), current?.depth ?? 0)} m`, ...(extra.tags ?? [])].join(' · '),
       deathLine: current ? `倒在「${[nodeName(current), current.preview?.archetypeName].filter(Boolean).join(' · ')}」` : '',
       deathReason: title.split(' · ')[0], epitaph: won ? sub : '封井名册上又添了一行字。',
       stats: [{ label: '走过的岔口', value: progress }, { label: '金库剩余', value: getTeamGold() },
@@ -649,9 +649,10 @@
         { label: '新点亮图鉴', value: extra.litTotal ?? 0, title: extra.litTitle }],
       crew: miners().map(p => ({ id: p.character, name: p.id, deck: p.deck.length, talents: p.rack?.talent?.earned ?? 0, gear: gearRow(p), downed: Boolean(p.downed) })),
       record: extra.record ?? null, unlockHint: extra.unlockHint ?? '',
-      unlockPct: Math.round(100 * progress / max), unlockLabel: '全程进度',
+      unlockPct: Math.min(100, Math.round(100 * progress / max)), unlockLabel: '全程进度',
       restartDisabled: !isLeader(), showCountButtons: !online,
-    }, { onRestart: (count = currentPlayerCount) => action('restart', () => initGame(count)), onBack: returnToTitle });
+      dive: won && canDiveOn() ? { label: `继续下潜 · 第 ${endlessLoop() + 1} 圈`, hint: `从第 1 章的地形再绕一圈：${endlessRuleText(endlessLoop() + 1)}。装备、牌组、金库都带着，灯油回满。`, disabled: !isLeader() } : null,
+    }, { onRestart: (count = currentPlayerCount) => action('restart', () => initGame(count)), onBack: returnToTitle, onDive: () => action('dive-on', diveOn) });
     focusStage(panel);
   }
 

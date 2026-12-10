@@ -39,10 +39,10 @@ function gearName(id) {
 
 // 章节成长：矿的基础伤害 ×[1, 1.25, 1.6]；灼痕、电击、引信等非矿伤害 ×[1, 1.6, 3.4]
 function oreChapterScale() {
-  return V5.oreScale(chapter.stage);
+  return V5.oreScale(tierStage());
 }
 function fxChapterScale() {
-  return V5.fxScale(chapter.stage);
+  return V5.fxScale(tierStage());
 }
 
 function refreshStats(p, healNow = 0) {
@@ -68,10 +68,10 @@ function refreshStats(p, healNow = 0) {
 }
 
 function prepareBuildRoom(p) {
-  const room = `${chapter.stage}:${chapter.current.id}`;
+  const room = `${legKey()}:${chapter.current.id}`;
   if (p.rackRoom === room) return;
   const rng = V4.makeRng(World.hashSeed(chapter.runSeed, room, p.slot, 'equipment'));
-  V4.Rack.prepare(p.rack, rng, chapter.stage);
+  V4.Rack.prepare(p.rack, rng, tierStage());
   p.rackRoom = room;
   refreshGear(p);
 }
@@ -97,7 +97,7 @@ function giveItem(p, id) {
     const result = V5.gainGear(p.rack, p.deck, id, isTraining() ? null : p.deckState);
     if (!result) return '';
     // 战报点开某一局时用：这件装备是在第几章、哪间房拿到的（[章, 房间 id, 装备]）
-    if (Array.isArray(p.gearTrail)) p.gearTrail.push([chapter.stage, chapter.current?.id ?? null, id]);
+    if (Array.isArray(p.gearTrail)) p.gearTrail.push([legIndex(), chapter.current?.id ?? null, id]);
     if (!p.equipment.includes(id) || result.golden) p.equipment.push(id);
     if (result.replaced) p.equipment = p.equipment.filter(gear => gear !== result.replaced);
     if (result.sold) addBuildGold(p, result.sold);
@@ -1147,7 +1147,7 @@ function updateThrownMines(step) {
 }
 
 function gearReward(p, kind, n, rng = worldOrRandom(), spread = false, lean = null, exclude = []) {
-  return V5.rollGear(p.rack, rng, { stage: chapter.stage, kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread, lean, exclude });
+  return V5.rollGear(p.rack, rng, { stage: tierStage(), kind, n, banished: p.rack.banished, luck: p.mods.luck, unlocked: p.unlocks, spread, lean, exclude });
 }
 // 开局前两次清场三选一：红、蓝、绿各一件（V5.rollGear 的 spread）
 const SPREAD_OFFERS = 2;
@@ -1231,11 +1231,11 @@ function getPendingReward() {
 const REROLL_GOLD_STEP = 10;
 function rerollUsed(p) {
   const used = p.rack?.rewardRerolls;
-  return used?.stage === chapter.stage ? used.n : 0;
+  return used?.stage === legKey() ? used.n : 0;
 }
 // 每章第一次重摇免费；徽章「幸运绳结」在这一章多送几次免费的（rack.bonusRerolls）
 function rerollPrice(p) {
-  const bonus = p.rack?.bonusRerolls?.stage === chapter.stage ? p.rack.bonusRerolls.n : 0;
+  const bonus = p.rack?.bonusRerolls?.stage === legKey() ? p.rack.bonusRerolls.n : 0;
   return stageGold(REROLL_GOLD_STEP * Math.min(4, Math.max(0, rerollUsed(p) - bonus)));
 }
 function rerollOffer(p) {
@@ -1254,7 +1254,7 @@ function rerollReward(p) {
   const items = gearReward(p, kind, offer.items.length, undefined, spread, lean, offer.items);
   if (items.length < offer.items.length) return false;
   p.gold -= view.price;
-  p.rack.rewardRerolls = { stage: chapter.stage, n: rerollUsed(p) + 1 };
+  p.rack.rewardRerolls = { stage: legKey(), n: rerollUsed(p) + 1 };
   offer.items = items;
   offer.rerolls = (offer.rerolls ?? 0) + 1;
   chapter.rewardReceipt = { slot: p.slot, kind: 'reroll', gold: view.price };
@@ -1315,7 +1315,7 @@ function openShop() {
   const markup = deepMod('shop');
   const marked = price => markup === 1 ? price : Math.round(price * markup);
   chapter.shop = getOccupiedPlayers().map(p => {
-    const shop = V5.rollShop(p.rack, chapter.stage, V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, 'shop')), {
+    const shop = V5.rollShop(p.rack, tierStage(), V4.makeRng(World.hashSeed(chapter.runSeed, legKey(), chapter.current.id, p.slot, 'shop')), {
       luck: p.mods.luck, removed: p.removedCards, mods: p.mods, unlocked: p.unlocks,
     });
     // 事件里给行商付过定金：这一家这个人的装备便宜几成（用掉就没了）
@@ -1339,7 +1339,7 @@ function openShop() {
     ...(off ? { deposit: off } : {}),
     ...(freeRemove ? { freeRemove } : {}),
     remove: freeRemove ? 0 : marked(removeCardPrice(p.removedCards, V4.equipped(p.rack))),
-    respec: marked(V5.respecPrice(chapter.stage)),
+    respec: marked(V5.respecPrice(tierStage())),
     respecUsed: false,
     recipientSlot: p.slot,
     removeUsed: false,
@@ -1543,7 +1543,7 @@ function isEventAction(id) {
 
 function eventAction(p, id) {
   if (!isEventAction(id) || chapter.event.picks[p.slot] !== null) return;
-  const option = MineEvents.options(chapter.event.id, eventPlayerContext(p), chapter.stage)
+  const option = MineEvents.options(chapter.event.id, eventPlayerContext(p), tierStage())
     .find(option => id === 'event-' + option.id);
   if (!option?.enabled) return;
   chapter.event.picks[p.slot] = option.id;
@@ -1558,7 +1558,7 @@ function eventPlayerDisconnected(slot) {
 }
 
 function eventRng(p, purpose) {
-  return V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current?.id ?? 'start', p.slot, purpose));
+  return V4.makeRng(World.hashSeed(chapter.runSeed, legKey(), chapter.current?.id ?? 'start', p.slot, purpose));
 }
 
 function removeEventPassive(p, id) {
@@ -1625,8 +1625,8 @@ const eventAdapter = {
   goldOre(p, { n }) { chapter.nextExtraGold = (chapter.nextExtraGold ?? 0) + n; },
   peek() { peekMysteries(); },
   bossWeak(p, { n }) {
-    const weak = chapter.bossWeak?.stage === chapter.stage ? chapter.bossWeak.pct : 0;
-    chapter.bossWeak = { stage: chapter.stage, pct: Math.min(MineEvents.BOSS_WEAK_MAX, weak + n) };
+    const weak = chapter.bossWeak?.stage === legKey() ? chapter.bossWeak.pct : 0;
+    chapter.bossWeak = { stage: legKey(), pct: Math.min(MineEvents.BOSS_WEAK_MAX, weak + n) };
   },
   shopOff(p, { n }) { p.rack.shopOff = Math.max(p.rack.shopOff ?? 0, n); },
 };
@@ -1634,9 +1634,9 @@ const eventAdapter = {
 // 「跟着它走」：本章路线上还没进过的「?」现在就定下来是什么（按顺序算，进门时照这个来），地图上显出原形
 function peekMysteries() {
   const seen = [...chapter.seenEvents];
-  const done = new Set(chapter.history.filter(entry => entry.stage === chapter.stage).map(entry => entry.id));
+  const done = new Set(chapter.history.filter(inLeg).map(entry => entry.id));
   for (const node of chapter.route.filter(n => n.type === 'mystery' && !done.has(n.id)).sort((a, b) => a.depth - b.depth)) {
-    node.peeked ??= MineEvents.reveal(node, { ...chapter, seenEvents: seen });
+    node.peeked ??= MineEvents.reveal(node, { ...chapter, runSeed: routeSeed(), seenEvents: seen });
     if (node.peeked.eventId) seen.push(node.peeked.eventId);
   }
 }
@@ -1649,7 +1649,7 @@ function settleEventIfReady() {
   }
   const players = getOccupiedPlayers();
   const result = MineEvents.settle(event.id, event.picks, {
-    runSeed: chapter.runSeed, stage: chapter.stage, nodeId: chapter.current.id,
+    runSeed: routeSeed(), stage: tierStage(), nodeId: chapter.current.id,
     players: players.map(eventPlayerContext),
   });
   chapter.event = null;
@@ -1661,7 +1661,7 @@ function settleEventIfReady() {
 }
 
 function setupReliquary() {
-  const rng = V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, 'pedestals'));
+  const rng = V4.makeRng(World.hashSeed(chapter.runSeed, legKey(), chapter.current.id, 'pedestals'));
   encounter.pedestals = {};
   for (const p of getAliveOccupiedPlayers()) {
     const n = rewardMultiplier(p, rng);

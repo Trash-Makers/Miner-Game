@@ -74,7 +74,7 @@ function setupWorldRoom(type, growthMode) {
   const r = World.BOSSES[id].r;
   room.boss = { ...room.boss, ...World.newBoss(id, { seed, players: currentPlayerCount }) };
   // 事件里给矿灯添过油：本章 Boss 开场少几成血（打完就用掉）
-  const weak = chapter.bossWeak?.stage === chapter.stage ? chapter.bossWeak.pct : 0;
+  const weak = chapter.bossWeak?.stage === legKey() ? chapter.bossWeak.pct : 0;
   if (weak) chapter.bossWeak = null;
   monsters.push({
     x, y, r, hp: weak ? Math.max(1, Math.round(hp * (1 - weak / 100))) : hp, maxHp: hp, worldBoss: id, id: ++worldMonsterId, alive: true,
@@ -411,7 +411,7 @@ function worldBlast(x, y, r, units, p, volley = null, flat = null) {
   addEffect({ kind: 'ring', x, y, r, color: '#ff7f50', life: 0.42, maxLife: 0.42 });
   playSound('tntBoom', p);
   for (const m of worldArea(x, y, r)) {
-    const damage = flat ?? World.mechDamage(units, chapter.stage, currentPlayerCount, m);
+    const damage = flat ?? World.mechDamage(units, tierStage(), currentPlayerCount, m);
     damageMonster(m, damage, p, volley, { blast: true });
   }
   igniteWorldBarrels(x, y, r, p);
@@ -476,7 +476,7 @@ function applyWorldEvents(events, owner) {
         addEffect({ kind: 'line', x1, y1, x2, y2, color: '#ffd18e' });
         for (const m of monsters.slice()) {
           if (!m.alive || World.geometry.pointSegDist(m.x, m.y, ...e.line) > e.crushWidth + m.r) continue;
-          const dealt = World.mechDamage(e.units, chapter.stage, currentPlayerCount, m);
+          const dealt = World.mechDamage(e.units, tierStage(), currentPlayerCount, m);
           if (m.worldBoss) damageMonster(m, Math.min(m.maxHp * e.capPct, dealt), p);
           else {
             damageMonster(m, dealt, p);
@@ -499,7 +499,7 @@ function applyWorldEvents(events, owner) {
         addEffect({ kind: 'line', x1: e.x, y1: e.y0, x2: e.x, y2: e.y1, color: '#d2aa85' });
         for (const m of monsters.slice()) {
           if (!m.alive || World.geometry.pointSegDist(m.x, m.y, e.x, e.y0, e.x, e.y1) > e.w / 2 + m.r) continue;
-          damageMonster(m, World.mechDamage(e.units, chapter.stage, currentPlayerCount, m), p);
+          damageMonster(m, World.mechDamage(e.units, tierStage(), currentPlayerCount, m), p);
         }
         dropWorldOre(e.loot.type, e.loot.x, e.loot.y);
         break;
@@ -613,7 +613,7 @@ function advanceWorld(dt) {
     for (const m of worldArea(cart.x, cart.y, cart.r + 18)) {
       if (m.cartHitAt > room.time) continue;
       m.cartHitAt = room.time + cart.r / World.MECHANISMS.cart.speed;
-      damageMonster(m, World.mechDamage(cart.state.ram, chapter.stage, currentPlayerCount, m),
+      damageMonster(m, World.mechDamage(cart.state.ram, tierStage(), currentPlayerCount, m),
         slots[cart.state.ownerSlot]?.player);
       pushWorldMonster({ x: m.x - cart.dir, y: m.y }, m, cart.r * 2);
     }
@@ -635,7 +635,7 @@ function advanceWorld(dt) {
     if (m.wave === worldDirector.wave) aliveThreat += World.threatOf(m.worldKind, m.rank === 'elite');
   }
   const events = World.Director.tick(worldDirector, dt, {
-    aliveCount, aliveThreat, maxConcurrent: MAX_CONCURRENT_MONSTERS[chapter.stage][currentPlayerCount - 1],
+    aliveCount, aliveThreat, maxConcurrent: MAX_CONCURRENT_MONSTERS[tierStage()][currentPlayerCount - 1],
     mouths: mouths.map(m => m.id), plugged: mouths.filter(m => m.plugUntil > room.time).map(m => m.id),
   });
   for (const m of room.mouths) {
@@ -737,7 +737,7 @@ function worldShotHazards(t, x, y, dx, dy) {
       m.arcLinkAt = combatTime + World.MONSTERS.eel.attack.cooldown;
       const p = slots[t.ownerSlot].player;
       const units = World.MONSTERS.eel.tether.cutUnits;
-      for (const foe of [m, other]) damageMonster(foe, World.mechDamage(units, chapter.stage, currentPlayerCount, foe), p, t.volley);
+      for (const foe of [m, other]) damageMonster(foe, World.mechDamage(units, tierStage(), currentPlayerCount, foe), p, t.volley);
       addEffect({ kind: 'line', x1: m.x, y1: m.y, x2: other.x, y2: other.y, color: '#b7f4ff' });
       worldSound('tetherCut');
     }
