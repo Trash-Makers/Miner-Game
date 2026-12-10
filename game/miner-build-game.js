@@ -1233,8 +1233,10 @@ function rerollUsed(p) {
   const used = p.rack?.rewardRerolls;
   return used?.stage === chapter.stage ? used.n : 0;
 }
+// 每章第一次重摇免费；徽章「幸运绳结」在这一章多送几次免费的（rack.bonusRerolls）
 function rerollPrice(p) {
-  return stageGold(REROLL_GOLD_STEP * Math.min(4, rerollUsed(p)));
+  const bonus = p.rack?.bonusRerolls?.stage === chapter.stage ? p.rack.bonusRerolls.n : 0;
+  return stageGold(REROLL_GOLD_STEP * Math.min(4, Math.max(0, rerollUsed(p) - bonus)));
 }
 function rerollOffer(p) {
   const offer = chapter.personalRewards[p.slot];
@@ -1319,6 +1321,9 @@ function openShop() {
     // 事件里给行商付过定金：这一家这个人的装备便宜几成（用掉就没了）
     const off = p.rack.shopOff ?? 0;
     p.rack.shopOff = 0;
+    // 徽章「空背篓」：这一家删牌免费（用掉就没了）
+    const freeRemove = Boolean(p.rack.freeRemove);
+    p.rack.freeRemove = false;
     const gear = shop.gear.map(offer => ({ ...offer, price: off ? Math.round(marked(offer.price) * (1 - off / 100)) : marked(offer.price) }));
     // 上一家留的货：摆在最后一格，价格照留的时候（货架上本来就有同一件就按便宜的那个价）
     const hold = p.rack.shopHold;
@@ -1332,7 +1337,8 @@ function openShop() {
     ...shop,
     gear,
     ...(off ? { deposit: off } : {}),
-    remove: marked(removeCardPrice(p.removedCards, V4.equipped(p.rack))),
+    ...(freeRemove ? { freeRemove } : {}),
+    remove: freeRemove ? 0 : marked(removeCardPrice(p.removedCards, V4.equipped(p.rack))),
     respec: marked(V5.respecPrice(chapter.stage)),
     respecUsed: false,
     recipientSlot: p.slot,
@@ -1402,7 +1408,7 @@ function shopAction(p, id) {
     }
     p.removedCards++;
     shop.removeUsed = true;
-    chapter.notice = `${p.id} 已删去「${deckCardName(card)}」，花费 ${shop.remove} 金。`;
+    chapter.notice = `${p.id} 已删去「${deckCardName(card)}」${shop.remove ? `，花费 ${shop.remove} 金` : '（空背篓，免费）'}。`;
   } else if (id.startsWith('hold-')) {
     const offer = shop.gear[index];
     if (!canHoldOffer(p, offer)) return;
@@ -1425,7 +1431,7 @@ function shopAction(p, id) {
     if (isHeldOffer(p, offer)) p.rack.shopHold = null;
     offer.sold = true;
     const change = giveItem(p, offer.id);
-    shop.remove = removeCardPrice(p.removedCards, V4.equipped(p.rack));
+    shop.remove = shop.freeRemove ? 0 : removeCardPrice(p.removedCards, V4.equipped(p.rack));
     chapter.notice = `${p.id} 买下${gearName(offer.id)}${change}，花费 ${offer.price} 金${debt ? `（记债 ${debt}）` : ''}。`;
   }
   renderChapter(false);
@@ -1552,7 +1558,7 @@ function eventPlayerDisconnected(slot) {
 }
 
 function eventRng(p, purpose) {
-  return V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current.id, p.slot, purpose));
+  return V4.makeRng(World.hashSeed(chapter.runSeed, chapter.stage, chapter.current?.id ?? 'start', p.slot, purpose));
 }
 
 function removeEventPassive(p, id) {

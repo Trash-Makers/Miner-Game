@@ -377,9 +377,9 @@ const assets = new Map([
   ['/ui-v5/fonts/OFL.txt', ['text/plain; charset=utf-8', readFileSync(new URL('./ui-v5/fonts/OFL.txt', import.meta.url), 'utf8')]],
   ['/ui-v5/fonts/deepclaw-pixel-12.woff2', ['font/woff2', readFileSync(new URL('./ui-v5/fonts/deepclaw-pixel-12.woff2', import.meta.url))]],
   ...[
-    'card-boss-9.png', 'card-common-9.png', 'card-curse-9.png', 'card-rare-9.png', 'card-uncommon-9.png',
+    'badges.png', 'card-boss-9.png', 'card-common-9.png', 'card-curse-9.png', 'card-rare-9.png', 'card-uncommon-9.png',
     'chalk-9.png', 'gem-cost.png',
-    'ico-camp.png', 'ico-card.png', 'ico-coin.png', 'ico-elite.png', 'ico-gem.png', 'ico-hunt.png', 'ico-mine.png',
+    'ico-camp.png', 'ico-card.png', 'ico-coin.png', 'ico-elite.png', 'ico-escort.png', 'ico-gem.png', 'ico-hunt.png', 'ico-mine.png',
     'ico-mystery.png', 'ico-oil.png', 'ico-reliquary.png', 'ico-shop.png', 'ico-shrine.png', 'ico-skull.png', 'ico-timed.png',
     'knob-lamp.png', 'lever-off.png', 'lever-on.png',
     'node-boss.png', 'node-dim.png', 'node-done.png', 'node-hover.png', 'node-next.png',

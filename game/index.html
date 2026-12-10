@@ -1727,6 +1727,7 @@ function startRouteVote() {
 
 function openRouteMap() {
   applyDeepCurses();
+  applyBadges();
   chapter.phase = 'map';
   startRouteVote();
   saveRunAtMap();
@@ -2112,6 +2113,21 @@ function renderCrewSetup() {
   const dailyOn = Boolean(chapter.daily);
   const dailyDay = dailyShown ? readCodex().daily[dailyKey()] : null;
   const deepTop = deepLead ? deepStore.unlocked : Math.max(deepLevel, deepStore.unlocked);
+  // 徽章：拿到过才能戴；本机每个坑位各戴各的，联机开房时先把自己上次戴的报给服务器
+  const badgeStore = readChallenges();
+  const badgeIds = badgeChoices(badgeStore).slice(1);
+  if (online && miner.badge === undefined && sentBadge !== `${chapter.runSeed}:auto`) {
+    sentBadge = `${chapter.runSeed}:auto`;
+    const mine = localBadge(miner.slot, badgeStore);
+    if (mine) online.send({ type: 'crew', kind: 'badge', id: mine });
+  }
+  const badgeShown = canSkipTutorial || badgeIds.length > 0;
+  const badgeOn = badgeAllowed() && badgeIds.length > 0;
+  const worn = CHALLENGE_BY_ID[badgeOn ? (online ? miner.badge : localBadge(miner.slot, badgeStore)) : null];
+  const badgeLabel = !badgeAllowed() ? '<b>徽章</b><i>今日矿脉不戴</i>'
+    : !badgeIds.length ? `<b>徽章</b><i>0/${CHALLENGES.length} · 图鉴「挑战」页完成挑战领取</i>`
+    : worn ? `${badgeIcon(worn)}<b>${worn.badge.name}</b><i>${worn.badge.text}</i>`
+    : `<b>徽章</b><i>不戴（拿到 ${badgeIds.length}/${CHALLENGES.length} 枚，◀ ▶ 换）</i>`;
   const deepRules = DEEP_RULES.map((rule, index) => {
     const n = index + 1;
     if (n > deepTop) return `<li class="lock">${n}　通关井深 ${n - 1} 解锁</li>`;
@@ -2175,6 +2191,18 @@ function renderCrewSetup() {
         <ol>${deepRules}</ol>
       </div>
     </div>` : deepAvail ? '<div class="crew5-depth off" aria-label="今日矿脉不叠井深">井深 <b>0</b><i>今日不叠</i></div>' : ''}
+    ${badgeShown ? `<div class="crew5-badge${badgeOn ? '' : ' off'}" role="group" aria-label="${miner.id} 的徽章">
+      <button type="button" class="crew5-depth-step" data-crew-control="badge-prev" data-crew-badge="-1"
+        aria-label="上一枚徽章" ${badgeOn ? '' : 'disabled'}>◀</button>
+      <span class="crew5-badge-label s" tabindex="0" data-crew-control="badge-info">${badgeLabel}</span>
+      <button type="button" class="crew5-depth-step" data-crew-control="badge-next" data-crew-badge="1"
+        aria-label="下一枚徽章" ${badgeOn ? '' : 'disabled'}>▶</button>
+      ${badgeOn ? `<div class="crew5-badge-card ui5-paper s" aria-hidden="true">
+        <div class="head">${seatsShown ? miner.id + ' 的' : ''}徽章 · 拿到 ${badgeIds.length}/${CHALLENGES.length}</div>
+        <p class="icons">${badgeIds.map(id => badgeIcon(CHALLENGE_BY_ID[id], id === worn?.id)).join('')}</p>
+        <p>${worn ? `「${worn.badge.name}」${worn.badge.text}。` : '现在不戴。'}进采矿区时生效，一人一枚。</p>
+      </div>` : ''}
+    </div>` : ''}
     ${canSkipTutorial ? `<button type="button" class="crew5-skip" data-crew-control="skip-tutorial" data-crew-skip
       aria-pressed="${skipTutorialOn}"><span class="box" aria-hidden="true"></span><span class="s">跳过教程，直接领教程奖励</span></button>` : ''}
     <div class="crew5-go"></div>
@@ -2191,6 +2219,10 @@ function renderCrewSetup() {
     }
     if (control.hasAttribute('data-crew-depth')) {
       setDeepLevel(Number(control.dataset.crewDepth));
+      return;
+    }
+    if (control.hasAttribute('data-crew-badge')) {
+      stepBadge(miner, Number(control.dataset.crewBadge));
       return;
     }
     if (control.hasAttribute('data-crew-skip')) {
@@ -2235,7 +2267,7 @@ function renderCrewSetup() {
       setup.querySelector(`[data-crew-control="seat-${next.slot}"]`)?.focus({ preventScroll: true });
       return true;
     }
-    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip, .crew5-depth, .crew5-daily-wrap')) {
+    if (e.key === 'Enter' && !e.target.closest?.('.crew5-go, .crew5-skip, .crew5-depth, .crew5-daily-wrap, .crew5-badge')) {
       const go = stage.querySelector('.crew5-go .chapter-action');
       if (go && !go.disabled) go.click();
       return true;
@@ -2269,6 +2301,14 @@ function configureMiner(miner, kind, id) {
     renderChapter(false);
     return;
   }
+  // 徽章：各人报自己戴哪枚（拿没拿到是各人浏览器里记的，服务器只认得是不是真有这枚）
+  if (kind === 'badge') {
+    const badge = CHALLENGE_BY_ID[id] ? id : null;
+    if ((miner.badge ?? null) === badge) return;
+    miner.badge = badge;
+    renderChapter(false);
+    return;
+  }
   // 开局不再选起始被动：人人空手下井，被动装备都在一路上拿
   if (kind !== 'character' || !Object.hasOwn(CHARACTERS, id) || miner.character === id) return;
   chooseCharacter(miner, id);
@@ -2288,6 +2328,10 @@ function startRun() {
   if (!headless) for (const p of team) {
     p.skipTutorial = localSkipsTutorial();
     p.unlocks = localUnlocks();
+  }
+  if (!online && !headless) {
+    const store = readChallenges();
+    for (const p of team) p.badge = badgeAllowed() ? localBadge(p.slot, store) : null;
   }
   // 联机多人照旧先进第一段，服务器再给每人开教程房；跳不跳在各自的教程房里定（startTutorialSeat）
   if (!(headless && currentPlayerCount > 1) && team.every(p => p.skipTutorial)) {
@@ -2976,8 +3020,250 @@ function recordCodex() {
     addRunReport(store, report);
     lastRunRecord = runRecordLine(report, before);
     changed = true;
+    writeCodex(store);
+    recordChallenges(report, store);
+    return;
   }
   if (changed) writeCodex(store);
+}
+
+// ---------- 挑战与徽章：图鉴「挑战」页 20 个挑战，完成一个领一枚徽章，开局在井口选人界面戴一枚 ----------
+// 判定在一局结束（团灭或通关）写战报的那一刻；「累计」类的看图鉴里打倒过的 Boss，可以分好几局完成。
+// 徽章的效果都是开局小奖励，第一次打开采矿区地图时生效（教程走完、跳过教程以后），一人一枚，各戴各的；今日矿脉不戴。
+// 记在这台电脑的浏览器里（和图鉴一样）。联机时只算自己那个矿工，徽章开局前报给服务器。
+const CHALLENGE_KEY = 'deepclaw.challenges.v1';
+const CHALLENGE_GROUPS = [['miner', '矿工出师'], ['run', '一局之内'], ['meta', '累计与玩法']];
+const usedMiner = (report, id) => (report.miners ?? []).some(m => m.character === id);
+const clearedRooms = (report, type) => (report.route ?? []).filter(step => step.t === type && !step.end).length;
+const stageBossBeaten = (report, stage) => (report.route ?? []).some(step => step.t === 'boss' && step.s === stage && !step.end);
+// 第 1 章在商店买过装备没有：战报里每件装备记着在哪间房拿到，那间房是商店就算买的
+function boughtInStage(report, stage) {
+  const shops = new Set((report.route ?? []).filter(step => step.s === stage && step.t === 'shop').map(step => String(step.id)));
+  return (report.miners ?? []).some(m => (m.trail ?? []).some(([s, room]) => s === stage && shops.has(String(room))));
+}
+const CHALLENGE_MINER_BADGES = {
+  ledger: { name: '旧账本', text: '开局 +30 金', ops: [{ op: 'gold', n: 30 }] },
+  hammer: { name: '撑木', text: '灯油上限 +5', ops: [{ op: 'maxOil', n: 5 }] },
+  scout: { name: '测绳', text: '第 1 章的「?」开局就显出原形', ops: [{ op: 'peek' }] },
+  keeper: { name: '备用油壶', text: '团队背包多 1 瓶备用灯油', ops: [{ op: 'supply', id: 'cs_1' }] },
+  drill: { name: '炮眼图', text: '第一场战斗多 2 块大 TNT', ops: [{ op: 'extraTnt', n: 2 }] },
+};
+const CHALLENGES = [
+  ...Object.keys(CHALLENGE_MINER_BADGES).map(id => ({
+    id: `c_${id}`, group: 'miner', name: `${CHARACTERS[id].name}出师`, goal: `用${CHARACTERS[id].name}打倒第 2 章 Boss`,
+    need: 2, unit: '位 Boss', value: ({ report }) => usedMiner(report, id) ? (report.bosses ?? []).length : 0,
+    badge: CHALLENGE_MINER_BADGES[id],
+  })),
+  { id: 'c_fast', group: 'run', name: '速掘', goal: '40 分钟内通关', need: 2400, lower: true, clock: true,
+    value: ({ report }) => report.result === 'won' && report.secs ? report.secs : null,
+    badge: { name: '怀表', text: '第一间房不扣进房灯油，第一场限时淘金 +15 秒', ops: [{ op: 'freeOil' }, { op: 'timeBonus', n: 15 }] } },
+  { id: 'c_frugal', group: 'run', name: '空手过关', goal: '第 1 章一件装备也不在商店买，打倒第 1 章 Boss', need: 1, flag: true,
+    value: ({ report }) => stageBossBeaten(report, 0) && !boughtInStage(report, 0) ? 1 : 0,
+    badge: { name: '铜钱串', text: '第一家商店装备 8 折', ops: [{ op: 'shopOff', n: 20 }] } },
+  { id: 'c_elite', group: 'run', name: '精英猎手', goal: '一局打赢 4 间精英房', need: 4, unit: '间',
+    value: ({ report }) => clearedRooms(report, 'elite'),
+    badge: { name: '猎人刀', text: '随机升级 1 张起手牌', ops: [{ op: 'upgrade', n: 1 }] } },
+  { id: 'c_kills', group: 'run', name: '屠群', goal: '一局击败 200 只怪', need: 200, unit: '只',
+    value: ({ report }) => report.kills ?? 0,
+    badge: { name: '矿工手册', text: '开局多 1 点天赋', ops: [{ op: 'talent', n: 1 }] } },
+  { id: 'c_combo', group: 'run', name: '连钩', goal: '一场战斗里连钩到 20（挨打会断）', need: 20, unit: '连',
+    value: ({ feats }) => feats.combo ?? 0,
+    badge: { name: '幸运绳结', text: '第 1 章三选一多一次免费重摇', ops: [{ op: 'reroll', n: 1 }] } },
+  { id: 'c_full', group: 'run', name: '满身披挂', goal: '7 个部位同时穿着装备', need: 7, unit: '格',
+    value: ({ feats }) => feats.slots ?? 0,
+    badge: { name: '磨石', text: '删掉 1 张起手牌（不删专属牌）', ops: [{ op: 'trim' }] } },
+  { id: 'c_res', group: 'run', name: '成势', goal: '一个关键词的共鸣亮到 Ⅲ', need: 3, unit: '级',
+    value: ({ feats }) => feats.res ?? 0,
+    badge: { name: '金像碎片', text: '第一场战斗多 2 块大金矿', ops: [{ op: 'goldOre', n: 2 }] } },
+  { id: 'c_duo', group: 'run', name: '双联', goal: '同时亮起 2 组联动', need: 2, unit: '组',
+    value: ({ feats }) => feats.duos ?? 0,
+    badge: { name: '复苏剂', text: '团队背包多 1 支紧急复苏剂', ops: [{ op: 'supply', id: 'cs_2' }] } },
+  { id: 'c_hoard', group: 'run', name: '囤金', goal: '身上同时攒到 400 金', need: 400, unit: '金',
+    value: ({ feats }) => feats.gold ?? 0,
+    badge: { name: '复写纸', text: '复制 1 张专属起手牌', ops: [{ op: 'dupe' }] } },
+  { id: 'c_curious', group: 'run', name: '好奇心', goal: '一局进 5 间事件房（「?」揭出来的也算）', need: 5, unit: '间',
+    value: ({ report }) => clearedRooms(report, 'event'),
+    badge: { name: '赌矿封签', text: '团队背包多 1 张赌矿封签', ops: [{ op: 'supply', id: 'cs_5' }] } },
+  { id: 'c_light', group: 'run', name: '轻装', goal: '通关时牌组不超过 8 张', need: 8, lower: true, unit: '张',
+    value: ({ report }) => report.result === 'won' && report.miners?.length ? Math.min(...report.miners.map(m => m.deck ?? 99)) : null,
+    badge: { name: '空背篓', text: '第一家商店删牌免费', ops: [{ op: 'freeRemove' }] } },
+  { id: 'c_kings2', group: 'meta', name: '一章两王', goal: '同一章的两位 Boss 都打倒过（可以分几局）', need: 2, unit: '位',
+    value: ({ codex }) => Math.max(0, ...STAGES.map((_, stage) =>
+      Object.keys(World.BOSSES).filter(id => World.BOSSES[id].chapter === stage && codex.beaten?.[id]).length)),
+    badge: { name: '断角', text: '第 1 章 Boss 开场少 10% 血', ops: [{ op: 'bossWeak', n: 10 }] } },
+  { id: 'c_kings6', group: 'meta', name: '六王', goal: '6 位 Boss 都打倒过（可以分几局）', need: 6, unit: '位',
+    value: ({ codex }) => Object.keys(World.BOSSES).filter(id => codex.beaten?.[id]).length,
+    badge: { name: '王冠', text: '开局 +40 金，灯油上限 +5', ops: [{ op: 'gold', n: 40 }, { op: 'maxOil', n: 5 }] } },
+  { id: 'c_deep', group: 'meta', name: '深井', goal: '通关井深 3', need: 3, unit: '档', prefix: '井深 ',
+    value: ({ report }) => report.result === 'won' ? report.deepLevel ?? 0 : 0,
+    badge: { name: '护身符', text: '去掉 1 张诅咒（井深的锈钩、漏油也算）；没有诅咒就灯油上限 +3', ops: [{ op: 'charm' }] } },
+  { id: 'c_daily', group: 'meta', name: '今日矿脉', goal: '通关一次今日矿脉', need: 1, flag: true,
+    value: ({ report }) => report.result === 'won' && report.daily ? 1 : 0,
+    badge: { name: '日历', text: '团队背包多 1 根浓缩燃料棒', ops: [{ op: 'supply', id: 'cs_3' }] } },
+];
+CHALLENGES.forEach((challenge, icon) => { challenge.badge.icon = icon; });
+const CHALLENGE_BY_ID = Object.fromEntries(CHALLENGES.map(challenge => [challenge.id, challenge]));
+let onlineFeats = null;
+let lastFeatsAt = 0;
+let sentBadge = null; // 联机：这一局已经把哪枚徽章告诉过服务器
+
+function emptyChallenges() {
+  return { done: {}, best: {}, pick: {} };
+}
+
+function readChallenges() {
+  const store = emptyChallenges();
+  if (headless) return store;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHALLENGE_KEY) ?? 'null');
+    for (const key of Object.keys(store)) {
+      if (saved?.[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key])) store[key] = saved[key];
+    }
+  } catch { /* 存档坏了就当新的 */ }
+  for (const id of Object.keys(store.done)) if (!CHALLENGE_BY_ID[id]) delete store.done[id];
+  return store;
+}
+
+function writeChallenges(store) {
+  if (headless) return;
+  try { localStorage.setItem(CHALLENGE_KEY, JSON.stringify(store)); } catch { /* 存不下就算了 */ }
+}
+
+const challengeMet = (challenge, value) => value != null && (challenge.lower ? value <= challenge.need : value >= challenge.need);
+const challengeBetter = (challenge, value, best) => value != null && (best == null || (challenge.lower ? value < best : value > best));
+
+// 拿这一局（ctx = { report, feats, codex }）去比 20 个挑战：更新最好成绩，返回新完成的 id。纯函数，不碰存档
+function evaluateChallenges(store, ctx, at = Date.now()) {
+  const fresh = [];
+  for (const challenge of CHALLENGES) {
+    let value = null;
+    try { value = challenge.value(ctx); } catch { value = null; }
+    if (!Number.isFinite(value)) continue;
+    if (challengeBetter(challenge, value, store.best[challenge.id])) store.best[challenge.id] = value;
+    if (!store.done[challenge.id] && challengeMet(challenge, value)) {
+      store.done[challenge.id] = at;
+      fresh.push(challenge.id);
+    }
+  }
+  return fresh;
+}
+
+// ---------- 一局里的几样最高纪录（连钩、身上的金、共鸣、联动、穿满几格）：结算时判挑战用 ----------
+// 本机（单人、同屏）跟着 chapter 进存档；联机只记在这一页里，按这一局的种子和开局时刻对上
+function runFeats() {
+  const blank = () => ({ combo: 0, gold: 0, res: 0, duos: 0, slots: 0 });
+  if (!online) return (chapter.feats ??= blank());
+  const key = `${chapter.runSeed}:${chapter.codexSince ?? chapter.startedAt ?? ''}`;
+  if (onlineFeats?.key !== key) onlineFeats = { key, ...blank() };
+  return onlineFeats;
+}
+
+// cheap = 战斗中每帧都看：只比连钩和金币；其余几样要算装备，换画面和每半秒看一次
+function sampleFeats(feats, players, cheap = false) {
+  for (const p of players) {
+    if ((p.combo ?? 0) > feats.combo) feats.combo = p.combo;
+    if ((p.gold ?? 0) > feats.gold) feats.gold = Math.floor(p.gold);
+    if (cheap || !p.rack) continue;
+    feats.res = Math.max(feats.res, 0, ...Object.values(V5.resonance(p.rack)));
+    feats.duos = Math.max(feats.duos, V5.activeDuos(p.rack).length);
+    feats.slots = Math.max(feats.slots, V5.SLOTS.filter(slot => p.rack.equip?.[slot]).length);
+  }
+  return feats;
+}
+
+function noteRunFeats(cheap = false) {
+  if (headless || tutorialSandbox || !chapter?.startedAt || ['setup', 'lost', 'won'].includes(chapter.phase)) return;
+  sampleFeats(runFeats(), codexMiners(), cheap);
+}
+
+// 写完这局的战报以后：判挑战、存档、弹木牌
+function recordChallenges(report, codex) {
+  if (headless) return [];
+  noteRunFeats();
+  const store = readChallenges();
+  const fresh = evaluateChallenges(store, { report, feats: { ...runFeats() }, codex }, report.at);
+  writeChallenges(store);
+  if (fresh.length) showChallengeToast(fresh);
+  return fresh;
+}
+
+function badgeIcon(challenge, lit = true) {
+  return `<i class="badge-icon${lit ? '' : ' is-dim'}" style="--badge:${challenge.badge.icon}" aria-hidden="true"></i>`;
+}
+
+function showChallengeToast(ids) {
+  const shown = ids.slice(0, 3).map(id => {
+    const c = CHALLENGE_BY_ID[id];
+    return `<section><b class="unlock-toast-head">挑战完成 · ${c.name}</b><small>${c.goal}</small>
+      <span class="unlock-toast-gear">${badgeIcon(c)}<i>徽章「${c.badge.name}」：${c.badge.text}</i></span></section>`;
+  }).join('');
+  const more = ids.length > 3 ? `还有 ${ids.length - 3} 个，去图鉴「挑战」页看 · ` : '';
+  pushUnlockToast(shown, `${more}开局在井口选人界面戴上徽章 · 点一下收起`);
+}
+
+// ---------- 戴徽章：本机每个坑位各记一枚（联机用 1 号坑位那枚） ----------
+const badgeSeatKey = slot => online ? 0 : slot;
+
+function badgeChoices(store = readChallenges()) {
+  return [null, ...CHALLENGES.filter(c => store.done[c.id]).map(c => c.id)];
+}
+
+function localBadge(slot, store = readChallenges()) {
+  const id = store.pick?.[badgeSeatKey(slot)];
+  return id && store.done[id] && CHALLENGE_BY_ID[id] ? id : null;
+}
+
+function badgeAllowed() {
+  return !chapter.daily && !tutorialSandbox;
+}
+
+function stepBadge(miner, step) {
+  if (chapter.phase !== 'setup' || !badgeAllowed()) return;
+  const store = readChallenges();
+  const choices = badgeChoices(store);
+  if (choices.length < 2) return;
+  const now = choices.indexOf(online ? miner.badge ?? null : localBadge(miner.slot, store));
+  const next = choices[(Math.max(0, now) + step + choices.length) % choices.length];
+  store.pick[badgeSeatKey(miner.slot)] = next;
+  writeChallenges(store);
+  playSound('uiConfirm');
+  if (online) {
+    sentBadge = `${chapter.runSeed}:${next}`;
+    online.send({ type: 'crew', kind: 'badge', id: next ?? 'none' });
+    return;
+  }
+  renderChapter(false);
+}
+
+// 徽章效果：事件房的那一套，加上四样事件里没有的
+const badgeAdapter = {
+  ...eventAdapter,
+  talent(p, { n }) { V5.awardTalent(p.rack, n); },
+  reroll(p, { n }) { p.rack.bonusRerolls = { stage: chapter.stage, n: (p.rack.bonusRerolls?.stage === chapter.stage ? p.rack.bonusRerolls.n : 0) + n }; },
+  freeRemove(p) { p.rack.freeRemove = true; },
+  charm(p) {
+    const index = p.deck.findIndex(card => CARDS[card.id]?.type === 'curse');
+    if (index !== -1) {
+      const [card] = p.deck.splice(index, 1);
+      chapter.notice += ` ${p.id} 的护身符烧掉了「${deckCardName(card)}」。`;
+    } else eventAdapter.maxOil(p, { n: 3 });
+  },
+};
+
+// 第一次打开采矿区地图时：每人把自己戴的那枚徽章兑现（井深的诅咒牌先放进去，护身符才烧得到）
+function applyBadges() {
+  if (chapter.badgesApplied) return;
+  chapter.badgesApplied = true;
+  if (chapter.daily || tutorialSandbox) return;
+  const lines = [];
+  const shared = {};
+  for (const p of getOccupiedPlayers()) {
+    const challenge = CHALLENGE_BY_ID[p.badge];
+    if (!challenge) continue;
+    MineEvents.applyOps(challenge.badge.ops, badgeAdapter, p, shared);
+    lines.push(`${currentPlayerCount > 1 ? p.id + ' ' : ''}戴着「${challenge.badge.name}」：${challenge.badge.text}`);
+  }
+  if (lines.length) chapter.notice = `${chapter.notice ? chapter.notice + ' ' : ''}${lines.join('；')}。`;
 }
 
 function startTrainingRound(round) {
@@ -3240,6 +3526,7 @@ function paintChapter(moveFocus) {
   if (chapter.history.some(entry => entry.id === `training-${TUTORIALS.ledger.length - 1}`)) markTutorialDoneHere();
   recordUnlocks();
   recordDeepClear();
+  noteRunFeats();
   recordCodex();
   saveRunAtMap();
   const fighting = phase === 'combat';
@@ -6801,7 +7088,7 @@ function renderGearBag() {
 
 // ---------- 图鉴 · 战报（主菜单「图鉴」岔路）----------
 // 怪物、Boss、装备：见过 / 拿过的点亮，没见过的是灰影 + ???；装备页另列局外解锁的条件。战报：最近 20 局。
-const CODEX_TABS = [['monsters', '怪物'], ['bosses', 'Boss'], ['gear', '装备'], ['runs', '战报']];
+const CODEX_TABS = [['monsters', '怪物'], ['bosses', 'Boss'], ['gear', '装备'], ['challenges', '挑战'], ['runs', '战报']];
 const codexView = { tab: 'monsters', pick: {} };
 
 function codexKiller(source, reason) {
@@ -6981,6 +7268,37 @@ function codexRunDetail(run) {
   return `<div class="codex-run-detail">${chapters}${crew}</div>`;
 }
 
+// 挑战页：三组，每条写目标、最好成绩（进度条）和徽章效果；没做到的徽章是灰的
+function challengeProgress(challenge, best, done) {
+  if (challenge.flag) return { text: done ? '' : '还没做到', pct: null };
+  if (challenge.clock) return { text: best == null ? '还没通关过' : `最快 ${runClock(best)}（要 ${runClock(challenge.need)} 以内）`, pct: null };
+  if (challenge.lower) return { text: best == null ? '还没通关过' : `最少 ${best} ${challenge.unit}（要 ${challenge.need} 以内）`, pct: null };
+  const value = Math.min(best ?? 0, challenge.need);
+  return { text: `${challenge.prefix ?? ''}${value}/${challenge.need}${challenge.unit && !challenge.prefix ? ' ' + challenge.unit : ''}`, pct: Math.round(100 * value / challenge.need) };
+}
+
+function codexChallengeTab(store) {
+  const total = CHALLENGES.filter(c => store.done[c.id]).length;
+  const groups = CHALLENGE_GROUPS.map(([group, title]) => {
+    const rows = CHALLENGES.filter(c => c.group === group).map(c => {
+      const done = Boolean(store.done[c.id]);
+      const progress = challengeProgress(c, store.best[c.id], done);
+      const bar = progress.pct != null && !done ? `<span class="codex-challenge-bar" aria-hidden="true"><span style="width:${progress.pct}%"></span></span>` : '';
+      return `<li class="codex-challenge${done ? ' is-done' : ''}">
+        ${badgeIcon(c, done)}
+        <div><p class="codex-challenge-head"><b>${c.name}</b>${done ? `<span>已完成 · ${codexTime(store.done[c.id])}</span>` : ''}</p>
+        <p class="codex-challenge-goal">${c.goal}</p>
+        ${done ? '' : `<p class="codex-challenge-best">${bar}${progress.text}</p>`}
+        <p class="codex-challenge-badge">徽章「${c.badge.name}」：${c.badge.text}</p></div>
+      </li>`;
+    }).join('');
+    const got = CHALLENGES.filter(c => c.group === group && store.done[c.id]).length;
+    const of = CHALLENGES.filter(c => c.group === group).length;
+    return `<h4 class="codex-group" style="--kw-color:#ffd27e">${title} <small>${got}/${of}</small></h4><ul class="codex-challenges">${rows}</ul>`;
+  }).join('');
+  return `<p class="codex-meta">完成 <b>${total}/${CHALLENGES.length}</b>　一局里的连钩、金币、共鸣、联动、穿满几格取整局最高；联机只算自己。</p>${groups}`;
+}
+
 function codexRunsTab(store) {
   const { runs, totals } = store;
   if (!runs.length) return '<p class="deck-bag-empty">还没有战报。打完一局（团灭或通关）就会记在这里，最多留最近 20 局。</p>';
@@ -7040,19 +7358,22 @@ function renderCodex() {
   const monsterIds = Object.keys(World.MONSTERS);
   const bossIds = Object.keys(World.BOSSES);
   const gearIds = Object.keys(V4.GEAR);
+  const challengeStore = readChallenges();
   const counts = {
     monsters: `${lit(monsterIds, 'monsters')}/${monsterIds.length}`,
     bosses: `${lit(bossIds, 'beaten')}/${bossIds.length}`,
     gear: `${lit(gearIds, 'gear')}/${gearIds.length}`,
+    challenges: `${CHALLENGES.filter(c => challengeStore.done[c.id]).length}/${CHALLENGES.length}`,
     runs: String(store.totals.runs ?? 0),
   };
   const tab = codexView.tab;
-  const body = { monsters: codexMonsterTab, bosses: codexBossTab, gear: codexGearTab, runs: codexRunsTab }[tab](store);
+  const body = { monsters: codexMonsterTab, bosses: codexBossTab, gear: codexGearTab, challenges: () => codexChallengeTab(challengeStore), runs: codexRunsTab }[tab](store);
   const focus = document.activeElement && container.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
   container.innerHTML = `
     <div class="deck-bag-tabs codex-tabs" role="group" aria-label="图鉴分页">${CODEX_TABS.map(([id, name]) =>
       `<button type="button" class="ui5-btn" data-codex-tab="${id}" aria-pressed="${id === tab}">${name} <small>${counts[id]}</small></button>`).join('')}</div>
-    <p class="deck-bag-note">记在这台电脑的浏览器里：见过的怪、打倒的 Boss、拿过的装备会从灰影点亮。</p>
+    <p class="deck-bag-note">${tab === 'challenges' ? '每个挑战在一局结束（团灭或通关）时判定，做到就领一枚徽章；开局在井口选人界面戴上，每人一枚，进采矿区时生效。今日矿脉不戴。'
+      : '记在这台电脑的浏览器里：见过的怪、打倒的 Boss、拿过的装备会从灰影点亮。'}</p>
     <div class="codex-body" data-tab="${tab}">${body}</div>`;
   container.querySelectorAll('[data-codex-tab]').forEach(button => button.onclick = () => {
     codexView.tab = button.dataset.codexTab;
@@ -7273,7 +7594,10 @@ function loop(now) {
   touchPadTick?.();
   syncGuide();
   monsterTipTick(now);
-  if (chapter.phase === 'combat' && (!online || online.hasState)) noteCodexSightings(now);
+  if (chapter.phase === 'combat' && (!online || online.hasState)) {
+    noteCodexSightings(now);
+    if (now - lastFeatsAt > 500) { lastFeatsAt = now; noteRunFeats(); } else noteRunFeats(true);
+  }
   if (online) {
     if (online.hasState && chapter.phase === 'combat') draw(now);
     updateLift();

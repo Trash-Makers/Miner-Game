@@ -152,6 +152,26 @@ body.ui5-game {
 .crew5-daily-card p { margin: 0 0 2px; color: #5f4e38; }
 .crew5-daily-card .best b { font-weight: normal; color: #9a3a1c; }
 .crew5-daily-card .seed { color: #8a765a; }
+.crew5-badge { position: absolute; left: 20px; top: 202px; width: 250px; height: 18px; display: flex; align-items: center; gap: 2px; padding: 0 2px;
+  background: #1a1626; box-shadow: inset 0 0 0 1px #b08a4a, 0 1px #0d0b14; color: #ffd98a; z-index: 3; }
+.crew5-badge-label { flex: 1; min-width: 0; height: 16px; display: flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; outline: none; cursor: help; }
+.crew5-badge-label b { flex: none; font-weight: normal; color: #fff3d0; }
+.crew5-badge-label i { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; color: #b39b70; }
+.crew5-badge-label:focus-visible { box-shadow: 0 1px #ffd98a; }
+.crew5-badge.off { color: #6f6680; box-shadow: inset 0 0 0 1px #4a4058, 0 1px #0d0b14; }
+.crew5-badge.off .crew5-badge-label { cursor: default; }
+.crew5-badge.off .crew5-badge-label b { color: #8b8098; }
+.crew5-badge.off .crew5-badge-label i { color: #6f6680; }
+.crew5-badge-card { display: none; position: absolute; left: 0; bottom: 21px; width: 250px; padding: 1px 3px 2px; pointer-events: none; }
+.crew5-badge:hover .crew5-badge-card, .crew5-badge-label:focus-visible ~ .crew5-badge-card { display: block; }
+.crew5-badge-card .head { margin-bottom: 2px; padding-bottom: 2px; border-bottom: 1px solid #b39b70; color: #7a5c3a; }
+.crew5-badge-card .icons { display: flex; flex-wrap: wrap; gap: 1px; margin-bottom: 2px; }
+.crew5-badge-card p { color: #5f4e38; }
+/* 挑战徽章：kit/badges.png 一格 16×16，--badge 是第几格，--bs 是放大倍数；没拿到（或没戴）的压灰 */
+.badge-icon { flex: none; display: inline-block; width: calc(16px * var(--bs, 1)); height: calc(16px * var(--bs, 1)); vertical-align: middle;
+  background: url("kit/badges.png") calc(var(--badge, 0) * -16px * var(--bs, 1)) 0 / calc(320px * var(--bs, 1)) calc(16px * var(--bs, 1)) no-repeat;
+  image-rendering: pixelated; }
+.badge-icon.is-dim { filter: grayscale(1) brightness(.5); }
 .crew5-go { position: absolute; left: 276px; top: 204px; width: 144px; display: flex; }
 .crew5-go .chapter-action { flex: 1; }
 #chapter #crewSetup p { margin: 0; }
@@ -1425,6 +1445,8 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .unlock-toast small { display: block; color: #8b8098; font-size: var(--hud-fs-s, 12px); }
 .unlock-toast-gear { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(2px * var(--gk)) calc(4px * var(--gk)); margin-top: calc(2px * var(--gk)); }
 .unlock-toast-gear i { font-style: normal; padding: 0 calc(3px * var(--gk)); color: #f3e6c8; background: #2b2433; box-shadow: 0 0 0 calc(1px * var(--gk)) #0d0b14, inset 0 calc(-1px * var(--gk)) 0 #4a4058; }
+.unlock-toast-gear i.badge-icon { --bs: var(--gk); padding: 0; box-shadow: none;
+  background: url("kit/badges.png") calc(var(--badge, 0) * -16px * var(--bs)) 0 / calc(320px * var(--bs)) calc(16px * var(--bs)) no-repeat; }
 .unlock-toast-foot { margin: calc(3px * var(--gk)) 0 0; color: #e0a860; }
 .unlock-toast-text { display: block; margin-top: calc(2px * var(--gk)); color: #f3e6c8; font-size: var(--hud-fs-s, 12px); line-height: 1.35; }
 /* 继续同屏多人的存档：每人一格，左边一条自己的颜色 */
@@ -1488,6 +1510,22 @@ body.ui5-game.has-equipment-rack { --hud-bottom: max(91px, 40 * var(--hud-unit))
 .ui5-game .codex-tip { color: #ead2bb; }
 .ui5-game .codex-group { display: flex; gap: 8px; align-items: baseline; margin-top: 4px; color: var(--kw-color, #ffe2a3); font-size: inherit; border-bottom: 2px solid #3a3448; padding-bottom: 2px; }
 .ui5-game .codex-group small { color: #b9a98f; font-size: inherit; }
+/* 挑战页：两列，每条左边一枚 32px 徽章（没做到压灰），右边名字、目标、进度、徽章效果 */
+.ui5-game .codex-challenges { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ui5-game .codex-challenge { display: grid; grid-template-columns: 32px 1fr; gap: 8px; align-items: start; padding: 6px 8px;
+  background: #1a1626; border: 2px solid #3a3448; font: 12px/1.4 var(--pixel-font); color: #ead2bb; }
+.ui5-game .codex-challenge.is-done { border-color: #6b5a3a; background: #221b2e; }
+.ui5-game .codex-challenge .badge-icon { --bs: 2; margin-top: 2px; }
+.ui5-game .codex-challenge-head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.ui5-game .codex-challenge-head b { font-weight: normal; color: #ffe2a3; }
+.ui5-game .codex-challenge:not(.is-done) .codex-challenge-head b { color: #c9bda8; }
+.ui5-game .codex-challenge-head span { color: #8fe3b0; }
+.ui5-game .codex-challenge-goal { color: #ead2bb; }
+.ui5-game .codex-challenge-best { display: flex; align-items: center; gap: 6px; color: #b9a98f; }
+.ui5-game .codex-challenge-bar { flex: none; width: 56px; height: 6px; background: #0d0b14; box-shadow: inset 0 0 0 1px #4a4058; }
+.ui5-game .codex-challenge-bar span { display: block; height: 100%; background: #c99a3a; }
+.ui5-game .codex-challenge-badge { color: #8f8599; }
+.ui5-game .codex-challenge.is-done .codex-challenge-badge { color: #ffd27e; }
 .ui5-game .codex-gear { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .ui5-game .codex-gear .codex-entry { grid-template-rows: 44px auto auto; }
 .ui5-game .codex-variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
