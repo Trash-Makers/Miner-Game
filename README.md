@@ -146,7 +146,7 @@ Miner-Game/
 │   ├── miner-art/ …      像素美术素材
 │   ├── ui-v5/            界面素材和生成脚本
 │   └── tools/            自检脚本
-├── docs/                 设计文档和 README 截图
+├── docs/screenshots/     README 截图
 └── index.html            GitHub Pages 入口，跳到 game/
 ```
 
