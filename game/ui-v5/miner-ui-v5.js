@@ -13,7 +13,7 @@
 
   const KIT = (global.MinerUIv5Config && global.MinerUIv5Config.kitBase) || 'ui-v5/kit';
   const ART = (global.MinerUIv5Config && global.MinerUIv5Config.artBase) || 'miner-pixel-v2';
-  // 角色头像/立绘用像素美术 v2；旧图还留在 miner-final-art-v1 里，回滚只改这一行。
+  // 角色头像/立绘用像素美术 v2。
   const CHAR_ART = (global.MinerUIv5Config && global.MinerUIv5Config.characterArtBase) || 'miner-pixel-v2';
 
   // Register the binary directly so Chromium uses the same pixel face on the game scenes and canvas.
@@ -31,7 +31,7 @@
     return e;
   }
   function avatarStyle(characterId) {
-    // 没有单独指定头像目录时，走 MinerCharacterArt：新图加载失败会换回旧图
+    // 没有单独指定头像目录时，走 MinerCharacterArt 统一给地址
     const shared = !(global.MinerUIv5Config && global.MinerUIv5Config.characterArtBase) && global.MinerCharacterArt;
     const url = shared ? shared.url(characterId, 'avatar') : `${CHAR_ART}/characters/${characterId}/avatar.png`;
     return `background-image:url(${url})`;

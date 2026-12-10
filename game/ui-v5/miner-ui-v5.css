@@ -4,7 +4,7 @@
  *
  * 部署约定：本文件和 miner-ui-v5.js、kit/、fonts/ 一起放在游戏根目录下的 ui-v5/ 子目录，
  * 例如 ui-v5/miner-ui-v5.css、ui-v5/kit/xxx.png、ui-v5/fonts/deepclaw-pixel-12.woff2。
- * index.html 和 miner-final-art-v1/ 在 ui-v5/ 的上一级（游戏根目录）。
+ * index.html 和 miner-pixel-v2/ 在 ui-v5/ 的上一级（游戏根目录）。
  * 在 index.html 的 <head> 里，紧跟在现有样式之后引入：
  *   <link rel="stylesheet" href="ui-v5/miner-ui-v5.css">
  * 本文件只新增/覆盖 .ui5-* 前缀的类和下面列出的既有 id/class，不改动其它既有样式。

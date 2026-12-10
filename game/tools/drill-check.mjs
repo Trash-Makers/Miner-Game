@@ -234,9 +234,10 @@ fileTest('像素图：manifest 有钻头八个动作，头像 / 立绘文件都�
   const m = manifest.miners.drill;
   assert.ok(m, 'manifest.miners.drill');
   for (const pose of ['idle', 'cast', 'reel', 'hit', 'collect', 'victory', 'down', 'walk']) assert.ok(m[pose] ?? m.poses?.[pose], pose);
-  for (const file of ['portrait.png', 'avatar.png']) assert.ok(exists('miner-pixel-v2/characters/drill/' + file), file);
+  for (const pose of ['portrait', 'avatar', 'idle', 'walk']) assert.ok(exists('miner-pixel-v2/characters/drill/' + pose + '.png'), pose);
   assert.match(css, /\.crew5-lineup\.tight \.crew5-pick \{ width: 48px; \}/);
-  assert.match(read('miner-art-renderer.js'), /'drill'/);
+  // 角色图地址按 id 拼，不再有写死的名单：钻头和其他人走同一条路
+  assert.match(read('miner-art-renderer.js'), /miner-pixel-v2\/characters\/\$\{id\}\/\$\{pose\}\.png/);
   assert.match(read('ui-v5/miner-guide.js'), /drill:/);
 });
 

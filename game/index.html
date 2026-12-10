@@ -2083,7 +2083,7 @@ function renderCrewSetup() {
   const miner = team.find(p => p.slot === (online?.slot ?? crewSetupSlot)) ?? team[0];
   const role = CHARACTERS[miner.character];
   const signatures = starterDeck(miner.character).slice(-2).map(card => CARDS[card.id]);
-  // 新图加载失败时换回旧图（见 miner-art-renderer.js 的 MinerCharacterArt）
+  // 角色图地址统一走 miner-art-renderer.js 的 MinerCharacterArt
   const charArt = (id, pose) => globalThis.MinerCharacterArt?.url(id, pose) ?? `miner-pixel-v2/characters/${id}/${pose}.png`;
   const focused = setup.contains(document.activeElement) ? document.activeElement.dataset.crewControl : null;
   const stage = MinerUIv5.mountStage(setup, { autoResize: true });
