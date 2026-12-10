@@ -196,11 +196,32 @@
     C('n_rope', '备用钩绳', 'any', 'colorless', 'skill', 'common', 1, { hookBuff: { cast: 0.5, range: 0.3, count: 3 } }, { cost: 0 }, '接下来 3 次出钩速度 +50%、射程 +30%（+：0 费）', { tags: ['swift'] }),
   ]);
 
-  // ---- 诅咒（灯油交易 / 事件塞进来；不能打出，花 1 矿能可扔进弃牌堆）
+  // ---- 诅咒（灯油交易 / 事件 / 井深 / 欠债塞进来；不能打出，花 1 矿能可扔进弃牌堆，「堵口」要 2 矿能）
+  // 每张诅咒带着打完 WASH_NEED 场战斗就洗净成对应的祝福（CURSE_WASH）；井深规则塞的（deck 条目带 deep）洗不掉
   addCards([
     C('x_leak', '漏油', 'any', 'curse', 'curse', 'curse', null, { onDraw: { oilCost: 3 } }, null, '诅咒。抽到时失去 3 灯油。花 1 矿能扔掉。'),
     C('x_rust', '锈钩', 'any', 'curse', 'curse', 'curse', null, { inHand: { reel: -0.15 } }, null, '诅咒。在手里时收钩 -15%。花 1 矿能扔掉。'),
+    C('x_dud', '哑火', 'any', 'curse', 'curse', 'curse', null, { inHand: { throwMult: 0.8 } }, null, '诅咒。在手里时甩出的矿伤害 -20%。花 1 矿能扔掉。'),
+    C('x_greed', '金蛀', 'any', 'curse', 'curse', 'curse', null, { onDraw: { goldCost: 5 } }, null, '诅咒。抽到时丢 5 金（不够就丢光）。花 1 矿能扔掉。'),
+    C('x_rubble', '堵口', 'any', 'curse', 'curse', 'curse', null, {}, null, '诅咒。白占一格手牌，要花 2 矿能才扔得掉。', { discardCost: 2 }),
+    C('x_dread', '惊魂', 'any', 'curse', 'curse', 'curse', null, { onDraw: { energyCost: 1 } }, null, '诅咒。抽到时失去 1 矿能。花 1 矿能扔掉。'),
   ]);
+
+  // ---- 祝福（诅咒洗净 / 事件给）：不能打出，也不占手牌——抽到当场生效，自己进弃牌堆，接着补下一张
+  // onDraw：oil 灯油 / gold 金币 / shield 灯罩 / energy 矿能 / load 装填下一甩 / hookBuff 收钩加速（按次）
+  addCards([
+    C('b_lamp', '长明', 'any', 'bless', 'bless', 'bless', null, { onDraw: { oil: 4 } }, null, '祝福。抽到时 +4 灯油，接着补下一张，不占手牌。'),
+    C('b_oiled', '油绳', 'any', 'bless', 'bless', 'bless', null, { onDraw: { hookBuff: { reel: 0.3, count: 3 } } }, null, '祝福。抽到时接下来 3 次收钩 +30%，接着补下一张，不占手牌。'),
+    C('b_edge', '开锋', 'any', 'bless', 'bless', 'bless', null, { onDraw: { load: { dmg: 0.4 } } }, null, '祝福。抽到时下一甩 +40%，接着补下一张，不占手牌。'),
+    C('b_coin', '招财', 'any', 'bless', 'bless', 'bless', null, { onDraw: { gold: 6 } }, null, '祝福。抽到时 +6 金，接着补下一张，不占手牌。'),
+    C('b_ward', '护石', 'any', 'bless', 'bless', 'bless', null, { onDraw: { shield: 8 } }, null, '祝福。抽到时 +8 灯罩，接着补下一张，不占手牌。'),
+    C('b_calm', '定神', 'any', 'bless', 'bless', 'bless', null, { onDraw: { energy: 1 } }, null, '祝福。抽到时 +1 矿能，接着补下一张，不占手牌。'),
+  ]);
+  // 诅咒 → 洗净后的祝福（一一对应，效果正好反过来）
+  const CURSE_WASH = { x_leak: 'b_lamp', x_rust: 'b_oiled', x_dud: 'b_edge', x_greed: 'b_coin', x_rubble: 'b_ward', x_dread: 'b_calm' };
+  const WASH_NEED = 3;
+  const CURSE_IDS = Object.keys(CURSE_WASH);
+  const BLESS_IDS = Object.values(CURSE_WASH);
 
   // ---- 锻造后的完整卡面：cardData(id, true).text 用它。原 text 末尾的「（+：…）」只是提示，
   // 锻炉对比、手牌和牌组袋里的「X+」都要显示改好数字的整句。只改费用的牌照抄原句（费用另外显示）。
@@ -541,14 +562,16 @@
   // deck: [{ id, up }]
   function newDeckState(deck, items = []) {
     return {
-      deck: deck.map(c => ({ id: c.id, up: !!c.up })), items: [...items],
+      // 诅咒的洗净进度（wash）和井深标记（deep）跟着抄进来，手牌说明要用
+      deck: deck.map(c => ({ id: c.id, up: !!c.up, ...(c.deep ? { deep: true } : {}), ...(c.wash ? { wash: c.wash } : {}) })), items: [...items],
       draw: [], hand: [], discard: [], exhaust: [], powers: {}, loads: [],
       energy: 0, refill: [], shuffleT: 0, played: 0, firstFreeUsed: false, flings: 0, inCombat: false,
       buffs: { hook: [], smallBoost: null, doubleCatch: 0, guard: 0, oreValue: 0, reroll: false },
     };
   }
 
-  function drawOne(s, rng, out) {
+  function drawOne(s, rng, out, depth) {
+    if (depth > 64) return null; // 牌组全是祝福时别一直转下去
     if (!s.draw.length) {
       if (!s.discard.length) return null;
       if (s.shuffleT <= 0) {
@@ -561,8 +584,25 @@
     }
     const c = s.draw.pop();
     const card = CARDS[c.id];
-    if (card?.type === 'curse' && card.fx.onDraw) out?.push({ type: 'curseDraw', value: card.fx.onDraw, card: c.id });
+    if (card?.type === 'curse' && card.fx.onDraw) {
+      if (card.fx.onDraw.energyCost) s.energy = Math.max(0, s.energy - card.fx.onDraw.energyCost);
+      out?.push({ type: 'curseDraw', value: card.fx.onDraw, card: c.id });
+    }
+    // 祝福：当场生效，进弃牌堆，接着抽下一张（抽牌堆空了就停在这，等洗牌）
+    if (card?.type === 'bless') {
+      blessDraw(s, c, card, out);
+      s.discard.push(c);
+      return drawOne(s, rng, out, (depth ?? 0) + 1);
+    }
     return c;
+  }
+  function blessDraw(s, c, card, out) {
+    const fx = card.fx.onDraw ?? {};
+    if (fx.energy) gainEnergy(s, fx.energy);
+    if (fx.load) s.loads.push({ ...fx.load, source: c.id });
+    if (fx.hookBuff) s.buffs.hook.push({ ...fx.hookBuff });
+    s.blessed = (s.blessed ?? 0) + 1;
+    out?.push({ type: 'blessDraw', value: fx, card: c.id });
   }
 
   const Deck = {
@@ -607,7 +647,7 @@
       const c = s.hand[slot];
       if (!c) return false;
       const card = CARDS[c.id];
-      if (card.type === 'curse') return s.energy >= HAND.curseDiscardCost;
+      if (card.type === 'curse' || card.type === 'bless') return s.energy + 1e-9 >= discardCost(card);
       const cost = Deck.costOf(s, slot);
       return s.energy + 1e-9 >= cost;
     },
@@ -615,7 +655,7 @@
       const c = s.hand[slot];
       if (!c) return Infinity;
       const card = cardData(c.id, c.up);
-      if (card.type === 'curse') return HAND.curseDiscardCost;
+      if (card.type === 'curse' || card.type === 'bless') return discardCost(card);
       if (deckModsFrom(s.items).firstCardFree && !s.firstFreeUsed) return 0;
       return card.cost;
     },
@@ -631,7 +671,7 @@
       s.hand.splice(slot, 1);
       s.refill.push({ t: HAND.refillDelay });
       const out = [];
-      if (card.type === 'curse') { s.discard.push(c); return { ok: true, card, fx: out, discarded: true }; }
+      if (card.type === 'curse' || card.type === 'bless') { s.discard.push(c); return { ok: true, card, fx: out, discarded: true }; }
       if (deckModsFrom(s.items).firstCardFree && !s.firstFreeUsed) s.firstFreeUsed = true;
       s.played++;
       const dm = deckModsFrom(s.items);
@@ -676,6 +716,8 @@
     // 甩出时调用：取走全部装填，返回给 composeThrow；同时结算按甩出计数的能力
     consumeThrow(s, ore = {}) {
       const loads = s.loads.splice(0);
+      // 手里的「哑火」：每张让这一甩 ×0.8
+      for (const c of s.hand) if (CARDS[c.id]?.fx.inHand?.throwMult) loads.push({ mult: CARDS[c.id].fx.inHand.throwMult, source: c.id });
       s.flings++;
       const out = [];
       if (s.powers.rhythm && s.flings % s.powers.rhythm.every === 0) { gainEnergy(s, 1); out.push({ type: 'energy', value: 1, source: 'rhythm' }); }
@@ -819,7 +861,27 @@
     return { cards: cardOffers, items: itemOffers, remove: removeCardPrice(removed, items) };
   }
   function upgradeCard(deck, index) { if (deck[index] && CARDS[deck[index].id]?.up) deck[index].up = true; return deck; }
-  function addCurse(deck, id) { deck.push({ id, up: false }); return deck; }
+  // extra.deep：井深规则塞的，洗不掉
+  function addCurse(deck, id, extra) { deck.push({ id, up: false, ...(extra ?? {}) }); return deck; }
+  function discardCost(card) { return card.type === 'bless' ? 0 : card.discardCost ?? HAND.curseDiscardCost; }
+  // 打完一场战斗：牌组里每张能洗的诅咒记一场，满 WASH_NEED 场换成对应的祝福。返回 [{ from, to }]
+  function washCurses(deck) {
+    const washed = [];
+    deck.forEach((entry, index) => {
+      if (CARDS[entry.id]?.type !== 'curse' || entry.deep || !CURSE_WASH[entry.id]) return;
+      entry.wash = (entry.wash ?? 0) + 1;
+      if (entry.wash < WASH_NEED) return;
+      deck[index] = { id: CURSE_WASH[entry.id], up: false };
+      washed.push({ from: entry.id, to: CURSE_WASH[entry.id] });
+    });
+    return washed;
+  }
+  // 还要几场洗净；洗不掉的返回 null
+  function washLeft(entry) {
+    if (CARDS[entry?.id]?.type !== 'curse' || entry.deep || !CURSE_WASH[entry.id]) return null;
+    return Math.max(1, WASH_NEED - (entry.wash ?? 0));
+  }
+
 
   // ---------------------------------------------------------------- 房间奖励对照（替换 v2 的三选一装备）
   const ROOM_REWARDS = {
@@ -1040,6 +1102,7 @@
     CARDS, STARTER_DECKS, CHAR_ARCHETYPES, cardData, ITEMS, itemMods, setResolver, lookupItem, familyCounts, transformationsOf,
     ORE_DMG, RARITY_MULT, composeThrow, throwDamage, burnTick, deckModsFrom, newDeckState, Deck, starterDeck, charPool,
     CARD_RARITY_ODDS, rollCardReward, cardPrice, removeCardPrice, itemPrice, rollItems, rollShop, upgradeCard, addCurse,
+    CURSE_WASH, WASH_NEED, CURSE_IDS, BLESS_IDS, washCurses, washLeft, discardCost,
     ROOM_REWARDS, TUTORIALS, tutorialDeck,
   };
   if (typeof module === 'object' && module.exports) module.exports = MinerBuildV3;

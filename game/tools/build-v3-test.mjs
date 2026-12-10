@@ -3,7 +3,7 @@ import B from '../miner-build-v3.js';
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } };
 let seed = 11; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const KNOWN_FX = new Set(['shield', 'oil', 'oilCost', 'goldCost', 'teamOil', 'soloShield', 'teamShield', 'teamLoad', 'teamEnergy', 'root', 'slow', 'interrupt', 'directAim', 'resetFling', 'instantReel', 'spawn', 'quarry', 'burnAll', 'edict', 'power', 'combo', 'shareShield', 'targetHookBuff', 'shuffle', 'curseDraw', 'energy', 'gold', 'zapWindup', 'fuseNearest', 'burnEveryone', 'zapAll', 'charge', 'fuseAll']);
+const KNOWN_FX = new Set(['shield', 'oil', 'oilCost', 'goldCost', 'teamOil', 'soloShield', 'teamShield', 'teamLoad', 'teamEnergy', 'root', 'slow', 'interrupt', 'directAim', 'resetFling', 'instantReel', 'spawn', 'quarry', 'burnAll', 'edict', 'power', 'combo', 'shareShield', 'targetHookBuff', 'shuffle', 'curseDraw', 'blessDraw', 'energy', 'gold', 'zapWindup', 'fuseNearest', 'burnEveryone', 'zapAll', 'charge', 'fuseAll']);
 const CHARS = ['hammer', 'scout', 'keeper', 'ledger', 'drill'];
 
 // 1) 每张牌（普通 + 升级）都能打出，效果都是已知类型，数值有限

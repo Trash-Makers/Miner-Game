@@ -4,7 +4,7 @@ const {
   CHARACTER_V3, TUTORIALS,
   cardData, itemMods, familyCounts, transformationsOf, newDeckState, starterDeck,
   tutorialDeck, deckModsFrom, composeThrow, burnTick,
-  rollCardReward, rollItems, removeCardPrice, upgradeCard, addCurse,
+  rollCardReward, rollItems, removeCardPrice, upgradeCard, addCurse, washCurses, washLeft, CURSE_WASH, WASH_NEED,
 } = MinerBuildV3;
 
 const V4 = MinerBuildV4;
@@ -16,8 +16,10 @@ const KEYWORD_MOTIFS = { heavy: 'heavy', blood: 'ember', blast: 'blast', combo: 
 let rollSeat = null;
 let rackHold = null;
 let suppressRollClick = false;
-const CARD_TYPES = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒' };
-const CARD_RARITIES = { starter: '起始', common: '普通', uncommon: '罕见', rare: '稀有', curse: '诅咒' };
+const CARD_TYPES = { attack: '攻击', skill: '技能', power: '能力', curse: '诅咒', bless: '祝福' };
+const CARD_RARITIES = { starter: '起始', common: '普通', uncommon: '罕见', rare: '稀有', curse: '诅咒', bless: '祝福' };
+// 诅咒和祝福都不算「能打的牌」：删牌、回炉时牌组里至少要留下能打的
+const isPlayableCard = entry => !['curse', 'bless'].includes(CARDS[entry.id]?.type);
 const MINER_STATUSES = {
   fuse: ['引', 'blast'], charge: ['电', 'arc'], burn: ['灼', 'ember'],
   crack: ['裂', 'heavy'], price: ['价', 'greed'],
@@ -197,7 +199,8 @@ function applyDeckEvents(p, events) {
   const hasShare = events.some(event => event.type === 'shareShield');
   const dispatch = events.some(event => event.type === 'targetHookBuff' || event.value?.where === 'neediest')
     ? supplyPit(p) : null;
-  for (const { type, value, soloBonus } of events) {
+  for (const event of events) {
+    const { type, value, soloBonus } = event;
     switch (type) {
       case 'shield': addBuildShield(p, value, !hasShare); break;
       case 'oil':
@@ -344,10 +347,33 @@ function applyDeckEvents(p, events) {
         tutorialHint(p, 'shuffle');
         showBuildEffect(p, '洗牌中', '#ffe09a');
         break;
-      case 'curseDraw':
-        losePlayerOil(p, value.oilCost ?? 0, false);
-        showBuildEffect(p, '诅咒 · 漏油', '#e4a6ff');
+      case 'curseDraw': {
+        const name = CARDS[event.card]?.name ?? '诅咒';
+        const parts = [];
+        if (value.oilCost) { losePlayerOil(p, value.oilCost, false); parts.push(`-${value.oilCost} 灯油`); }
+        if (value.goldCost) {
+          const lost = Math.min(availableGold(p), value.goldCost);
+          if (lost > 0) addBuildGold(p, -lost);
+          parts.push(`-${lost} 金`);
+        }
+        if (value.energyCost) parts.push(`-${value.energyCost} 矿能`);
+        showBuildEffect(p, `诅咒 · ${name}${parts.length ? ' ' + parts.join(' ') : ''}`, '#e4a6ff');
+        playSound('cardOmen', p, 'curse');
         break;
+      }
+      case 'blessDraw': {
+        const name = CARDS[event.card]?.name ?? '祝福';
+        const parts = [];
+        if (value.oil && !p.downed) { p.oil = Math.min(p.maxOil, p.oil + value.oil); parts.push(`+${value.oil} 灯油`); }
+        if (value.gold) { addBuildGold(p, value.gold); parts.push(`+${value.gold} 金`); }
+        if (value.shield) { addBuildShield(p, value.shield); parts.push(`+${value.shield} 灯罩`); }
+        if (value.energy) parts.push(`+${value.energy} 矿能`);
+        if (value.load) parts.push(`下一甩 +${Math.round((value.load.dmg ?? 0) * 100)}%`);
+        if (value.hookBuff) parts.push('收钩加快');
+        showBuildEffect(p, `祝福 · ${name} ${parts.join(' ')}`, '#fff1a8');
+        playSound('cardOmen', p, 'bless');
+        break;
+      }
       case 'power': showBuildEffect(p, '能力生效', '#78dfbb'); break;
       case 'energy': showBuildEffect(p, `+${value} 矿能`, '#ffd27e'); break;
     }
@@ -1366,8 +1392,46 @@ function deckCardName(card) {
   return CARDS[card.id].name + (card.up ? '+' : '');
 }
 
+// 诅咒说明后面那半句：再打几场洗净成什么；井深的写洗不掉
+function curseWashNote(p, entry) {
+  if (CARDS[entry?.id]?.type !== 'curse') return '';
+  if (entry.deep) return ' 井深诅咒，洗不掉。';
+  const left = washLeft(entry);
+  return left == null ? '' : ` 带着再打 ${left} 场洗净成「${CARDS[CURSE_WASH[entry.id]].name}」。`;
+}
+
+// 这一间房的洗净记一个键，木牌每个键只弹一次（联机的客户端看 chapter.washed 也能弹）
+function washKey() {
+  return `${chapter.startedAt ?? 0}:${chapter.loop ?? 0}:${chapter.stage}:${chapter.history.length}:${chapter.current?.id ?? ''}`;
+}
+
+// 打完一场战斗（教程、长明灯室不算）：每人牌组里的诅咒各记一场，满了换成祝福
+function washAfterCombat(players) {
+  const list = [];
+  for (const p of players) for (const { from, to } of washCurses(p.deck)) list.push({ slot: p.slot, from, to });
+  if (!list.length) { chapter.washed = null; return; }
+  chapter.washed = { key: washKey(), list };
+  const many = players.length > 1;
+  chapter.notice += ' ' + list.map(({ slot, from, to }) =>
+    `${many ? (slots[slot]?.player?.id ?? '') + ' 的' : ''}「${CARDS[from].name}」洗净成「${CARDS[to].name}」`).join('，') + '。';
+}
+
+let shownWash = null;
+function noticeWashed() {
+  const washed = chapter.washed;
+  if (!washed?.list?.length || washed.key === shownWash || typeof pushUnlockToast !== 'function') return;
+  shownWash = washed.key;
+  const mine = online ? washed.list.filter(w => w.slot === online.slot) : washed.list;
+  if (!mine.length) return;
+  const many = !online && currentPlayerCount > 1;
+  playSound('cardOmen', null, 'wash');
+  pushUnlockToast(mine.map(({ slot, from, to }) => `<section><b class="unlock-toast-head">${many ? `${slots[slot]?.player?.id ?? ''} · ` : ''}诅咒洗净 · ${CARDS[from].name} → ${CARDS[to].name}</b>
+      <small>带着打完 ${WASH_NEED} 场战斗</small><span class="unlock-toast-text">${CARDS[to].text}</span></section>`).join(''),
+    '牌组（C）里能看 · 点一下收起', null);
+}
+
 function canRemoveCard(p, card) {
-  return CARDS[card.id].type === 'curse' || p.deck.some(other => other !== card && CARDS[other.id].type !== 'curse');
+  return !isPlayableCard(card) || p.deck.some(other => other !== card && isPlayableCard(other));
 }
 
 function talentSpent(p) {
@@ -1493,7 +1557,7 @@ function shrineAction(p, id) {
 // 事件「回炉」：删一张起手牌（先删没升级的强甩，再灯罩……）；牌组里至少留 4 张不是诅咒的牌
 const EVENT_TRIM_KEEP = 4;
 function eventTrimIndex(p) {
-  if (p.deck.filter(card => CARDS[card.id].type !== 'curse').length <= EVENT_TRIM_KEEP) return -1;
+  if (p.deck.filter(isPlayableCard).length <= EVENT_TRIM_KEEP) return -1;
   let best = -1;
   p.deck.forEach((card, index) => {
     if (card.gear || CARDS[card.id].arch !== 'basic') return;
@@ -1510,7 +1574,7 @@ function eventDupeIndex(p) {
   let best = -1, bestRank = 0;
   p.deck.forEach((card, index) => {
     const data = CARDS[card.id];
-    if (card.gear || data.type === 'curse' || data.arch === 'basic') return;
+    if (card.gear || !isPlayableCard(card) || data.arch === 'basic') return;
     const rank = (EVENT_DUPE_RANK[data.rarity] ?? 0) * 2 + (card.up ? 1 : 0);
     if (rank > bestRank) { best = index; bestRank = rank; }
   });
@@ -1523,6 +1587,7 @@ function eventPlayerContext(p) {
     debt: p.rack.debt, soul: helperCap(p) > 0,
     trimmable: Number(eventTrimIndex(p) !== -1), dupable: eventDupeIndex(p) !== -1,
     curses: p.deck.filter(card => CARDS[card.id].type === 'curse').length,
+    washable: p.deck.filter(card => washLeft(card) != null).length,
     upgradable: p.deck.filter(card => !card.up && CARDS[card.id].up).length,
     passives: V5.equipBases(p.rack).map(id => V4.GEAR[id]).filter(gear => gear?.kind === 'P')
       .map(({ id, tier, name }) => ({ id, tier, name })),
@@ -1602,6 +1667,35 @@ const eventAdapter = {
   cleanse(p) {
     const index = p.deck.findIndex(card => CARDS[card.id].type === 'curse');
     if (index !== -1) p.deck.splice(index, 1);
+  },
+  // 加一张祝福：写了 id 就是那张，没写按种子随机一张
+  bless(p, { id }) {
+    const pool = MinerBuildV3.BLESS_IDS;
+    const pick = id && CARDS[id]?.type === 'bless' ? id : pool[Math.floor(eventRng(p, 'event-bless')() * pool.length)];
+    p.deck.push({ id: pick, up: false });
+    chapter.notice += ` ${p.id} 得到祝福「${CARDS[pick].name}」。`;
+  },
+  // 洗净：把最接近洗净的一张诅咒（井深的除外）立刻换成对应的祝福；只剩井深诅咒就去掉一张
+  wash(p) {
+    let best = -1;
+    p.deck.forEach((card, index) => {
+      if (washLeft(card) == null) return;
+      if (best === -1 || washLeft(card) < washLeft(p.deck[best])) best = index;
+    });
+    if (best === -1) {
+      // 只剩井深诅咒（洗不掉）：退一步，照旧去掉一张
+      const index = p.deck.findIndex(card => CARDS[card.id].type === 'curse');
+      if (index === -1) return;
+      chapter.notice += ` ${p.id} 去掉了「${CARDS[p.deck[index].id].name}」。`;
+      p.deck.splice(index, 1);
+      return;
+    }
+    const from = p.deck[best].id;
+    p.deck[best] = { id: CURSE_WASH[from], up: false };
+    chapter.notice += ` ${p.id} 的「${CARDS[from].name}」洗净成「${CARDS[CURSE_WASH[from]].name}」。`;
+    const key = washKey();
+    if (chapter.washed?.key !== key) chapter.washed = { key, list: [] };
+    chapter.washed.list.push({ slot: p.slot, from, to: CURSE_WASH[from] });
   },
   removeGear(p, { id }) { removeEventPassive(p, id); },
   supply(p, { id }) { chapter.supplies[id] = (chapter.supplies[id] ?? 0) + 1; },
@@ -1845,11 +1939,12 @@ function renderBuildHUD() {
       const enough = canActWithCards(p) && (rolling ? s.energy >= rollCost :
         Deck.canPlay(s, index) && availableGold(p) >= (card.fx.goldCost ?? 0) && p.oil > (card.fx.oilCost ?? 0));
       const key = localCrew && !rolling ? '' : `<small>${index + 1}</small>`;
-      const status = card.type === 'curse' ? '弃置' : CARD_TYPES[card.type];
+      const status = card.type === 'curse' || card.type === 'bless' ? '弃置' : CARD_TYPES[card.type];
+      const info = card.text + curseWashNote(p, entry);
       return `<button type="button" class="miner-hand-card" data-miner-slot="${p.slot}" data-hand-index="${index}"
         data-card-key="${cardKey(entry)}" data-hand-type="${card.type}" data-rarity="${card.rarity}" aria-disabled="${!enough}"
-        aria-label="${card.name} · ${cost} 矿能 · ${rolling ? '重掷' : status} · ${card.text}">
-        ${key}<b>${card.name}</b><span class="slot-cost">${cost}<i> 矿能</i></span><span class="ui5-card-info" aria-hidden="true">${card.text}</span></button>`;
+        aria-label="${card.name} · ${cost} 矿能 · ${rolling ? '重掷' : status} · ${info}">
+        ${key}<b>${card.name}</b><span class="slot-cost">${cost}<i> 矿能</i></span><span class="ui5-card-info" aria-hidden="true">${info}</span></button>`;
     }).join('');
     const status = s.shuffleT > 0 ? '洗牌中' : `抽 ${s.draw.length} · 弃 ${s.discard.length} · 耗 ${s.exhaust.length}`;
     const shortStatus = s.shuffleT > 0 ? '洗牌中' : `抽${s.draw.length} 弃${s.discard.length} 耗${s.exhaust.length}`;

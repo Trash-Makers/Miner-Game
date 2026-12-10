@@ -201,7 +201,7 @@ const script = new Script([
     assert.ok(!player.deck.some(card => CARDS[card.id].type === 'curse'));
     assert.equal(player.gold, 110);
     player = chooseEvent('soul_crystal', 'haul');
-    assert.ok(player.deck.some(card => card.id === 'x_leak'));
+    assert.ok(player.deck.some(card => card.id === 'x_dread'));
     chooseEvent('spring', 'bottle');
     assert.equal(chapter.supplies.cs_1, 1);
     chooseEvent('powder_store', 'carry');

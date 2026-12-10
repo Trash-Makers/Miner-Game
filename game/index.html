@@ -1828,6 +1828,8 @@ function completeNode(notice) {
   chapter.notice = notice +
     (report && encounter.bagFinds?.length ? ` 问号袋：${encounter.bagFinds.join('、')}。` : '') +
     (training ? ' 灯油已回满。' : '');
+  // 诅咒带着打完 3 场战斗洗净成祝福（教程、长明灯室不算战斗）
+  if (report && !training) washAfterCombat(players);
   makeClearRewards(type, players);
   if (type === 'growth' && !training) {
     const item = CONSUMABLES[Math.floor(Math.random() * CONSUMABLES.length)];
@@ -2571,6 +2573,7 @@ function restoreRunSave(save) {
   if (!save) return false;
   initGame(save.count, false, save.chapter.runSeed);
   chapter = { ...save.chapter, vote: null, startedAt: Date.now() - (save.elapsed ?? 0) };
+  shownWash = chapter.washed?.key ?? null; // 存档前已经弹过的洗净木牌，读档不再弹
   for (const [slot, data] of Object.entries(save.players)) {
     const p = slots[slot]?.player;
     if (!p) continue;
@@ -2872,7 +2875,7 @@ function applyDeepCurses() {
   chapter.deepCursed = true;
   const curses = deepCurses();
   if (!curses.length) return;
-  for (const p of getOccupiedPlayers()) for (const id of curses) addCurse(p.deck, id);
+  for (const p of getOccupiedPlayers()) for (const id of curses) addCurse(p.deck, id, { deep: true });
 }
 
 // 通关时：打的是已解锁的最深一档就再往下开一档
@@ -3687,6 +3690,7 @@ function paintChapter(moveFocus) {
   noteRunFeats();
   recordCodex();
   saveRunAtMap();
+  noticeWashed();
   const fighting = phase === 'combat';
   if (!fighting && gamePaused) togglePause(false);
   const sheet = document.getElementById('shaftSheet');
@@ -6835,7 +6839,7 @@ function updateHUD() {
 // 单人和同屏多人打开时整局暂停，关掉自动继续；联机不能停，标题下写明。
 const deckBag = { slot: null, pile: 'all', held: false };
 const DECK_BAG_PILES = [['all', '牌组'], ['draw', '抽牌堆'], ['hand', '手牌'], ['discard', '弃牌堆'], ['exhaust', '消耗']];
-const DECK_BAG_TYPE_ORDER = { attack: 0, skill: 1, power: 2, curse: 3 };
+const DECK_BAG_TYPE_ORDER = { attack: 0, skill: 1, power: 2, curse: 3, bless: 4 };
 
 function deckBagMiners() {
   return online ? [slots[online.slot]?.player].filter(Boolean) : getOccupiedPlayers();
@@ -6845,13 +6849,32 @@ function deckBagGroups(cards) {
   const groups = new Map();
   for (const entry of cards) {
     if (!entry || !CARDS[entry.id]) continue;
-    const key = `${entry.id}:${entry.up ? 1 : 0}`;
+    // 诅咒按洗净进度分开放（井深的单独一组）
+    const key = `${entry.id}:${entry.up ? 1 : 0}:${entry.deep ? 'deep' : entry.wash ?? 0}`;
     const group = groups.get(key);
     if (group) group.count++;
-    else groups.set(key, { key, id: entry.id, up: Boolean(entry.up), count: 1, card: cardData(entry.id, entry.up), name: deckCardName(entry) });
+    else groups.set(key, { key, id: entry.id, up: Boolean(entry.up), count: 1, card: cardData(entry.id, entry.up), name: deckCardName(entry), entry });
   }
   return [...groups.values()].sort((a, b) => (DECK_BAG_TYPE_ORDER[a.card.type] ?? 9) - (DECK_BAG_TYPE_ORDER[b.card.type] ?? 9) ||
-    a.card.cost - b.card.cost || a.name.localeCompare(b.name, 'zh'));
+    (a.card.cost ?? 0) - (b.card.cost ?? 0) || a.name.localeCompare(b.name, 'zh') || (washLeft(a.entry) ?? 9) - (washLeft(b.entry) ?? 9));
+}
+
+// 费用格：诅咒写扔掉要几点矿能，祝福不用花（抽到就生效）
+function deckBagCost(card) {
+  if (card.type === 'bless') return '<span class="deck-bag-cost" aria-label="抽到就生效">福</span>';
+  if (card.type === 'curse') {
+    const cost = MinerBuildV3.discardCost(card);
+    return `<span class="deck-bag-cost" aria-label="扔掉要 ${cost} 矿能">${cost}</span>`;
+  }
+  return `<span class="deck-bag-cost" aria-label="${card.cost} 矿能">${card.cost}</span>`;
+}
+function deckBagWash(entry) {
+  if (CARDS[entry?.id]?.type !== 'curse') return '';
+  if (entry.deep) return '<span class="deck-bag-wash is-deep">井深诅咒，洗不掉。</span>';
+  const left = washLeft(entry);
+  if (left == null) return '';
+  const done = WASH_NEED - left;
+  return `<span class="deck-bag-wash" style="--wash:${done / WASH_NEED}">洗净 ${done}/${WASH_NEED} · 再打 ${left} 场变成「${CARDS[CURSE_WASH[entry.id]].name}」</span>`;
 }
 
 function deckBagDefaultSlot() {
@@ -6923,7 +6946,7 @@ function renderDeckBag() {
   if (!piles[deckBag.pile]) deckBag.pile = 'all';
   const cards = piles[deckBag.pile];
   const groups = deckBagGroups(cards);
-  const key = JSON.stringify([p.slot, deckBag.pile, miners.map(m => m.slot), Object.entries(piles).map(([k, v]) => [k, v.map(c => c && `${c.id}${c.up ? '+' : ''}`)]),
+  const key = JSON.stringify([p.slot, deckBag.pile, miners.map(m => m.slot), Object.entries(piles).map(([k, v]) => [k, v.map(c => c && `${c.id}${c.up ? '+' : ''}${c.deep ? 'd' : c.wash ?? ''}`)]),
     Boolean(online), Boolean(s?.shuffleT > 0)]);
   if (container.ui5Key === key) return;
   const focus = document.activeElement && container.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
@@ -6948,10 +6971,10 @@ function renderDeckBag() {
     <p class="deck-bag-note">${note}</p>
     ${groups.length ? `<ul class="deck-bag-grid">${groups.map(g => `
       <li class="deck-bag-card" data-type="${g.card.type}" data-rarity="${g.card.rarity}">
-        <span class="deck-bag-cost" aria-label="${g.card.cost} 矿能">${g.card.cost}</span>
+        ${deckBagCost(g.card)}
         <span class="deck-bag-name">${g.name}</span>${g.count > 1 ? `<span class="deck-bag-count">×${g.count}</span>` : ''}
-        <span class="deck-bag-tag">${CARD_TYPES[g.card.type] ?? ''} · ${CARD_RARITIES[g.card.rarity] ?? ''}${g.card.exhaust ? ' · 消耗' : ''}</span>
-        <span class="deck-bag-text">${MinerUIv5.highlight(g.card.text)}</span>
+        <span class="deck-bag-tag">${[CARD_TYPES[g.card.type], g.card.rarity === g.card.type ? null : CARD_RARITIES[g.card.rarity], g.card.exhaust ? '消耗' : null].filter(Boolean).join(' · ')}</span>
+        <span class="deck-bag-text">${MinerUIv5.highlight(g.card.text)}${deckBagWash(g.entry)}</span>
       </li>`).join('')}</ul>` : '<p class="deck-bag-empty">这一堆现在是空的。</p>'}`;
   container.querySelectorAll('[data-bag-slot]').forEach(button => button.onclick = () => {
     deckBag.slot = Number(button.dataset.bagSlot);

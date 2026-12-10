@@ -1368,6 +1368,7 @@ const SoundEngine = (() => {
   let pickCursor = 0;
   let rollCursor = 0;
   let raiseNext = -1;
+  let omenLast = -1;
   let debtLast = -1;
   let voteLast = -1;
   let latchCursor = 0;
@@ -1772,6 +1773,34 @@ const SoundEngine = (() => {
       } else if (what === 'coopFail') {
         sweep(mtof(base + 7), mtof(base - 2), 0.35, { type: 'triangle', gain: 0.13, startAt: t0 });
         tone(mtof(base - 9), 0.12, { wave: waves.p50, gain: 0.08, decay: 0.2, startAt: t0 + 0.3 });
+      }
+    },
+
+    // cardOmen(kind): curse / blessing cards (miner-build-v3.js), 2026-12-10.
+    //   'curse'  a curse card is drawn (low tritone pulse + dry rattle)
+    //   'bless'  a blessing fires on draw and slips to the discard (bright two-note sparkle)
+    //   'wash'   a curse carried for 3 fights is washed into its blessing (falling minor → rising major + bell)
+    // curse / bless can fire several times in one refill, rate-limited to one per 90 ms.
+    cardOmen(kind = 'bless') {
+      const t0 = now();
+      if (kind !== 'wash') {
+        if (t0 >= omenLast && t0 - omenLast < 0.09) return;
+        omenLast = t0;
+      }
+      const base = fold(keyNow().tonic, 60);
+      if (kind === 'curse') {
+        tone(mtof(base - 12), 0.14, { wave: waves.p50, gain: 0.12, decay: 0.2, startAt: t0 });
+        tone(mtof(base - 6), 0.16, { wave: waves.p25, gain: 0.08, decay: 0.24, startAt: t0 + 0.06 });
+        noiseBurst(0.08, { filterFreq: 900, type: 'bandpass', q: 3, gain: 0.07, hold: 1, startAt: t0 + 0.02 });
+      } else if (kind === 'bless') {
+        tone(mtof(base + 19), 0.05, { wave: waves.p125, gain: 0.09, decay: 0.1, startAt: t0 });
+        tone(mtof(base + 26), 0.08, { wave: waves.tri, gain: 0.12, decay: 0.22, startAt: t0 + 0.05 });
+        noiseBurst(0.12, { filterFreq: 7000, type: 'highpass', gain: 0.025, hold: 1, attack: 0.04, startAt: t0 });
+      } else {
+        [7, 3, 0].forEach((iv, i) => tone(mtof(base + iv), 0.06, { wave: waves.p50, gain: 0.08, decay: 0.06, startAt: t0 + i * 0.07 }));
+        const at = t0 + 0.26;
+        [0, 4, 7, 12].forEach((iv, i) => tone(mtof(base + 12 + iv), 0.07, { wave: waves.p25, gain: 0.12, decay: i === 3 ? 0.3 : 0.06, startAt: at + i * 0.06 }));
+        bell(mtof(base + 31), at + 0.26, { gain: 0.09, tail: 0.8 });
       }
     },
 

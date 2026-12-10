@@ -517,6 +517,11 @@
   }
   .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card { border-left-width: calc(2 * var(--u)); grid-template-columns: calc(12 * var(--u)) 1fr auto; gap: var(--u) calc(3 * var(--u)); }
   .ui5-game:not(.touch-play) #shaftSheet .deck-bag-cost { width: calc(12 * var(--u)); height: calc(12 * var(--u)); box-shadow: inset 0 0 0 var(--u) #1b4a4e; }
+  /* 诅咒紫边、祝福金边（桌面版卡片统一深色底，这两类单独标出来） */
+  .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card[data-type="curse"] { border-color: #5a3a52; border-left-color: #c48ab4; }
+  .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card[data-type="bless"] { border-color: #8a7440; border-left-color: #ffe08a; background: #1d1824; }
+  .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card[data-type="curse"] .deck-bag-cost { box-shadow: inset 0 0 0 var(--u) #3d2036; }
+  .ui5-game:not(.touch-play) #shaftSheet .deck-bag-card[data-type="bless"] .deck-bag-cost { box-shadow: inset 0 0 0 var(--u) #a8842e; }
   /* 装备 · 天赋：三栏（纸娃娃 + 共鸣 / 天赋轨 / 说明栏），尺寸单位换成 --u */
   .ui5-game:not(.touch-play) #gearBag { --gu: var(--u); }
   .ui5-game:not(.touch-play) #gearBag .gb-main { grid-template-columns: calc(116 * var(--u)) minmax(0, 1fr) calc(112 * var(--u)); align-items: stretch; }

@@ -224,9 +224,10 @@ ok(avg >= 1.3 && avg <= 2.3, '平均每章 1.3~2.3 个「?」', avg.toFixed(2));
 }
 
 // ------------------------------------------------------------ 事件表检查
-const OPS = new Set(['gold', 'oil', 'maxOil', 'debt', 'gear', 'upgrade', 'curse', 'cleanse', 'sacrifice', 'supply', 'timeBonus', 'extraTnt', 'freeOil', 'summon', 'trim', 'dupe', 'goldOre', 'peek', 'bossWeak', 'shopOff']);
+const OPS = new Set(['gold', 'oil', 'maxOil', 'debt', 'gear', 'upgrade', 'curse', 'cleanse', 'bless', 'wash', 'sacrifice', 'supply', 'timeBonus', 'extraTnt', 'freeOil', 'summon', 'trim', 'dupe', 'goldOre', 'peek', 'bossWeak', 'shopOff']);
 const SUPPLIES = new Set(['cs_1', 'cs_2', 'cs_3', 'cs_4', 'cs_5']);
-const CURSES = new Set(['x_leak', 'x_rust']);
+const CURSES = new Set(['x_leak', 'x_rust', 'x_dud', 'x_greed', 'x_rubble', 'x_dread']);
+const BLESSES = new Set(['b_lamp', 'b_oiled', 'b_edge', 'b_coin', 'b_ward', 'b_calm']);
 const SUMMONS = new Set(['skeleton', 'wisp', 'digger', 'crab']);
 const KINDS = new Set(['normal', 'elite', 'treasure']);
 function checkOps(ops, where) {
@@ -234,6 +235,7 @@ function checkOps(ops, where) {
     ok(OPS.has(o.op), `${where} 效果合法`, o.op);
     if (o.op === 'supply') ok(SUPPLIES.has(o.id), `${where} 补给存在`, o.id);
     if (o.op === 'curse') ok(CURSES.has(o.id), `${where} 诅咒存在`, o.id);
+    if (o.op === 'bless' && o.id) ok(BLESSES.has(o.id), `${where} 祝福存在`, o.id);
     if (o.op === 'summon') ok(SUMMONS.has(o.kind), `${where} 魂仆存在`, o.kind);
     if (o.op === 'gear') ok(KINDS.has(o.kind), `${where} 装备档次`, o.kind);
     if (o.op === 'sacrifice' && o.kind) ok(KINDS.has(o.kind), `${where} 献祭档次`, o.kind);

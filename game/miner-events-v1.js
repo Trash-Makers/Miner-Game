@@ -123,6 +123,7 @@
    *   soulOps 有引魂（能带魂仆）的人改拿这个
    * 效果（op）：
    *   gold n · oil n · maxOil n · debt n · gear kind(normal/elite/treasure) · upgrade n · curse id · cleanse
+   *   bless [id]（牌组加一张祝福，不写 id 按种子随机）· wash（最快洗净的一张诅咒立刻变成祝福；没有能洗的就去掉一张诅咒）
    *   sacrifice（献出最低阶被动，换 tier≥2 的人拿 elite、否则 normal 三选一）
    *   supply id（团队背包 cs_1~cs_5）· timeBonus n · extraTnt n · freeOil（全队下一间房不扣进房灯油）
    *   summon kind（下一场战斗开局召出魂仆，只有引魂的人有效）
@@ -250,6 +251,8 @@
       options: [
         { id: 'shout', label: '喊一声', ops: [{ op: 'upgrade', n: 1 }] },
         { id: 'listen', label: '安静地听', ops: [{ op: 'maxOil', n: 4 }, { op: 'oil', n: 4 }] },
+        { id: 'wish', label: '投一枚金币许愿', cost: { gold: 20 }, ops: [{ op: 'bless' }],
+          hint: '牌组加入一张随机祝福：抽到就生效，不占手牌' },
       ],
     },
     {
@@ -290,6 +293,8 @@
       options: [
         { id: 'take', label: '带走工具包', ops: [{ op: 'gear', kind: 'normal' }] },
         { id: 'honor', label: '把名字刻回去', ops: [{ op: 'maxOil', n: 5 }, { op: 'oil', n: 10 }] },
+        { id: 'relight', label: '点亮包里的旧矿灯', cost: { oil: 10 }, ops: [{ op: 'bless', id: 'b_lamp' }],
+          hint: '牌组加入祝福「长明」：抽到时 +4 灯油，不占手牌' },
       ],
     },
     {
@@ -319,7 +324,7 @@
       options: [
         { id: 'free', label: '敲开晶体', ops: [{ op: 'gold', n: 25 }], soulOps: [{ op: 'summon', kind: 'digger' }, { op: 'summon', kind: 'wisp' }],
           hint: '碎晶卖 25 金；引魂的人能带走它' },
-        { id: 'haul', label: '整块挖走', ops: [{ op: 'gold', n: 55 }, { op: 'curse', id: 'x_leak' }], hint: '卖 55 金，牌组塞进「漏油」' },
+        { id: 'haul', label: '整块挖走', ops: [{ op: 'gold', n: 55 }, { op: 'curse', id: 'x_dread' }], hint: '卖 55 金，牌组塞进「惊魂」' },
         LEAVE,
       ],
     },
@@ -339,7 +344,7 @@
       id: 'gold_idol', name: '鼹鼠金像', art: 'idol',
       text: '一尊鼹鼠金像立在石台上，底座刻着一行小字：拿走我的人，会被鼹鼠记住。',
       options: [
-        { id: 'take', label: '把金像搬走', ops: [{ op: 'gold', n: 70 }, { op: 'curse', id: 'x_leak' }], hint: '+70 金，牌组塞进「漏油」' },
+        { id: 'take', label: '把金像搬走', ops: [{ op: 'gold', n: 70 }, { op: 'curse', id: 'x_greed' }], hint: '+70 金，牌组塞进「金蛀」' },
         { id: 'pray', label: '拜一拜', ops: [{ op: 'goldOre', n: 2 }], hint: '下一场战斗多两块大金矿' },
         { id: 'scrape', label: '刮一层金粉', ops: [{ op: 'gold', n: 20 }] },
       ],
@@ -384,12 +389,12 @@
       id: 'miner_grave', name: '矿工的墓', art: 'grave',
       text: '碎石里插着一排木牌，最新的那块上写着熄灯那晚的日期。',
       options: [
-        { id: 'light', label: '替他们点灯', cost: { oil: 8 }, ops: [{ op: 'cleanse' }, { op: 'maxOil', n: 4 }],
-          hint: '去掉 1 张诅咒，灯油上限 +4' },
+        { id: 'light', label: '替他们点灯', cost: { oil: 8 }, ops: [{ op: 'wash' }, { op: 'maxOil', n: 4 }],
+          hint: '最快洗净的 1 张诅咒立刻变成祝福，灯油上限 +4' },
         { id: 'dig', label: '翻翻遗物', roll: [
           [55, [{ op: 'gear', kind: 'normal' }], '找到一件还能用的'],
-          [45, [{ op: 'curse', id: 'x_rust' }, { op: 'gold', n: 20 }], '惊动了什么，只摸到几枚金币'],
-        ], hint: '多半拿到装备三选一，也可能沾上「锈钩」' },
+          [45, [{ op: 'curse', id: 'x_rubble' }, { op: 'gold', n: 20 }], '碎石塌下来堵住了手，只摸到几枚金币'],
+        ], hint: '多半拿到装备三选一，也可能沾上「堵口」' },
         { id: 'mourn', label: '默哀片刻', ops: [{ op: 'upgrade', n: 1 }] },
       ],
     },
@@ -459,7 +464,8 @@
 
   const KIND_NAME = { normal: '装备', elite: '精英级装备', treasure: '宝物级装备' };
   const SUPPLY_NAME = { cs_1: '备用灯油', cs_2: '紧急复苏剂', cs_3: '浓缩燃料棒', cs_4: '定向爆破雷', cs_5: '赌矿封签' };
-  const CURSE_NAME = { x_leak: '漏油', x_rust: '锈钩' };
+  const CURSE_NAME = { x_leak: '漏油', x_rust: '锈钩', x_dud: '哑火', x_greed: '金蛀', x_rubble: '堵口', x_dread: '惊魂' };
+  const BLESS_NAME = { b_lamp: '长明', b_oiled: '油绳', b_edge: '开锋', b_coin: '招财', b_ward: '护石', b_calm: '定神' };
   const SUMMON_NAME = { skeleton: '骸工', digger: '鼹仆', wisp: '萤灵', crab: '蟹卫' };
   function describeOp(o, stage) {
     switch (o.op) {
@@ -471,6 +477,8 @@
       case 'upgrade': return `升级 ${o.n} 张牌`;
       case 'curse': return `牌组加入「${CURSE_NAME[o.id] ?? o.id}」`;
       case 'cleanse': return '去掉 1 张诅咒';
+      case 'bless': return o.id ? `牌组加入祝福「${BLESS_NAME[o.id] ?? o.id}」` : '牌组加入一张随机祝福';
+      case 'wash': return '最快洗净的 1 张诅咒立刻变成祝福';
       case 'sacrifice': return `献出一件被动，换${KIND_NAME[o.kind] ?? '装备'}三选一`;
       case 'supply': return `团队背包 +1 ${SUPPLY_NAME[o.id] ?? o.id}`;
       case 'timeBonus': return `下一场限时淘金 +${o.n} 秒`;
