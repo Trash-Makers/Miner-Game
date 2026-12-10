@@ -25,12 +25,13 @@
 //   SoundEngine.init([audioContext])            first user gesture; optional context for offline render
 //   SoundEngine.setMuted(bool)
 //   SoundEngine.bgm.start() / stop() / running
-//   SoundEngine.bgm.setChapter(1..4)            floor: 1 旧轨矿坑 2 晶脉裂谷 3 熔渣坑道 4 渊界坑底
+//   SoundEngine.bgm.setChapter(1..4)            floor: 1 浅层矿洞 2 晶脉裂谷(未用) 3 熔岩矿脊 4 雷光深渊；map 也按章换调式
 //   SoundEngine.bgm.setRoomType(type)           'title' | 'map' | 'combat' | 'elite' | 'shop' | 'campfire'
 //                                               | 'mystery' | 'treasure' | 'report' | 'victory' | 'lost'
 //   SoundEngine.bgm.setTimeRatio(0..1)          node timer pressure (+1 intensity under 42%, hurry tempo under 17%)
 //   SoundEngine.bgm.setOilRatio(0..1)           low-oil muffle + heartbeat under 35%
 //   SoundEngine.bgm.setBossMode(bool)           switches to the boss theme on the next beat
+//   SoundEngine.bgm.setBossTheme(id|null)       per-boss theme (boss_<id>), unknown id -> shared 坑主 theme
 //   SoundEngine.bgm.setBossHpRatio(0..1)        NEW: <= 0.5 enters phase 2 (key up a semitone, blast beat)
 //   SoundEngine.bgm.setIntensity(0..3 | null)   NEW: manual override, null = automatic
 //   SoundEngine.bgm.setBuildFlavor(null|'hoard'|'sacrifice'|'revive'|'blast'|'arc'|'ember'|'heavy'|'greed'|'lamp'|'swift')
@@ -403,6 +404,7 @@ const SoundEngine = (() => {
     locrian: [0, 1, 3, 5, 6, 8, 10],
     harmonic: [0, 2, 3, 5, 7, 8, 11],
     wholetone: [0, 2, 4, 6, 8, 10],
+    phrygdom: [0, 1, 4, 5, 7, 8, 10], // Phrygian dominant: the furnace's 'hijaz' colour
   };
   const QUALITY = { M: [0, 4, 7], m: [0, 3, 7], dim: [0, 3, 6], aug: [0, 4, 8], sus: [0, 5, 7], 7: [0, 4, 7, 10], m7: [0, 3, 7, 10] };
 
@@ -488,7 +490,7 @@ const SoundEngine = (() => {
       },
     },
     floor1: { // 旧轨矿坑 — A Dorian: adventurous work song, bVI-bVII lift in B
-      name: '旧轨矿坑', mode: 'dorian', tonic: 69, bpm: 112, drums: 'drive', bass: 'octave', arp: 'broken', arpLo: 57,
+      name: '浅层矿洞', mode: 'dorian', tonic: 69, bpm: 112, drums: 'drive', bass: 'octave', arp: 'broken', arpLo: 57,
       lead: { wave: 'p25', gain: 0.5, vib: 12 }, color: 'drip', pad: 'calm',
       form: ['intro', 'A', 'A2', 'B', 'B2', 'A', 'A2', 'C'], loopFrom: 1,
       sections: {
@@ -514,7 +516,7 @@ const SoundEngine = (() => {
       },
     },
     floor3: { // 熔渣坑道 — C Phrygian: galloping, the b2 half-step grinds; B goes Phrygian-dominant
-      name: '熔渣坑道', mode: 'phrygian', tonic: 60, bpm: 138, drums: 'gallop', bass: 'gallop', arp: 'stab', arpLo: 55,
+      name: '熔岩矿脊', mode: 'phrygian', tonic: 60, bpm: 138, drums: 'gallop', bass: 'gallop', arp: 'stab', arpLo: 55,
       lead: { wave: 'p50', gain: 0.4, vib: 14 }, color: 'ember',
       form: ['intro', 'A', 'A2', 'B', 'B2', 'A', 'A2', 'C'], loopFrom: 1,
       sections: {
@@ -527,7 +529,7 @@ const SoundEngine = (() => {
       },
     },
     floor4: { // 渊界坑底 — F# minor over a Locrian scale: half-time dread, B section a tritone away
-      name: '渊界坑底', mode: 'locrian', tonic: 54, bpm: 84, drums: 'halftime', bass: 'halftime', arp: 'broken', arpLo: 54,
+      name: '雷光深渊', mode: 'locrian', tonic: 54, bpm: 84, drums: 'halftime', bass: 'halftime', arp: 'broken', arpLo: 54,
       lead: { wave: 'tri', gain: 0.62, vib: 18, echoSteps: 6 }, color: 'dread', pad: 'always',
       form: ['intro', 'A', 'A2', 'B', 'B2', 'A', 'A2', 'C'], loopFrom: 1,
       sections: {
@@ -625,6 +627,87 @@ const SoundEngine = (() => {
   SONG_DEFS.victory = { ...SONG_DEFS.title, name: '重见天日', tonic: 69, bpm: 132, form: ['A', 'A2', 'B', 'B2'], loopFrom: 0 };
   SONG_DEFS.lost = { ...SONG_DEFS.campfire, name: '灯灭', mode: 'aeolian', bpm: 58, drums: 'none', color: null, form: ['A', 'A2'], loopFrom: 0, baseIntensity: 1 };
 
+  // Route map per chapter: the same 勘探图 melody, re-keyed into that chapter's floor mode
+  // so the map already sounds like the chapter you are about to walk into.
+  for (const [n, mode, tonic, bpm] of [[1, 'dorian', 69, 88], [2, 'lydian', 64, 92], [3, 'phrygian', 60, 96], [4, 'aeolian', 66, 76]]) {
+    const floor = SONG_DEFS['floor' + n];
+    SONG_DEFS['map' + n] = { ...SONG_DEFS.map, name: floor.name + ' · 勘探图', mode, tonic, bpm, color: floor.color };
+  }
+
+  // One theme per boss (game ids from miner-world-v4.js BOSSES). Each bends the crew motif
+  // "5 3 5 3 5 _ 1' _" its own way; phase 2 = +1 semitone, +4% tempo, phase2Drums.
+  const BOSS_THEME_DEFS = {
+    iron_wreck: { // 封井铁骸 「封井令」 — A Aeolian industrial stomp, anvil clanks on the off-bar
+      name: '封井令', mode: 'aeolian', tonic: 57, bpm: 126, drums: 'stomp', bass: 'octave', arp: 'stab', arpLo: 52,
+      lead: { wave: 'p25', gain: 0.46, vib: 10, gate: 0.7 }, color: 'clank', phase2Drums: 'boss',
+      sections: {
+        intro: { chords: ['1', '1'], lead: ['1 . 1 . 1 . 5, .', '1 . 1 . b2 _ 1 .'] },
+        A: { chords: ['1', '6', '4', '1'], lead: ["5 . 3 . 5 . 1' .", '6 . 6 . 5 . 3 .', '4 . 2 . 4 . 7 .', "1' _ _ . 5 . 5 ."] },
+        A2: { chords: ['4', '5m', '6', '5M'], lead: ["1' . 1' . 2' . 3' .", "5 _ _ _ 3' _ 2' _", "1' . 7 . 6 . 7 .", "#7 _ _ _ 2' _ _ _"] },
+        B: { chords: ['6', '7', '1', '1'], lead: ["3' _ _ _ 1' _ _ _", "2' _ _ _ 7 _ _ _", "1' . 5 . 1' . 5 .", "3' _ 2' _ 1' _ 7 _"] },
+        B2: { chords: ['6', '7', '5M', '5M'], lead: ["6' _ 5' _ 3' _ 1' _", "7 _ 2' _ 4' _ 2' _", "#7 _ _ _ 2' _ #7 _", '5 _ _ _ _ _ . .'] },
+      },
+    },
+    rat_queen: { // 掘洞鼠后 「鼠后的地道」 — E harmonic minor, fast and skittering, 16th-note pickups
+      name: '鼠后的地道', mode: 'harmonic', tonic: 64, bpm: 168, drums: 'skitter', bass: 'pulse', arp: 'up16', arpLo: 59,
+      lead: { wave: 'p125', gain: 0.42, vib: 6, gate: 0.55 }, color: 'skitter',
+      sections: {
+        intro: { chords: ['1', '5'], lead: ['1:1 . 1:1 . 5 . 3 .', '1:1 . 1:1 . 7, _ _ .'] },
+        A: { chords: ['1', '4', '5', '1'], lead: ["5:3 5:3 5 . 1' . . .", "6:4 6:4 6 . 2' . . .", "7:5 7:5 7 . 2' . 1' .", '7 . 5 . 3 . 2 .'] },
+        A2: { chords: ['6', '4', '5', '5'], lead: ["1':2' 3' 1':2' 3' 4' _ 3' .", "2':1' 7 2':1' 7 6 _ 5 .", "4:5 6 7 1' 2' _ 7 .", "1' _ 7 _ 5 _ . ."] },
+        B: { chords: ['4', '4', '5', '5'], lead: ["4' . 3' . 2' . 1' .", "6 . 1' . 4' . . .", "5' . 4' . 3' . 2' .", '7 _ _ _ 5 _ _ _'] },
+        B2: { chords: ['6', '4', '5', '5'], lead: ["3' 2' 1' 7 3' 2' 1' 7", "4' 3' 2' 1' 4' 3' 2' 1'", "5' . 2' . 7 . 5 .", "7' _ _ _ _ _ . ."] },
+      },
+    },
+    furnace: { // 倒灌炉心 「倒灌」 — C Phrygian dominant, heavy gallop, the b2 pulls like a back-draught
+      name: '倒灌', mode: 'phrygdom', tonic: 60, bpm: 144, drums: 'boss', bass: 'gallop', arp: 'stab', arpLo: 55,
+      lead: { wave: 'p50', gain: 0.4, vib: 16 }, color: 'ember',
+      sections: {
+        intro: { chords: ['1', '2'], lead: ['1 _ 2 _ 1 _ . .', '1 _ 2 _ 3 _ 2 _'] },
+        A: { chords: ['1', '2', '1', '7'], lead: ["5 3 5 3 5 _ 1' _", "2' _ 1' _ 2' _ 4' _", "5 3 5 3 5 _ 3' 2'", "1' _ 7 _ 6 _ 7 _"] },
+        A2: { chords: ['6', '7', '2', '1'], lead: ["1' _ 2' _ 3' _ 2' _", "4' _ 3' _ 2' _ 7 _", "2' _ _ _ 4' _ 2' _", "1' _ _ _ 5 _ 2 _"] },
+        B: { chords: ['4m', '4m', '2', '1'], lead: ["6 _ _ _ 4' _ _ _", "3' _ 2' _ 1' _ 6 _", "2' _ _ _ 6' _ 4' _", "3' _ _ _ _ _ . ."] },
+        B2: { chords: ['4m', '2', '7', '1'], lead: ["1' 2' 3' 4' 5' _ 3' _", "2' _ 1' _ 7 _ 6 _", "7 _ 2' _ 4' _ 6' _", "5' _ _ _ _ _ _ _"] },
+      },
+    },
+    slag_golem: { // 渣甲巨像 「渣甲」 — G Phrygian, slow crushing half-time, the motif at quarter speed
+      name: '渣甲', mode: 'phrygian', tonic: 55, bpm: 92, drums: 'crush', bass: 'halftime', arp: 'broken', arpLo: 50,
+      lead: { wave: 'p50', gain: 0.46, vib: 18, echoSteps: 6 }, color: 'clank', phase2Drums: 'gallop',
+      sections: {
+        intro: { chords: ['1', '2'] },
+        A: { chords: ['1', '1', '2', '1'], lead: ['5 _ _ _ 3 _ _ _', "5 _ _ _ 1' _ _ _", "2' _ _ _ 1' _ 2' _", "4' _ _ _ _ _ . ."] },
+        A2: { chords: ['6', '7', '6', '2'], lead: ["1' _ _ _ 6 _ _ _", "2' _ _ _ 7 _ _ _", "3' _ 2' _ 1' _ 6 _", "2' _ _ _ _ _ _ _"] },
+        B: { chords: ['4', '4', '2', '2'], lead: ["4' _ _ _ 6' _ _ _", "5' _ 4' _ 3' _ _ _", "2' _ _ _ 4' _ _ _", "3' _ 2' _ _ _ . ."] },
+        B2: { chords: ['4', '2', '1', '1'], lead: ["6' _ _ _ 5' _ 4' _", "2' _ _ _ 3' _ 4' _", "5 _ _ _ 2' _ _ _", "1' _ _ _ _ _ _ _"] },
+      },
+    },
+    empty_lamp: { // 空灯之王 「空灯」 — Bb whole-tone, harp + half-time, B slips to the other whole-tone set
+      name: '空灯', mode: 'wholetone', tonic: 58, bpm: 108, drums: 'halftime', bass: 'pulse', arp: 'harp', arpLo: 58,
+      lead: { wave: 'tri', gain: 0.58, vib: 20, echoSteps: 6, gate: 0.8 }, color: 'dread', pad: 'always', phase2Drums: 'boss',
+      sections: {
+        intro: { chords: ['1', '2'], lead: ['5 _ _ _ 3 _ _ _', '. . . . . . . .'] },
+        A: { chords: ['1', '2', '1', '2'], lead: ["5 . 3 . 5 . 1' .", '6 _ _ _ 4 _ _ _', "5 . 3 . 5 . 3' .", "2' _ _ _ _ _ . ."] },
+        A2: { chords: ['3', '2', '3', '2'], lead: ["3' _ 2' _ 1' _ 5 _", '4 _ _ _ 6 _ _ _', "1' _ 3' _ 5' _ 3' _", "4' _ _ _ _ _ . ."] },
+        B: { chords: ['1', '2', '1', '2'], transpose: 1, lead: ["1' _ _ _ 6 _ _ _", '5 _ _ _ 3 _ _ _', "4 _ 6 _ 1' _ 3' _", "2' _ _ _ _ _ _ _"] },
+        B2: { chords: ['3', '2', '1', '1'], transpose: 1, lead: ["5' _ 4' _ 3' _ 2' _", "1' _ 6 _ 5 _ 4 _", "3 _ 5 _ 1' _ 5' _", "6' _ _ _ _ _ _ _"] },
+      },
+    },
+    storm_bell: { // 鸣雷古钟 「鸣雷」 — B Dorian, fast, a great bell tolls every other bar
+      name: '鸣雷', mode: 'dorian', tonic: 59, bpm: 156, drums: 'boss', bass: 'octave', arp: 'up16', arpLo: 59,
+      lead: { wave: 'p25', gain: 0.44, vib: 12 }, color: 'toll',
+      sections: {
+        intro: { chords: ['1', '1'], lead: ["1' _ _ _ _ _ _ _", '5 _ _ _ _ _ _ _'] },
+        A: { chords: ['1', '7', '4', '1'], lead: ["5 3 5 3 5 _ 1' _", "7 _ 5 _ 2' _ 7 _", "6 _ 4 6 1' _ 6 _", "5 _ _ _ 1' _ _ _"] },
+        A2: { chords: ['3', '4', '5', '1'], lead: ["3' _ 3' _ 2' _ 1' _", "6 _ _ _ 4' _ 3' _", "2' _ 1' _ 7 _ 5 _", "1' _ _ _ 5 _ 1 _"] },
+        B: { chords: ['b6', '7', '1', '1'], lead: ["1' _ _ 7 1' _ 3' _", "2' _ _ 1' 7 _ 5 _", "1' . 1' . 1' . 5 .", "1' _ _ _ _ _ . ."] },
+        B2: { chords: ['b6', '7', '5M', '5M'], lead: ["4' _ 3' _ 1' _ 3' _", "2' _ 1' _ 7 _ 2' _", "5 _ #7 _ 2' _ 4' _", "2' _ _ _ #7 _ _ _"] },
+      },
+    },
+  };
+  for (const [id, def] of Object.entries(BOSS_THEME_DEFS)) {
+    SONG_DEFS['boss_' + id] = { tension: true, baseIntensity: 3, form: ['intro', 'A', 'A2', 'B', 'B2', 'A', 'A2'], loopFrom: 1, phase2Drums: 'blast', ...def };
+  }
+
   const SONGS = {};
   for (const [id, def] of Object.entries(SONG_DEFS)) SONGS[id] = { id, ...compileSong(def) };
 
@@ -638,6 +721,9 @@ const SoundEngine = (() => {
     march: { k: 'x...x...x...x...', s: '....x.......x.x.', h: 'x.x.x.x.x.x.x.x.', o: '' },
     boss: { k: 'x.x...x.x.x...x.', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', o: '' },
     blast: { k: 'x.x.x.x.x.x.x.x.', s: '....x..x....x.xx', h: 'xxxxxxxxxxxxxxxx', o: '' },
+    stomp: { k: 'x...x...x...x.x.', s: '....x.......x...', h: '..x...x...x...x.', o: '..............x.' }, // 封井铁骸
+    skitter: { k: 'x..x..x...x..x..', s: '....x.......x..x', h: 'xxxxxxxxxxxxxxxx', o: '' }, // 掘洞鼠后
+    crush: { k: 'x.....x...x.....', s: '........x.......', h: 'x...x...x...x...', o: '' }, // 渣甲巨像
     brush: { k: 'x...........', s: '', h: '....x...x...', o: '' },
     shaker: { k: '', s: '', h: '..x...x...x...x.', o: '' },
   };
@@ -687,6 +773,7 @@ const SoundEngine = (() => {
       this.oilRatio = 1;
       this.bossMode = false;
       this.bossPhase = 1;
+      this.bossTheme = null;
       this.buildFlavor = null;
       this.intensityOverride = null;
       this.running = false;
@@ -758,6 +845,9 @@ const SoundEngine = (() => {
     setTimeRatio(r) { this.timeRatio = r == null ? 1 : r; }
     setOilRatio(r) { this.oilRatio = r == null ? 1 : r; }
     setBuildFlavor(flavor) { this.buildFlavor = flavor; }
+    // Boss id from the game (iron_wreck, rat_queen, furnace, slag_golem, empty_lamp, storm_bell);
+    // unknown ids fall back to the shared 坑主 theme re-keyed per chapter.
+    setBossTheme(id) { this.bossTheme = id || null; }
     setIntensity(n) { this.intensityOverride = n == null ? null : Math.max(0, Math.min(3, n)); }
 
     setBossMode(on) {
@@ -775,10 +865,11 @@ const SoundEngine = (() => {
     }
 
     _desiredSong() {
-      if (this.bossMode) return 'boss';
+      if (this.bossMode) return this.bossTheme && SONGS['boss_' + this.bossTheme] ? 'boss_' + this.bossTheme : 'boss';
       switch (this.roomType) {
         case 'elite': return 'elite' + this.chapter;
-        case 'title': case 'map': case 'shop': case 'campfire': case 'mystery': case 'treasure':
+        case 'map': return SONGS['map' + this.chapter] ? 'map' + this.chapter : 'map';
+        case 'title': case 'shop': case 'campfire': case 'mystery': case 'treasure':
         case 'report': case 'victory': case 'lost':
           return this.roomType;
         default:
@@ -799,8 +890,11 @@ const SoundEngine = (() => {
       return Math.max(0, Math.min(3, level));
     }
 
+    _isBossSong() { return this.songId === 'boss' || Boolean(this.songId?.startsWith('boss_')); }
+
     _globalTranspose() {
-      return this.songId === 'boss' ? (BOSS_TRANSPOSE[this.chapter] || 0) + (this.bossPhase === 2 ? 1 : 0) : 0;
+      if (!this._isBossSong()) return 0;
+      return (this.songId === 'boss' ? BOSS_TRANSPOSE[this.chapter] || 0 : 0) + (this.bossPhase === 2 ? 1 : 0);
     }
 
     _updateMix(t) {
@@ -836,7 +930,7 @@ const SoundEngine = (() => {
       const song = this.song || SONGS[this.targetId] || SONGS.floor1;
       let bpm = song.bpm;
       if (this._hurry()) bpm *= 1.07;
-      if (this.songId === 'boss' && this.bossPhase === 2) bpm *= 1.04;
+      if (this._isBossSong() && this.bossPhase === 2) bpm *= 1.04;
       return 60 / bpm / 4;
     }
 
@@ -927,7 +1021,7 @@ const SoundEngine = (() => {
     getState() {
       return {
         song: this.songId, songName: this.song?.name, section: this.song?.form[this.formIdx], bar: this.bar,
-        intensity: this.intensity, room: this.roomType, chapter: this.chapter, boss: this.bossMode,
+        intensity: this.intensity, room: this.roomType, chapter: this.chapter, boss: this.bossMode, bossTheme: this.bossTheme,
         bossPhase: this.bossPhase, oil: this.oilRatio, hurry: this._hurry(),
       };
     }
@@ -970,7 +1064,7 @@ const SoundEngine = (() => {
 
       // -- drums
       if (song.drums !== 'none' && I >= 1 && this._on('drums', t)) {
-        const style = this.songId === 'boss' && this.bossPhase === 2 ? 'blast' : song.drums;
+        const style = this._isBossSong() && this.bossPhase === 2 ? song.phase2Drums || 'blast' : song.drums;
         const pat = DRUMS[style];
         const hit = (line, i) => line && line[i % line.length] === 'x';
         const d = L('drums');
@@ -1131,6 +1225,25 @@ const SoundEngine = (() => {
             if (s === 4 && this.bar % 2 === 0) voice(mtof(fold(rootAbs, 28)), t, stepDur * 10, { wave: waves.tri, gain: 0.7, attack: 0.15, sustain: 0.8, release: 0.4, dest: col });
             if (s % 4 === 0 && r < 0.05) ghostTone(mtof(fold(tonic + 6, 72)), 0.5, { gain: 0.16, decay: 0.6, dest: col, startAt: t });
             if (s === 0 && this.bar % 4 === 2) noiseBurst(1.8, { filterFreq: 380, gain: 0.32, hold: 6, attack: 0.25, dest: col, startAt: t });
+            break;
+          case 'clank': // iron: anvil strike on the last beat of every other bar, inharmonic partial
+            if (s === spb - 4 && this.bar % 2 === 1) {
+              const f = mtof(fold(rootAbs, 76));
+              tone(f, 0.02, { wave: waves.p125, gain: 0.32, decay: 0.3, dest: col, startAt: t, brightness: 6000 });
+              tone(f * 2.76, 0.02, { wave: waves.p125, gain: 0.16, decay: 0.2, dest: col, startAt: t, brightness: 6000 });
+              noiseBurst(0.035, { filterFreq: 3800, type: 'highpass', gain: 0.3, hold: 1, short: true, dest: col, startAt: t });
+            }
+            break;
+          case 'skitter': // rat claws in the walls + the odd squeak
+            if (s % 2 === 1 && r < 0.2) noiseBurst(0.006 + this.rng() * 0.01, { filterFreq: 3500 + this.rng() * 3000, type: 'bandpass', q: 4, gain: 0.24, hold: 1, short: true, dest: col, startAt: t + this.rng() * stepDur });
+            if (s === 6 && this.bar % 4 === 3) voice(mtof(fold(chordTone, 96)), t, 0.05, { wave: waves.p125, gain: 0.16, sustain: 0.3, decay: 0.02, release: 0.03, pitchDrop: 0.75, dest: col });
+            break;
+          case 'toll': // the great bell: deep bong with inharmonic partials every other bar
+            if (s === 0 && this.bar % 2 === 0) {
+              const root = fold(tonic, 38);
+              [[0, 0.42], [12, 0.2], [19, 0.12], [26.5, 0.08]].forEach(([iv, g]) =>
+                tone(mtof(root + iv), stepDur * 10, { wave: waves.tri, gain: g, attack: 0.005, decay: stepDur * 9, dest: col, startAt: t }));
+            }
             break;
           case 'chime':
             if (s % 4 === 0 && r < 0.3) ghostTone(mtof(fold(chordTone, 79)), 0.4, { gain: 0.15, detuneCents: 7, decay: 0.7, dest: col, startAt: t });

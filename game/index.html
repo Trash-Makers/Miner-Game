@@ -1182,6 +1182,7 @@ function syncAudio() {
     chapter: LEGACY_MUSIC_FLOORS[chapter.stage],
     roomType: inRoom ? ROOM_MUSIC[chapter.current?.type] ?? 'combat' : PHASE_MUSIC[chapter.phase] ?? 'title',
     boss: Boolean(boss),
+    bossTheme: boss ? boss.worldBoss ?? null : null,
     bossHpRatio: boss ? boss.hp / boss.maxHp : null,
     intensity: boss ? 3 : pressure,
     buildFlavor: miners.find(p => p.buildFlavor)?.buildFlavor ?? null,

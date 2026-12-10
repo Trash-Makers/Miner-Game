@@ -713,7 +713,7 @@
     const panel = el('shaftSettings');
     const audio = window.minerAudio?.settings() ?? { master: 100, music: 100, effects: 100, muted: true };
     settings.tabs = {
-      声音: [['总音量', 'slider', audio.master], ['音乐', 'slider', audio.music], ['音效', 'slider', audio.effects], ['静音', 'lever', audio.muted]],
+      声音: [['总音量', 'slider', audio.master], ['音乐', 'slider', audio.music], ['音效', 'slider', audio.effects], ['静音', 'lever', audio.muted], ['正在播放', 'text', audio.nowPlaying ?? (audio.muted ? '静音中' : '还没开始')]],
       画面: [['减弱震动和闪光', 'lever', prefs.motion]],
       操作: [['出钩 / 甩矿', 'keys', ['W', 'S', '空格']], ['转向 / 救援', 'keys', ['A', 'D', 'E']], ['出牌 / 重掷 / 暂停', 'keys', ['1–2', 'R', 'Esc']]],
       辅助: [['教学提示文字', 'lever', prefs.tooltips]],

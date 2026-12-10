@@ -1234,6 +1234,8 @@
         lever.onclick = () => handlers.onChange(state.currentTab, index, !value);
         controls[index] = lever;
         control.append(el('span', value ? 's green' : 's dim', value ? '开' : '关'), lever);
+      } else if (kind === 'text') {
+        control.append(el('span', 's ui5-now-playing', value));
       } else {
         control.append(...value.map(key => el('span', 'ui5-key s', key)));
       }

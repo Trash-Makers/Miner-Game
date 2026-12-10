@@ -44,6 +44,7 @@ function syncMusic() {
   bgm.setRoomType(mix.roomType);
   bgm.setTimeRatio(mix.timeRatio);
   bgm.setOilRatio(mix.oilRatio);
+  bgm.setBossTheme?.(mix.bossTheme ?? null);
   bgm.setBossMode(mix.boss);
   bgm.setBossHpRatio(mix.bossHpRatio);
   bgm.setIntensity(mix.intensity);
@@ -167,5 +168,5 @@ if (AudioContext) {
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });
   toggle.addEventListener('click', () => configure('muted', !muted));
-  globalThis.minerAudio = { play, update, playUI, configure, settings: () => ({ muted, ...levels }) };
+  globalThis.minerAudio = { play, update, playUI, configure, settings: () => ({ muted, ...levels, nowPlaying: SoundEngine.bgm.running ? SoundEngine.bgm.getState().songName ?? null : null }) };
 }
