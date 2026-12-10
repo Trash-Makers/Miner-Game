@@ -13,7 +13,7 @@
 ![1–4 人](https://img.shields.io/badge/%E7%8E%A9%E5%AE%B6-1%E2%80%934%20%E4%BA%BA-e8a33d)
 ![纯浏览器](https://img.shields.io/badge/%E5%89%8D%E7%AB%AF-%E7%BA%AF%E6%B5%8F%E8%A7%88%E5%99%A8%20Canvas-4fc3f7)
 ![Node 22+](https://img.shields.io/badge/%E8%81%94%E6%9C%BA%E6%9C%8D%E5%8A%A1-Node%2022%2B-4fd98a)
-![45 个自检](https://img.shields.io/badge/%E8%87%AA%E6%A3%80-45%20%E4%B8%AA%E5%85%A8%E8%BF%87-c57bff)
+![44 个自检](https://img.shields.io/badge/%E8%87%AA%E6%A3%80-44%20%E4%B8%AA%E5%85%A8%E8%BF%87-c57bff)
 
 <img src="docs/screenshots/title.jpg" alt="深坑掘金团主菜单" width="880">
 
@@ -146,15 +146,13 @@ Miner-Game/
 │   ├── miner-art/ …      像素美术素材
 │   ├── ui-v5/            界面素材和生成脚本
 │   └── tools/            自检脚本
-├── prototype/            最早的单文件原型（灯油版）
-├── ui-kit/               早期 UI 套件
 ├── docs/                 设计文档和 README 截图
 └── index.html            GitHub Pages 入口，跳到 game/
 ```
 
 ## 自检
 
-`game/tools/` 里有 45 个自检脚本，只依赖 Node 和 `ws`，不用浏览器。逐个跑：
+`game/tools/` 里有 44 个自检脚本，只依赖 Node 和 `ws`，不用浏览器。逐个跑：
 
 ```bash
 cd game
